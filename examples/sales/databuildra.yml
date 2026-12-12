@@ -1,0 +1,23 @@
+name: sales
+config_version: 1
+profile: warehouse
+models:
+  staging: {schema: buildra_staging, materialized: view}
+  marts: {schema: buildra_analytics, materialized: view}
+sources:
+  raw:
+    schema: buildra_raw
+    tables:
+      orders: orders
+    columns:
+      orders: [id, customer_id, ordered_at, amount]
+    owners:
+      orders: analytics
+    freshness:
+      orders: {loaded_at: ordered_at, warn_after_minutes: 60, error_after_minutes: 120, timezone: UTC}
+model_tests:
+  stg_orders:
+    - {column: id, kind: not_null}
+    - {column: id, kind: unique}
+  revenue:
+    - {column: customer_id, kind: unique}

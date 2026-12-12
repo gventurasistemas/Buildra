@@ -1,0 +1,64 @@
+using DataBuildra.Adapters.SqlServer;
+using DataBuildra.Compiler;
+using DataBuildra.Core;
+using Xunit;
+
+namespace DataBuildra.Tests;
+
+public sealed class MaterializationTests
+{
+    [Fact]
+    public void CompilesEphemeralDependencyAsCteWithoutPhysicalRelation()
+    {
+        var ephemeral = Model("base", Materialization.Ephemeral, "SELECT 1 AS id");
+        var consumer = Model("consumer", Materialization.View, "SELECT * FROM {{ ref('base') }}");
+
+        var compiled = ModelCompiler.Compile(Project(ephemeral, consumer));
+        var output = compiled.Single(node => node.Model.Name == "consumer");
+
+        Assert.StartsWith("WITH [base] AS", output.Sql, StringComparison.Ordinal);
+        Assert.Contains("SELECT 1 AS id", output.Sql, StringComparison.Ordinal);
+        Assert.Contains("FROM [base]", output.Sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("FROM [analytics].[base]", output.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DetectsEphemeralCyclesBeforeRenderingCte()
+    {
+        var first = Model("first", Materialization.Ephemeral, "SELECT * FROM {{ ref('second') }}");
+        var second = Model("second", Materialization.Ephemeral, "SELECT * FROM {{ ref('first') }}");
+
+        var error = Assert.Throws<BuildException>(() => ModelCompiler.Compile(Project(first, second)));
+
+        Assert.Contains("Ephemeral dependency cycle", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TableSwapCreatesStagingBeforeRenamingPriorTargetAndRollsBackOnFailure()
+    {
+        var node = new CompiledModel(Model("orders", Materialization.Table, "SELECT 1 AS id"), "SELECT 1 AS id", []);
+        var plan = SqlServerMaterialization.CreateTableSwapPlan(node, Guid.Parse("11111111-1111-1111-1111-111111111111"));
+
+        var stage = plan.Sql.IndexOf("SELECT * INTO", StringComparison.Ordinal);
+        var renamePrior = plan.Sql.IndexOf("EXEC sp_rename", stage, StringComparison.Ordinal);
+        var renameStaging = plan.Sql.LastIndexOf("EXEC sp_rename", StringComparison.Ordinal);
+
+        Assert.True(stage >= 0 && stage < renamePrior && renamePrior < renameStaging);
+        Assert.Contains("sp_getapplock", plan.Sql, StringComparison.Ordinal);
+        Assert.Contains("IF XACT_STATE() <> 0 ROLLBACK TRANSACTION", plan.Sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP TABLE [analytics].[orders];", plan.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectsEphemeralDirectMaterialization()
+    {
+        var node = new CompiledModel(Model("base", Materialization.Ephemeral, "SELECT 1 AS id"), "SELECT 1 AS id", []);
+
+        Assert.Equal(string.Empty, SqlServerMaterialization.Render(node, Guid.Empty));
+    }
+
+    private static Project Project(params Model[] models) => new("demo", ".", "demo", models, new Dictionary<string, Relation>());
+
+    private static Model Model(string name, Materialization materialization, string sql) =>
+        new(name, $"models/{name}.sql", new Relation("analytics", name), materialization, sql, []);
+}

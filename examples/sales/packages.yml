@@ -1,0 +1,3 @@
+allowlist: [sample_metrics]
+packages:
+  - {name: sample_metrics, version: 1.0.0, path: packages/sample_metrics}

@@ -1,0 +1,260 @@
+using System.Text;
+using DataBuildra.Core;
+
+namespace DataBuildra.Compiler;
+
+public sealed record TemplateLimits
+{
+    public TemplateLimits(int maxExpressions = 128, int maxExpressionLength = 512, int maxMacroDepth = 16)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxExpressions, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxExpressionLength, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxMacroDepth, 1);
+        MaxExpressions = maxExpressions;
+        MaxExpressionLength = maxExpressionLength;
+        MaxMacroDepth = maxMacroDepth;
+    }
+
+    public int MaxExpressions { get; }
+    public int MaxExpressionLength { get; }
+    public int MaxMacroDepth { get; }
+}
+
+public sealed class TemplateContext
+{
+    public TemplateContext(string path, Relation currentRelation, string target, IReadOnlyDictionary<string, Relation> models, IReadOnlyDictionary<string, Relation> sources, IReadOnlyDictionary<string, string>? variables = null, IReadOnlySet<string>? allowedEnvironmentVariables = null, Func<string, string?>? environment = null, TemplateLimits? limits = null, MacroRegistry? macros = null, string adapter = "default", IReadOnlyDictionary<string, string>? arguments = null)
+    {
+        Path = string.IsNullOrWhiteSpace(path) ? throw new ArgumentException("A template path is required.", nameof(path)) : path;
+        CurrentRelation = currentRelation ?? throw new ArgumentNullException(nameof(currentRelation));
+        Target = Identifier.Require(target);
+        Models = models ?? throw new ArgumentNullException(nameof(models));
+        Sources = sources ?? throw new ArgumentNullException(nameof(sources));
+        Variables = variables ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        AllowedEnvironmentVariables = allowedEnvironmentVariables ?? new HashSet<string>(StringComparer.Ordinal);
+        Environment = environment ?? System.Environment.GetEnvironmentVariable;
+        Limits = limits ?? new TemplateLimits();
+        Macros = macros;
+        Adapter = Identifier.Require(adapter);
+        Arguments = arguments ?? new Dictionary<string, string>(StringComparer.Ordinal);
+    }
+
+    public string Path { get; }
+    public Relation CurrentRelation { get; }
+    public string Target { get; }
+    public IReadOnlyDictionary<string, Relation> Models { get; }
+    public IReadOnlyDictionary<string, Relation> Sources { get; }
+    public IReadOnlyDictionary<string, string> Variables { get; }
+    public IReadOnlySet<string> AllowedEnvironmentVariables { get; }
+    public Func<string, string?> Environment { get; }
+    public TemplateLimits Limits { get; }
+    public MacroRegistry? Macros { get; }
+    public string Adapter { get; }
+    public IReadOnlyDictionary<string, string> Arguments { get; }
+}
+
+public sealed record TemplateRenderResult(string Sql, IReadOnlyList<string> Dependencies, IReadOnlyList<string> MacroDependencies);
+
+public static class NativeTemplateRenderer
+{
+    public static TemplateRenderResult Render(string template, TemplateContext context)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(context);
+        return RenderInternal(template, context, 0);
+    }
+
+    private static TemplateRenderResult RenderInternal(string template, TemplateContext context, int macroDepth)
+    {
+        var output = new StringBuilder();
+        var dependencies = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var macroDependencies = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var expressions = 0;
+        for (var index = 0; index < template.Length;)
+        {
+            if (template.AsSpan(index).StartsWith("{{"))
+            {
+                var end = template.IndexOf("}}", index + 2, StringComparison.Ordinal);
+                if (end < 0) throw Error(context, template, index, "Unclosed template expression.");
+                if (++expressions > context.Limits.MaxExpressions) throw Error(context, template, index, "Template expression limit exceeded.");
+                var expression = template[(index + 2)..end].Trim();
+                if (expression.Length == 0 || expression.Length > context.Limits.MaxExpressionLength) throw Error(context, template, index, "Invalid template expression length.");
+                output.Append(Resolve(expression, context, dependencies, macroDependencies, template, index, macroDepth));
+                index = end + 2;
+            }
+            else if (template.AsSpan(index).StartsWith("}}") || template.AsSpan(index).StartsWith("{%") || template.AsSpan(index).StartsWith("{#"))
+                throw Error(context, template, index, "Unsupported template delimiter.");
+            else output.Append(template[index++]);
+        }
+        return new TemplateRenderResult(output.ToString(), dependencies.ToArray(), macroDependencies.ToArray());
+    }
+
+    private static string Resolve(string expression, TemplateContext context, ISet<string> dependencies, ISet<string> macroDependencies, string template, int index, int macroDepth)
+    {
+        if (string.Equals(expression, "this", StringComparison.Ordinal)) return context.CurrentRelation.Sql;
+        if (string.Equals(expression, "target", StringComparison.Ordinal)) return context.Target;
+        if (string.Equals(expression, "is_incremental()", StringComparison.Ordinal)) return "0";
+        var open = expression.IndexOf('(');
+        if (open < 1 || !expression.EndsWith(')')) throw Error(context, template, index, "Unsupported template expression.");
+        var arguments = SplitArguments(expression[(open + 1)..^1], context, template, index);
+        return expression[..open].Trim() switch
+        {
+            "ref" => ResolveRef(arguments, context, dependencies, template, index),
+            "source" => ResolveSource(arguments, context, template, index),
+            "config" => ResolveConfig(arguments, context, template, index),
+            "var" => ResolveVariable(arguments, context.Variables, "var", context, template, index),
+            "env_var" => ResolveEnvironmentVariable(arguments, context, template, index),
+            "arg" => ResolveVariable(arguments, context.Arguments, "arg", context, template, index),
+            "dispatch" => ResolveDispatch(arguments, context, dependencies, macroDependencies, template, index, macroDepth),
+            var macroName => ResolveMacro(macroName, arguments, context, dependencies, macroDependencies, template, index, macroDepth)
+        };
+    }
+
+    private static string ResolveDispatch(IReadOnlyList<string> arguments, TemplateContext context, ISet<string> dependencies, ISet<string> macroDependencies, string template, int index, int macroDepth)
+    {
+        if (arguments.Count < 1) throw Error(context, template, index, "dispatch requires a macro name.");
+        var name = StringArgument(arguments[0], context, template, index);
+        return ResolveMacro(name, arguments.Skip(1).ToArray(), context, dependencies, macroDependencies, template, index, macroDepth);
+    }
+
+    private static string ResolveMacro(string name, IReadOnlyList<string> values, TemplateContext context, ISet<string> dependencies, ISet<string> macroDependencies, string template, int index, int macroDepth)
+    {
+        if (context.Macros is null || !context.Macros.TryResolve(name, context.Adapter, out var macro)) throw Error(context, template, index, "Unsupported template expression.");
+        if (macroDepth >= context.Limits.MaxMacroDepth) throw Error(context, template, index, "Macro recursion limit exceeded.");
+        if (macro.Parameters.Length != values.Count) throw Error(context, template, index, $"Macro {macro.Name} expects {macro.Parameters.Length} arguments.");
+        var arguments = macro.Parameters.Zip(values, (parameter, value) => new KeyValuePair<string, string>(parameter, StringArgument(value, context, template, index)))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var macroContext = new TemplateContext(context.Path, context.CurrentRelation, context.Target, context.Models, context.Sources, context.Variables, context.AllowedEnvironmentVariables, context.Environment, context.Limits, context.Macros, context.Adapter, arguments);
+        var rendered = RenderInternal(macro.Template, macroContext, macroDepth + 1);
+        dependencies.UnionWith(rendered.Dependencies);
+        macroDependencies.Add(macro.Name);
+        macroDependencies.UnionWith(rendered.MacroDependencies);
+        return rendered.Sql;
+    }
+
+    private static string ResolveRef(IReadOnlyList<string> arguments, TemplateContext context, ISet<string> dependencies, string template, int index)
+    {
+        if (arguments.Count is < 1 or > 2) throw Error(context, template, index, "ref requires one name and optional version.");
+        if (arguments.Count == 2) throw Error(context, template, index, "Model versions are not supported by the native starter.");
+        var name = StringArgument(arguments[0], context, template, index);
+        if (!context.Models.TryGetValue(name, out var relation)) throw Error(context, template, index, $"Unknown ref: {name}.");
+        dependencies.Add(name);
+        return relation.Sql;
+    }
+
+    private static string ResolveSource(IReadOnlyList<string> arguments, TemplateContext context, string template, int index)
+    {
+        if (arguments.Count != 2) throw Error(context, template, index, "source requires source and table names.");
+        var source = StringArgument(arguments[0], context, template, index);
+        var table = StringArgument(arguments[1], context, template, index);
+        if (!context.Sources.TryGetValue(source + "." + table, out var relation)) throw Error(context, template, index, $"Unknown source: {source}.{table}.");
+        return relation.Sql;
+    }
+
+    private static string ResolveConfig(IReadOnlyList<string> arguments, TemplateContext context, string template, int index)
+    {
+        if (arguments.Any(argument => !argument.Contains('='))) throw Error(context, template, index, "config accepts named arguments only.");
+        return string.Empty;
+    }
+
+    private static string ResolveVariable(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> values, string function, TemplateContext context, string template, int index)
+    {
+        if (arguments.Count is < 1 or > 2) throw Error(context, template, index, $"{function} requires a name and optional default.");
+        var name = StringArgument(arguments[0], context, template, index);
+        if (values.TryGetValue(name, out var value)) return value;
+        if (arguments.Count == 2) return StringArgument(arguments[1], context, template, index);
+        throw Error(context, template, index, $"Unknown {function}: {name}.");
+    }
+
+    private static string ResolveEnvironmentVariable(IReadOnlyList<string> arguments, TemplateContext context, string template, int index)
+    {
+        if (arguments.Count is < 1 or > 2) throw Error(context, template, index, "env_var requires a name and optional default.");
+        var name = StringArgument(arguments[0], context, template, index);
+        if (!context.AllowedEnvironmentVariables.Contains(name)) throw Error(context, template, index, $"Environment variable is not allowed: {name}.");
+        var value = context.Environment(name);
+        return value ?? (arguments.Count == 2 ? StringArgument(arguments[1], context, template, index) : throw Error(context, template, index, $"Environment variable is not set: {name}."));
+    }
+
+    private static IReadOnlyList<string> SplitArguments(string value, TemplateContext context, string template, int index)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Array.Empty<string>();
+        var result = new List<string>();
+        var start = 0;
+        var quote = '\0';
+        for (var position = 0; position < value.Length; position++)
+        {
+            var character = value[position];
+            if (quote != '\0') { if (character == quote) quote = '\0'; continue; }
+            if (character is '\'' or '"') quote = character;
+            else if (character == ',') { result.Add(value[start..position].Trim()); start = position + 1; }
+        }
+        if (quote != '\0') throw Error(context, template, index, "Unclosed string argument.");
+        result.Add(value[start..].Trim());
+        return result;
+    }
+
+    private static string StringArgument(string value, TemplateContext context, string template, int index)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length < 2 || trimmed[0] != trimmed[^1] || trimmed[0] is not ('\'' or '"')) throw Error(context, template, index, "Template arguments must be quoted literals.");
+        return trimmed[1..^1];
+    }
+
+    private static TemplateException Error(TemplateContext context, string template, int index, string message)
+    {
+        var line = 1;
+        var column = 1;
+        for (var position = 0; position < index; position++)
+            if (template[position] == '\n') { line++; column = 1; } else column++;
+        return new TemplateException(message, new SourceLocation(context.Path, line, column));
+    }
+}
+
+public static class ModelCompiler
+{
+    public static IReadOnlyList<CompiledModel> Compile(Project project)
+    {
+        var models = project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
+        var rendered = project.Models.ToDictionary(model => model.Name, model =>
+        {
+            var result = NativeTemplateRenderer.Render(model.Sql, new TemplateContext(model.Path, model.Relation, project.Profile, models, project.Sources));
+            var sql = result.Sql.Trim().TrimEnd(';').TrimEnd();
+            if (!sql.StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase) && !sql.StartsWith("SELECT\n", StringComparison.OrdinalIgnoreCase) && !sql.StartsWith("SELECT\r", StringComparison.OrdinalIgnoreCase)) throw new BuildException($"Only SELECT models without leading comments/CTEs are supported: {model.Name}");
+            if (sql.Contains(';')) throw new BuildException($"Multiple statements or embedded semicolons are unsupported: {model.Name}");
+            return new CompiledModel(model, sql, result.Dependencies);
+        }, StringComparer.OrdinalIgnoreCase);
+        return project.Models.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase))).ToArray();
+    }
+
+    private static CompiledModel ExpandEphemeral(CompiledModel node, Dictionary<string, CompiledModel> nodes, ISet<string> active)
+    {
+        var ctes = new List<(string Name, string Sql)>();
+        foreach (var dependency in node.Dependencies)
+            Visit(dependency, nodes, active, ctes);
+        if (ctes.Count == 0)
+            return node;
+
+        var sql = node.Sql;
+        foreach (var cte in ctes)
+            sql = sql.Replace(nodes[cte.Name].Model.Relation.Sql, Identifier.Quote(cte.Name), StringComparison.OrdinalIgnoreCase);
+        var prefix = string.Join(",\n", ctes.Select(cte => $"{Identifier.Quote(cte.Name)} AS (\n{cte.Sql}\n)"));
+        return node with { Sql = $"WITH {prefix}\n{sql}" };
+    }
+
+    private static void Visit(string name, Dictionary<string, CompiledModel> nodes, ISet<string> active, ICollection<(string Name, string Sql)> ctes)
+    {
+        if (!nodes.TryGetValue(name, out var dependency) || dependency.Model.Materialization != Materialization.Ephemeral)
+            return;
+        if (ctes.Any(cte => string.Equals(cte.Name, name, StringComparison.OrdinalIgnoreCase)))
+            return;
+        if (!active.Add(name))
+            throw new BuildException($"Ephemeral dependency cycle: {name}");
+
+        foreach (var parent in dependency.Dependencies)
+            Visit(parent, nodes, active, ctes);
+        var sql = dependency.Sql;
+        foreach (var cte in ctes)
+            sql = sql.Replace(nodes[cte.Name].Model.Relation.Sql, Identifier.Quote(cte.Name), StringComparison.OrdinalIgnoreCase);
+        ctes.Add((name, sql));
+        active.Remove(name);
+    }
+}

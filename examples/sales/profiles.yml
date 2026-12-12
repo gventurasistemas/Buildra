@@ -1,0 +1,13 @@
+warehouse:
+  target: dev
+  outputs:
+    dev:
+      adapter: sqlserver
+      connection_string_env: DATABUILDRA_CONNECTION_STRING
+      timeout_seconds: 60
+    local:
+      adapter: sqlserver
+      connection_string_env: DATABUILDRA_CONNECTION_STRING
+      timeout_seconds: 60
+      local_development: true
+      trust_cert: true
