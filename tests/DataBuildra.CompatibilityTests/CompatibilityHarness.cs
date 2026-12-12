@@ -1,5 +1,8 @@
 using System.Collections.Immutable;
+using System.Data.Common;
+using System.Diagnostics;
 using System.Text.Json;
+using DuckDB.NET.Data;
 
 namespace DataBuildra.CompatibilityTests;
 
@@ -70,15 +73,85 @@ public sealed class DataBuildraRunner(Func<string, CancellationToken, Task<Compa
 
 public sealed class ReferenceUnavailableException(string message) : InvalidOperationException(message);
 
-public sealed class ReferenceRunner(string? command) : ICompatibilityRunner
+public sealed record ReferenceRunnerOptions(
+    string ExecutablePath,
+    string ProfilesDirectory,
+    string DatabasePath,
+    string TargetName = "dev")
 {
-    public bool IsAvailable => !string.IsNullOrWhiteSpace(command) && File.Exists(command);
+    public static ReferenceRunnerOptions? FromEnvironment()
+    {
+        var executable = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_EXECUTABLE");
+        var profiles = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_PROFILES_DIR");
+        var database = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_DATABASE");
+        return string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(profiles) || string.IsNullOrWhiteSpace(database)
+            ? null
+            : new ReferenceRunnerOptions(executable, profiles, database, Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_TARGET") ?? "dev");
+    }
+}
 
-    public Task<CompatibilitySnapshot> RunAsync(string fixturePath, CancellationToken cancellationToken)
+public sealed class ReferenceRunner(ReferenceRunnerOptions? options) : ICompatibilityRunner
+{
+    public bool IsAvailable => options is not null && File.Exists(options.ExecutablePath) && Directory.Exists(options.ProfilesDirectory);
+
+    public async Task<CompatibilitySnapshot> RunAsync(string fixturePath, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!IsAvailable) throw new ReferenceUnavailableException("A fixed dbt reference executable is required for differential execution.");
-        throw new NotSupportedException("Reference process invocation is deliberately deferred until a pinned executable and fixture protocol are supplied.");
+        if (!Directory.Exists(fixturePath)) throw new DirectoryNotFoundException($"Reference fixture was not found: {fixturePath}");
+        var targetPath = Path.Combine(fixturePath, "target");
+        foreach (var command in new[] { "parse", "compile", "run", "build", "test" })
+            await ExecuteAsync(command, fixturePath, targetPath, cancellationToken);
+
+        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(targetPath, "manifest.json"), cancellationToken));
+        var node = manifest.RootElement.GetProperty("nodes").EnumerateObject().Select(property => property.Value)
+            .Single(value => value.GetProperty("unique_id").GetString()?.StartsWith("model.", StringComparison.Ordinal) == true);
+        var sql = node.GetProperty("compiled_code").GetString() ?? throw new InvalidDataException("Reference manifest lacks compiled_code.");
+        var relation = node.GetProperty("relation_name").GetString() ?? throw new InvalidDataException("Reference manifest lacks relation_name.");
+        var data = await ReadDuckDbAsync(options!.DatabasePath, $"SELECT * FROM {relation}", cancellationToken);
+        return new CompatibilitySnapshot(Path.GetFileName(fixturePath), sql, data.Schema, data.Rows, null);
+    }
+
+    private async Task ExecuteAsync(string command, string projectPath, string targetPath, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(options!.ExecutablePath)
+        {
+            UseShellExecute = false,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true
+        };
+        start.ArgumentList.Add(command);
+        start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(projectPath);
+        start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(options.ProfilesDirectory);
+        start.ArgumentList.Add("--target"); start.ArgumentList.Add(options.TargetName);
+        start.ArgumentList.Add("--target-path"); start.ArgumentList.Add(targetPath);
+        start.ArgumentList.Add("--no-send-anonymous-usage-stats");
+        start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
+        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {await stderr}\n{await stdout}");
+    }
+
+    internal static async Task<(ImmutableArray<CompatibilityColumn> Schema, ImmutableArray<ImmutableDictionary<string, object?>> Rows)> ReadDuckDbAsync(string databasePath, string sql, CancellationToken cancellationToken)
+    {
+        await using var connection = new DuckDBConnection($"DataSource={databasePath}");
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var schema = reader.GetColumnSchema().Select(column => new CompatibilityColumn(column.ColumnName ?? string.Empty, column.DataTypeName ?? column.DataType?.Name ?? "unknown", column.AllowDBNull ?? true)).ToImmutableArray();
+        var rows = ImmutableArray.CreateBuilder<ImmutableDictionary<string, object?>>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var row = ImmutableDictionary.CreateBuilder<string, object?>(StringComparer.Ordinal);
+            for (var index = 0; index < reader.FieldCount; index++) row[reader.GetName(index)] = await reader.IsDBNullAsync(index, cancellationToken) ? null : reader.GetValue(index);
+            rows.Add(row.ToImmutable());
+        }
+        return (schema, rows.ToImmutable());
     }
 }
 

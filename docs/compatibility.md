@@ -1,6 +1,6 @@
 # Compatibility matrix — pre-alpha
 
-Last updated: 12/12/2026. No dbt compatibility is claimed. P28.01 audit is recorded in `docs/COMPATIBILITY_AUDIT.md` and its roadmap in `docs/COMPATIBILITY_ROADMAP.md`. The only local reference is `../dbt-main`, observed as workspace version 2.0.11 without Git metadata or executable CLI; no local v1 source is available. Status definitions: `supported`, `partial`, `unsupported`, `not-tested`.
+Last updated: 12/12/2026. No broad dbt compatibility is claimed. P28.01 audit is recorded in `docs/COMPATIBILITY_AUDIT.md` and its roadmap in `docs/COMPATIBILITY_ROADMAP.md`. `../dbt-main` is a read-only workspace declaring 2.0.11 but without Git metadata and divergent from the official tree. For P28.02 only, an isolated official dbt OSS 2.0.11 executable is configured for differential tests; identity, hashes and limits are in `docs/REFERENCE_ENVIRONMENT.md`. No local v1 source is available. Status definitions: `supported`, `partial`, `unsupported`, `not-tested`.
 
 | Reference | Adapter | Feature/scenario | DataBuildra state | Compatibility status | Evidence / gap |
 |---|---|---|---|---|---|
@@ -16,4 +16,10 @@ Last updated: 12/12/2026. No dbt compatibility is claimed. P28.01 audit is recor
 
 Planned import/export, Jinja subset, artifacts, state selection and adapters remain `not-tested` until P28 publishes fixtures and normalized results. Native artifacts must not be renamed to imply dbt compatibility.
 
-P28.02 supplies a local harness with tested comparators (`docs/COMPATIBILITY_HARNESS.md`), but no dbt reference result was executed because this workspace has no fixed executable runtime. The matrix remains `not-tested`.
+P28.02 supplies a local harness with tested comparators (`docs/COMPATIBILITY_HARNESS.md`) and one real dbt OSS 2.0.11 differential fixture: a materialized model has matching normalized SQL, two-column schema and one data row in a disposable DuckDB database. This is evidence only for that fixture; the remaining matrix stays `not-tested` until each capability has a published, repeatable differential suite.
+
+P28.05 adds a configured dbt OSS 2.0.11 compile comparison for lexical comment/whitespace removal only. The fixture `select 1 {# ignored lexical comment #} as id` produces matching visible SQL after tokenization and normalization. Token stream shape, spans, strings and operators are native unit-test evidence; dbt CLI does not expose MiniJinja tokens, so they are not claimed as a direct runtime comparison.
+
+P28.11 adds a configured dbt OSS 2.0.11 compile comparison for `trim`, `lower`, `upper`, `range` and `join`. The published `filter_semantics.sql` fixture has matching normalized SQL from the native parser, bytecode compiler and VM. Collection filters (`map`, `select`, `reject`) are native tested only; they remain outside the differential claim until a matching reference fixture is added.
+
+P28.12 adds configured dbt OSS 2.0.11 compile comparisons for macro arguments/defaults, local scope, finite recursion and `call`/`caller`. The four published macro fixtures have matching normalized SQL. Unknown named arguments are observed as accepted with an undefined missing parameter; recursion limit and duplicate/excessive arguments are native negative coverage only. Imports, inheritance and template loaders remain `not-tested` until P28.13.

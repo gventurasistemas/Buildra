@@ -15,7 +15,7 @@ Atualizado em 12/12/2026. Esta é a fonte oficial do estado das etapas P01–P40
 
 - A autorização cobre exclusivamente P28.00–P28.30, uma etapa ativa por vez, em ordem estrita. O P28 original permanece **Em andamento** até P28.30 ser aprovado com todas as evidências exigidas.
 - `docs/PROMPTS_P28.md` e `docs/DataBuildra_Prompts_P28_Codex.pdf` são preservados como especificação complementar. A extração e a renderização visual das 15 páginas do PDF foram concluídas nesta etapa; o Markdown é o equivalente operacional textual.
-- A referência continua limitada a `../dbt-main` em modo somente leitura. Ela é identificável como workspace 2.0.11, mas não possui `.git`/commit fixável nem CLI dbt executável verificada; testes diferenciais que dependam desse runtime devem ficar não executados e bloquear o avanço quando o aceite o exigir.
+- `../dbt-main` continua sendo a referência de código local em modo somente leitura: declara workspace 2.0.11, mas não possui `.git` e diverge da tag oficial. P28.02-HF01 recuperou separadamente o binário oficial dbt OSS 2.0.11 e seu commit fixado para testes diferenciais externos; versões, hashes e limites estão em `docs/REFERENCE_ENVIRONMENT.md`. A recuperação não introduz dbt/Python/Rust no runtime do produto.
 - P35–P40 estão **Suspensos** por esta autorização. Nenhuma falha de P28 pode ser resolvida iniciando essas etapas.
 
 ## Execução P28.00 — Reorganização documental
@@ -27,6 +27,32 @@ Atualizado em 12/12/2026. Esta é a fonte oficial do estado das etapas P01–P40
 **P28.00-HF01 autorizado.** A autorização extraordinária de 12/12/2026 permite antecipar exclusivamente o subconjunto real de P35 necessário para recuperar o baseline, sem reduzir testes ou encerrar P35. A investigação prévia não encontrou `.git`, arquivo removido recuperável, definição dos símbolos em outro módulo ou fonte em `DataBuildra.Advanced`: há somente o `.csproj`, enquanto os símbolos aparecem em `AdvancedFeaturesTests.cs`. A especificação, TDD e resultados deste hotfix serão mantidos em `docs/BASELINE_RECOVERY.md`.
 
 **Resultado HF01.** Foram antecipados somente contratos de modelo/versão, política access, exposição, métrica parametrizada com bloqueio de fan-out, procedure tipada opt-in e extensão isolada por processo com hash/allowlist/timeout. Após uma falha TDD que corrigiu a regra de `protected` para pacote (mantendo `private` em pacote+grupo), `AdvancedFeaturesTests` passou 15/15. `dotnet restore DataBuildra.slnx`, build Release com `--warnaserror`, teste Release 149/149 e `scripts/validate.ps1` passaram. P35 não foi concluída; o inventário completo, arquivos e limites estão em `docs/BASELINE_RECOVERY.md`.
+
+## Execução P28.02-HF01 — reference environment recovery
+
+**Estado: Concluído.** A release oficial `dbt-labs/dbt` `v2.0.11` foi identificada no commit `32b858a762d6d41c4b254f837fc926587a14c8a2`, clonada separadamente e executada pelo binário Windows oficial cujo ZIP foi validado contra SHA-256 publicado. A investigação demonstrou que `../dbt-main` não corresponde à árvore da tag apesar de declarar a mesma versão; ela não foi modificada. O ambiente completo, hashes, comandos, divergências e limites estão em `docs/REFERENCE_ENVIRONMENT.md`.
+
+O `ReferenceRunner` foi transformado em executor real por configuração externa: executa `parse`, `compile`, `run`, `build` e `test`, lê `manifest.json` e consulta a relação DuckDB descartável para SQL, schema e dados. `ConfiguredReferenceRunnerPerformsRealSqlSchemaAndDataComparison` passou 4/4 com o binário oficial: um modelo mínimo comparou SQL normalizado, duas colunas e uma linha contra a compilação nativa. O cenário é limitado e não declara paridade ampla. P35–P40 continuam suspensos.
+
+## Execução P28.03 — engenharia reversa do MiniJinja
+
+**Estado: Concluído.** A investigação estática foi registrada em `docs/rea/JINJA.md`, com proveniência, licença, mapa de fluxo (ambiente/template, lexer, parser/AST, codegen, VM, valores e extensibilidade), símbolos e casos de teste rastreáveis sob `../dbt-main/crates/dbt-jinja`. O documento também separa o núcleo genérico MiniJinja dos crates dbt específicos `dbt-jinja-ctx`, `dbt-jinja-vars` e `dbt-jinja-utils`; `execute`, `ref`, `source`, `config`, `var` e `env_var` foram explicitamente adiados à camada `DataBuildra.Jinja.Dbt` da P28.16.
+
+Não houve código de produto, cópia de código Rust, alteração da referência ou nova dependência runtime. A cópia local continua divergente da release oficial; essa limitação foi preservada no mapa. A validação documental passou; `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` passou com 0 avisos/0 erros e os testes passaram 149/149 nativos e 4/4 de compatibilidade.
+
+## Execução P28.04 — arquitetura do DataBuildra.Jinja
+
+**Estado: Concluído.** Foram criados e incluídos em `DataBuildra.slnx` os projetos `DataBuildra.Jinja`, `DataBuildra.Jinja.Tests`, `DataBuildra.Jinja.CompatibilityTests` e `DataBuildra.Jinja.Benchmarks`. O núcleo não tem referências de projeto; os três consumidores referenciam somente o núcleo. `JinjaContracts.cs` implementa contratos imutáveis de sintaxe, limites, ambiente, extensões declarativas, diagnósticos/spans e fronteira de loader, sem renderizador parcial ou dependência de SQL/dbt/adapters.
+
+O SDD está em `docs/specs/jinja-engine.md` e a decisão de isolamento em `docs/adr/0004-independent-jinja-engine.md`. O primeiro ciclo TDD revelou a ausência esperada dos contratos após corrigir uma importação `Xunit` no teste; após a implementação, os smoke tests passaram 3/3 e o teste de fronteira do assembly passou 1/1. `dotnet restore DataBuildra.slnx`, build Release com `--warnaserror` e a suite completa passaram: 149/149 testes nativos, 4/4 de harness, 3/3 de Jinja e 1/1 de compatibilidade Jinja (157 no total). Lexer, parser, valores, bytecode, VM, loader e extensão dbt não foram antecipados.
+
+## Execução P28.05 — lexer e tokenização
+
+**Estado: Concluído.** `JinjaLexer` produz `JinjaLexResult` imutável com tokens de texto, variável, statement, comentário, identificador, string literal, número inteiro/float, operador, pontuação e EOF. Cada token e diagnóstico transporta `JinjaSourceSpan`; delimitadores não fechados, strings não fechadas, caracteres inválidos e tamanho máximo de fonte resultam em diagnóstico e não em sucesso. O lexer aplica `{{-`/`{%-` e `-}}`/`-%}` aos tokens de texto, preservando os flags de trim.
+
+TDD: o teste inicialmente não compilou pela ausência esperada de `JinjaLexer`/tipos de token. A primeira execução após implementação revelou uma conversão inválida de builder e avisos CA1720 nos nomes de token; ambos foram corrigidos, sem suprimir warnings. `JinjaArchitectureTests` e `JinjaLexerTests` passaram 8/8. O teste diferencial configurável compilou o novo fixture externo `whitespace_comment.sql` no dbt OSS 2.0.11 e passou 2/2: `select 1 {# ignored lexical comment #} as id` resultou em `select 1  as id`, igual à projeção de texto do lexer após normalização. Essa evidência é restrita a comentário/whitespace, pois a CLI não expõe seu token stream interno.
+
+O build Release com `--warnaserror` passou com 0 avisos/0 erros; a suite completa passou 149/149 testes nativos, 4/4 do harness, 8/8 de Jinja e 2/2 de compatibilidade Jinja (163 no total). O detalhe de comando/limite diferencial está em `docs/REFERENCE_ENVIRONMENT.md` e a especificação foi atualizada em `docs/specs/jinja-engine.md`.
 
 ## Referência externa e decisões vigentes
 
@@ -358,18 +384,18 @@ Limitações: o subconjunto não analisa SQL dinâmico, DML, procedures, CTE rec
 | P27 | DuckDB | Concluído | P03, P12, P14, P20, P21 | Contrato por banco e restrições documentadas | Aceite atendido por dialeto/planos e 1 fixture; limite single-writer documentado. Execução local real permanece pendente. |
 | P28.00 | Reorganização documental | Concluído (HF01) | P28 original em andamento | Documentos sincronizados, baseline validado e exceção registrada | HF01 antecipou apenas o subconjunto P35 exercitado por `AdvancedFeaturesTests`; restore, build Release sem avisos, 149/149 testes e script de validação passaram. P35 continua suspensa. |
 | P28.01 | Auditoria técnica e roadmap | Concluído | P28.00 | Inventário rastreável, roadmap, matriz e bloqueios | `COMPATIBILITY_AUDIT.md` e `COMPATIBILITY_ROADMAP.md` registram referência, lacunas, severidade, capacidades, soluções e aceites. Build Release sem avisos e 149/149 testes passaram; nenhum código de produto foi alterado nesta etapa. |
-| P28.02 | Infraestrutura de testes diferenciais | Bloqueado | P28.01 | Harness executável e referência real identificada | `DataBuildra.CompatibilityTests` contém runner, snapshots, comparador, relatório e 3 testes (equivalência, divergências propositais e indisponibilidade). Build sem avisos; testes 149/149 + 3/3. Não há CLI/runtime dbt ou commit fixável para rodar a referência; aceite exige bloquear, registrado em `COMPATIBILITY_HARNESS.md`. |
-| P28.03 | Engenharia reversa do MiniJinja | Pendente | P28.02 | Mapa de arquivos/símbolos e casos verificáveis | Não iniciada: P28.02 bloqueada por ausência de referência executável. |
-| P28.04 | Arquitetura DataBuildra.Jinja | Pendente | P28.03 | Projetos acíclicos, contratos e smoke tests | Não iniciada. |
-| P28.05 | Lexer e tokenização | Pendente | P28.04 | Tokens/whitespace positivos, negativos e diferenciais | Não iniciada. |
-| P28.06 | Parser e AST | Pendente | P28.05 | AST, precedência, profundidade e diagnósticos | Não iniciada. |
-| P28.07 | Valores e tipos | Pendente | P28.06 | Semântica e incompatibilidades diferenciais | Não iniciada. |
-| P28.08 | Compilador de bytecode | Pendente | P28.07 | Integridade, pilha, saltos e determinismo | Não iniciada. |
-| P28.09 | Máquina virtual | Pendente | P28.08 | Renderização, erros e cancelamento | Não iniciada. |
-| P28.10 | Expressões e fluxo | Pendente | P28.09 | Resultados, escopos e loops equivalentes | Não iniciada. |
-| P28.11 | Filtros, funções e testes | Pendente | P28.10 | Argumentos, tipos, encadeamento e erros | Não iniciada. |
-| P28.12 | Macros Jinja | Pendente | P28.11 | Macros, escopo, argumentos e recursão | Não iniciada. |
-| P28.13 | Templates múltiplos e imports | Pendente | P28.12 | Composição, ciclos, resolução e isolamento | Não iniciada. |
+| P28.02 | Infraestrutura de testes diferenciais | Concluído (HF01) | P28.01 | Harness executável e referência real identificada | `ReferenceRunner` configurável executou dbt OSS 2.0.11 oficial (commit e ZIP SHA-256 em `REFERENCE_ENVIRONMENT.md`), capturou SQL/schema/linhas DuckDB e comparou cenário real; 4/4 testes do harness passaram com ambiente configurado. `../dbt-main` diverge da tag e permanece somente leitura. |
+| P28.03 | Engenharia reversa do MiniJinja | Concluído | P28.02 | Mapa de arquivos/símbolos e casos verificáveis | `docs/rea/JINJA.md` registra MiniJinja 2.5.0, arquitetura, símbolos, suites e fronteira verificável entre o núcleo Jinja e extensões dbt; a cópia local divergente e a licença Apache-2.0 estão explícitas. |
+| P28.04 | Arquitetura DataBuildra.Jinja | Concluído | P28.03 | Projetos acíclicos, contratos e smoke tests | Projetos `Jinja`, testes, compatibilidade e benchmark estão incluídos sem ciclos; contratos, ADR 0004, especificação e 4 smoke tests passaram. |
+| P28.05 | Lexer e tokenização | Concluído | P28.04 | Tokens/whitespace positivos, negativos e diferenciais | `JinjaLexer` e 8 testes cobrem tokens/spans/trim/erros; dbt OSS 2.0.11 confirmou comentário/whitespace em fixture real configurável. |
+| P28.06 | Parser e AST | Concluído | P28.05 | AST, precedência, profundidade e diagnósticos | AST tipada e parser Pratt cobrem precedência, chamadas, membro/índice, `if`/`elif`/`else`, `set`, `for`/`else`, localização, entradas inválidas e profundidade. O TDD corrigiu teste de igualdade estrutural de `ImmutableArray`; build Release 0/0 e 149+4+14+2 = 169 testes passaram. |
+| P28.07 | Valores e tipos | Concluído | P28.06 | Semântica e incompatibilidades diferenciais | `JinjaValue` cobre undefined/none/bool/integral/float/text/list/map/objeto autorizado, truthiness, igualdade, comparação, concatenação/soma e erro de tipo. dbt OSS 2.0.11 confirmou `1 + 2` e booleano renderizado `True`; build 0/0 e 149+4+18+3=174 testes passaram. |
+| P28.08 | Compilador de bytecode | Concluído | P28.07 | Integridade, pilha, saltos e determinismo | IR próprio com constantes, opcodes, source map, if/saltos remendados e verificador de alvo/pilha/junção; 3 testes cobrem determinismo, saltos e bytecode inválido. Build 0/0 e 149+4+21+3=177 testes passaram. |
+| P28.09 | Máquina virtual | Concluído | P28.08 | Renderização, erros e cancelamento | VM executa pilha/nome/saída/saltos e operadores do bytecode, diagnósticos, CancellationToken e limite de instruções; 3 testes passam. Build 0/0 e 149+4+24+3=180 testes passaram. |
+| P28.10 | Expressões e fluxo | Concluído | P28.09 | Resultados, escopos e loops equivalentes | `for/else`, restauração de escopo e short-circuit foram compilados/executados. A fixture dbt OSS `flow_semantics.sql` coincidiu com a VM; build 0/0 e 149+4+26+4=183 testes passaram. |
+| P28.11 | Filtros, funções e testes | Concluído | P28.10 | Argumentos, tipos, encadeamento e erros | `JinjaBuiltins` usa registries imutáveis e extensíveis para filtros, funções e testes. O parser→bytecode→VM cobre encadeamento, argumentos e erros explícitos; os filtros prioritários, inclusive `map/select/reject`, têm testes. A fixture `filter_semantics.sql` confirmou `trim/lower/upper`, `range` e `join` contra dbt OSS 2.0.11. Build Release 0/0; 149+4+32+5 = 190 testes passaram, e a comparação configurada passou 5/5. |
+| P28.12 | Macros Jinja | Concluído | P28.11 | Macros, escopo, argumentos e recursão | AST/opcodes/VM próprios cobrem declaração, posicionais/nomeados, defaults, escopo local, chamadas entre macros, recursão limitada e `call`/`caller`. Fixtures dbt OSS 2.0.11 confirmaram macros, escopo, recursão e argumento desconhecido; a divergência observada foi corrigida. Build 0/0; 149+4+37+8 = 198 testes passaram, e a comparação configurada passou 8/8. |
+| P28.13 | Templates múltiplos e imports | Em andamento | P28.12 | Composição, ciclos, resolução e isolamento | Loader, include, herança simples e importação direta de macros por namespace/alias implementados. Atribuições de módulo importado são executadas pela VM em ordem e podem chamar macros do próprio módulo; falha de inicialização não é tratada como sucesso. Demais statements de inicialização e imports aninhados ainda são rejeitados. Testes específicos 62/62 Jinja Release. Pendem isolamento transitivo, demais ciclos, casos adicionais de herança, diferenciais e validação integral. |
 | P28.14 | Segurança e robustez Jinja | Pendente | P28.13 | Sandbox, limites, negativos e fuzzing | Não iniciada. |
 | P28.15 | Compatibilidade e performance Jinja | Pendente | P28.14 | Matriz diferencial e benchmarks reais | Não iniciada. |
 | P28.16 | Camada DataBuildra.Jinja.Dbt | Pendente | P28.15 | Contextos, dependências, fases e secrets | Não iniciada. |
@@ -401,6 +427,28 @@ Limitações: o subconjunto não analisa SQL dinâmico, DML, procedures, CTE rec
 | P39 | Documentação final | Suspenso | P03, P17, P25, P26, P27, P29, P33, P38 | Comandos documentados correspondem ao código | Suspenso pela autorização P28. |
 | P40 | Auditoria de release | Suspenso | P01–P39 | Sem alegar conclusão sem evidência; publicação exige aprovação | Suspenso pela autorização P28. |
 
+## Evidência de aceite P28.11
+
+- Implementação: `src/DataBuildra.Jinja/JinjaBuiltins.cs`, `tests/DataBuildra.Jinja.Tests/JinjaBuiltinTests.cs`, `tests/DataBuildra.Jinja.CompatibilityTests/JinjaContractCompatibilityTests.cs` e a fixture externa descartável `reference-environments/fixtures/dbt_v2_0_11_minimal/models/filter_semantics.sql`.
+- `dotnet test tests/DataBuildra.Jinja.Tests/DataBuildra.Jinja.Tests.csproj --configuration Release --no-restore`: aprovado, 32/32.
+- Com `DATABUILDRA_DBT_REFERENCE_EXECUTABLE`, `DATABUILDRA_DBT_REFERENCE_FIXTURE` e `DATABUILDRA_DBT_REFERENCE_TARGET=dev`: `dotnet test tests/DataBuildra.Jinja.CompatibilityTests/DataBuildra.Jinja.CompatibilityTests.csproj --configuration Release --no-restore`: aprovado, 5/5, incluindo comparação real com dbt OSS 2.0.11.
+- `dotnet build DataBuildra.slnx --configuration Release --warnaserror --no-restore`: aprovado, 0 avisos e 0 erros.
+- `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore`: aprovado, 149 + 4 + 32 + 5 = 190 testes.
+- `git diff --check`: aprovado; nenhum erro de whitespace. P35–P40 não foram iniciados.
+
+## Evidência de aceite P28.12
+
+- Implementação: `JinjaParser.cs`, `JinjaBytecode.cs`, `JinjaVirtualMachine.cs`, `JinjaMacroTests.cs`, `JinjaContractCompatibilityTests.cs` e fixtures externas descartáveis `macro_semantics.sql`, `macro_scope.sql`, `macro_recursion.sql` e `macro_invalid.sql`.
+- REA somente leitura: `minijinja/src/compiler/{ast,parser,codegen,instructions}.rs` e `vm/context.rs`; contratos e limites documentados em `docs/rea/JINJA.md` e `docs/specs/jinja-engine.md`.
+- `dotnet test tests/DataBuildra.Jinja.Tests/DataBuildra.Jinja.Tests.csproj --configuration Release --no-restore`: aprovado, 37/37.
+- Com referência configurada: `dotnet test tests/DataBuildra.Jinja.CompatibilityTests/DataBuildra.Jinja.CompatibilityTests.csproj --configuration Release --no-restore`: aprovado, 8/8.
+- `dotnet build DataBuildra.slnx --configuration Release --warnaserror --no-restore`: aprovado, 0 avisos e 0 erros.
+- `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore`: aprovado, 149 + 4 + 37 + 8 = 198 testes. P35–P40 não foram iniciados.
+
 ## Próximo prompt
 
-**P28.02 — Infraestrutura de testes diferenciais** está bloqueada. Retomar somente com uma referência dbt executável e identificada de modo imutável, além de fixtures/schemas descartáveis autorizados. P28 continua em andamento; P35–P40 permanecem suspensos fora do subconjunto já registrado pelo HF01.
+### Validação intermediária P28.13
+
+`dotnet build DataBuildra.slnx --configuration Release --warnaserror --no-restore` passou com 0 avisos e 0 erros. `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore` relatou 149 + 4 + 57 + 8 testes aprovados; sem configuração da referência, os testes diferenciais condicionais não constituem execução diferencial real. O aceite de P28.13 permanece pendente pelos motivos acima.
+
+**P28.13 — Templates múltiplos e imports** está em andamento. P28 continua em andamento; P35–P40 permanecem suspensos fora do subconjunto já registrado pelo HF01.

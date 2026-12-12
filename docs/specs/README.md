@@ -10,6 +10,7 @@ Versão inicial: 0.1.0-draft, 09/12/2026. Estas especificações definem contrat
 | [column-lineage.md](column-lineage.md) | AST SQL conservadora, aliases, CTEs, estrela, confiança e unknown | P34 |
 | [hosts-platform.md](hosts-platform.md) | SDK, CLI, API, Worker, Scheduler, Web e distribuição | P17, P29–P40 |
 | [fixtures-and-acceptance.md](fixtures-and-acceptance.md) | Fixtures, pirâmide de testes e critérios transversais | P05–P40 |
+| [jinja-engine.md](jinja-engine.md) | Motor Jinja genérico, limites, extensibilidade e estratégia IR/VM | P28.04–P28.15 |
 
 ## Regras de contrato
 
