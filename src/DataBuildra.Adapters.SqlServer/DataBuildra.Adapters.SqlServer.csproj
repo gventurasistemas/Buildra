@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../DataBuildra.Core/DataBuildra.Core.csproj" /><ProjectReference Include="../DataBuildra.Adapters.Abstractions/DataBuildra.Adapters.Abstractions.csproj" /><PackageReference Include="Microsoft.Data.SqlClient" /></ItemGroup></Project>

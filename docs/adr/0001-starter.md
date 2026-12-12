@@ -1,0 +1,3 @@
+# ADR 0001 — Starter vertical slice
+Status: proposed / source authored, runtime validation pending.
+Use .NET 10, native SQL-first compiler subset, ADO.NET SqlClient, YamlDotNet, modular projects, sequential executor, explicit write opt-in and create-only table materialization. Prefer a small inspectable end-to-end path before expanding to the master architecture. No Entity Framework or mandatory Python/Rust. CLI uses a minimal native argument parser; migrate to System.CommandLine when command options expand. The temporary YAML profile contract uses an environment variable containing the full connection string. Revisit in P03/P07. All choices remain subject to REA/SDD and tests.

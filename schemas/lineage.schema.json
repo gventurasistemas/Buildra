@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://databuildra.local/schemas/lineage-v1.schema.json",
+  "title": "DataBuildra lineage artifact v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "nodes", "edges", "column_edges", "column_unknowns"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+    "edges": { "type": "array", "items": { "$ref": "#/$defs/tableEdge" } },
+    "column_edges": { "type": "array", "items": { "$ref": "#/$defs/columnEdge" } },
+    "column_unknowns": { "type": "array", "items": { "$ref": "#/$defs/unknown" } }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "relation"],
+      "properties": { "name": { "type": "string" }, "relation": { "type": "string" } }
+    },
+    "tableEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "confidence"],
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "confidence": { "const": "explicit" }
+      }
+    },
+    "columnEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from_relation", "from_column", "to_relation", "to_column", "confidence"],
+      "properties": {
+        "from_relation": { "type": "string" },
+        "from_column": { "type": "string" },
+        "to_relation": { "type": "string" },
+        "to_column": { "type": "string" },
+        "confidence": { "enum": ["exact", "derived"] }
+      }
+    },
+    "unknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["relation", "column", "reason"],
+      "properties": {
+        "relation": { "type": "string" },
+        "column": { "type": "string" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "realm": "databuildra-dev",
+  "enabled": true,
+  "requiredActions": [{ "alias": "VERIFY_PROFILE", "providerId": "VERIFY_PROFILE", "enabled": false, "defaultAction": false }],
+  "roles": { "realm": [{ "name": "admin" }] },
+  "clients": [{
+    "clientId": "databuildra-api",
+    "enabled": true,
+    "publicClient": true,
+    "standardFlowEnabled": true,
+    "directAccessGrantsEnabled": true,
+    "protocol": "openid-connect",
+    "redirectUris": ["http://localhost:4200/*", "http://127.0.0.1:4300/*", "http://localhost:4300/*"],
+    "webOrigins": ["http://localhost:4200", "http://127.0.0.1:4300", "http://localhost:4300"],
+    "protocolMappers": [{ "name": "databuildra-api-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper", "config": { "included.client.audience": "databuildra-api", "access.token.claim": "true", "id.token.claim": "false" } }],
+    "attributes": { "access.token.lifespan": "300" }
+  }],
+  "users": [{
+    "username": "developer",
+    "enabled": true,
+    "requiredActions": [],
+    "realmRoles": ["admin"],
+    "credentials": [{ "type": "password", "value": "developer-local-only", "temporary": false }]
+  }]
+}

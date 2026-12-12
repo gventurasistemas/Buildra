@@ -1,0 +1,7 @@
+**/bin
+**/obj
+**/target
+.git
+.env*
+**/profiles.local.yml
+docs

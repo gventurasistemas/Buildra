@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../DataBuildra.Core/DataBuildra.Core.csproj" /><ProjectReference Include="../DataBuildra.Sdk/DataBuildra.Sdk.csproj" /><PackageReference Include="Microsoft.Data.Sqlite" /><PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" /></ItemGroup></Project>

@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using DataBuildra.Adapters.Abstractions;
+using DataBuildra.Core;
+using DataBuildra.Graph;
+
+namespace DataBuildra.Engine;
+
+public sealed class ExecutionEngine(IDatabaseAdapter adapter)
+{
+    public Task<IReadOnlyList<NodeResult>> RunAsync(IEnumerable<CompiledModel> models, bool materialize, bool test, CancellationToken cancellationToken) =>
+        RunAsync(models, new ExecutionOptions(materialize, test), cancellationToken);
+
+    public async Task<IReadOnlyList<NodeResult>> RunAsync(IEnumerable<CompiledModel> models, ExecutionOptions options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        ArgumentNullException.ThrowIfNull(options);
+        var plan = DependencyGraph.Sort(models);
+        var nodes = plan.ToDictionary(static node => node.Model.Name, StringComparer.OrdinalIgnoreCase);
+        var pending = new SortedSet<string>(nodes.Keys, StringComparer.OrdinalIgnoreCase);
+        var results = new Dictionary<string, NodeResult>(StringComparer.OrdinalIgnoreCase);
+        var running = new Dictionary<string, Task<NodeResult>>(StringComparer.OrdinalIgnoreCase);
+
+        while (pending.Count > 0 || running.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            MarkBlocked(nodes, pending, results);
+            if (options.FailFast && results.Values.Any(static result => result.Status == NodeStatus.Failed))
+                MarkPendingAsSkipped(pending, results, "Fail-fast");
+
+            foreach (var name in pending.Where(name => IsReady(nodes[name], results)).ToArray())
+            {
+                if (running.Count >= options.MaxParallelism)
+                    break;
+                pending.Remove(name);
+                running.Add(name, ExecuteNodeAsync(nodes[name], options, cancellationToken));
+            }
+
+            if (running.Count == 0)
+            {
+                if (pending.Count > 0)
+                    throw new BuildException("Execution scheduler found nodes without a terminal dependency state.");
+                break;
+            }
+
+            var completed = await Task.WhenAny(running.Values);
+            var completedPair = running.Single(pair => ReferenceEquals(pair.Value, completed));
+            running.Remove(completedPair.Key);
+            results.Add(completedPair.Key, await completed);
+        }
+
+        return plan.Select(node => results[node.Model.Name]).ToArray();
+    }
+
+    private static bool IsReady(CompiledModel node, Dictionary<string, NodeResult> results) =>
+        node.Dependencies.All(dependency => results.TryGetValue(dependency, out var result) && result.Status == NodeStatus.Success);
+
+    private static void MarkBlocked(
+        Dictionary<string, CompiledModel> nodes,
+        SortedSet<string> pending,
+        Dictionary<string, NodeResult> results)
+    {
+        foreach (var name in pending.Where(name => nodes[name].Dependencies.Any(dependency => results.TryGetValue(dependency, out var result) && result.Status is NodeStatus.Failed or NodeStatus.Skipped or NodeStatus.Cancelled)).ToArray())
+        {
+            pending.Remove(name);
+            results.Add(name, new NodeResult(name, NodeStatus.Skipped, 0, "Upstream failed"));
+        }
+    }
+
+    private static void MarkPendingAsSkipped(SortedSet<string> pending, Dictionary<string, NodeResult> results, string reason)
+    {
+        foreach (var name in pending.ToArray())
+        {
+            pending.Remove(name);
+            results.Add(name, new NodeResult(name, NodeStatus.Skipped, 0, reason));
+        }
+    }
+
+    private async Task<NodeResult> ExecuteNodeAsync(CompiledModel node, ExecutionOptions options, CancellationToken cancellationToken)
+    {
+        var watch = Stopwatch.StartNew();
+        using var timeout = options.NodeTimeout is { } duration ? new CancellationTokenSource(duration) : null;
+        using var linked = timeout is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        var token = linked?.Token ?? cancellationToken;
+        try
+        {
+            if (options.Materialize && node.Model.Materialization != Materialization.Ephemeral)
+                await adapter.MaterializeAsync(node, token);
+            var attempts = 0;
+            var quality = QualityOutcome.NotRun;
+            if (options.Test)
+            {
+                quality = QualityOutcome.Passed;
+                foreach (var rule in node.Model.Tests)
+                {
+                    try
+                    {
+                        var check = await CountFailuresWithRetryAsync(node.Model, rule, options.MaxReadOnlyRetries, token);
+                        attempts += check.Attempts;
+                        if (check.Failures == 0) continue;
+                        if (rule.StoreFailures)
+                        {
+                            if (!options.AllowStoreFailures) return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, "store_failures requires profile and CLI opt-in", attempts, QualityOutcome.ExecutionError);
+                            if (adapter is not IQualityFailureStore store) return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, "Adapter does not support store_failures", attempts, QualityOutcome.ExecutionError);
+                            await store.StoreFailureCountAsync(node.Model, rule, check.Failures, token);
+                        }
+                        if (rule.Severity == TestSeverity.Warn) { quality = QualityOutcome.Warning; continue; }
+                        return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, $"{rule.Kind}: {check.Failures} violations", attempts, QualityOutcome.Violation);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception exception)
+                    {
+                        return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, $"Quality execution failed: {exception.GetType().Name}", attempts, QualityOutcome.ExecutionError);
+                    }
+                }
+            }
+            return new NodeResult(node.Model.Name, NodeStatus.Success, watch.ElapsedMilliseconds, Attempts: attempts, Quality: quality);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (timeout?.IsCancellationRequested == true)
+        {
+            return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, "Timeout");
+        }
+        catch (BuildException exception)
+        {
+            return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, exception.Message);
+        }
+        catch (Exception exception)
+        {
+            return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, exception.GetType().Name);
+        }
+    }
+
+    private async Task<(long Failures, int Attempts)> CountFailuresWithRetryAsync(Model model, DataTest rule, int retries, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return (await adapter.CountFailuresAsync(model, rule, cancellationToken), attempt);
+            }
+            catch (Exception exception) when (attempt <= retries && adapter is ITransientErrorClassifier classifier && classifier.IsTransient(exception))
+            {
+            }
+        }
+    }
+}

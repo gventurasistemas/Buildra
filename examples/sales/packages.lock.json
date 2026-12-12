@@ -1,0 +1,12 @@
+{
+  "lockVersion": 1,
+  "packages": [
+    {
+      "name": "sample_metrics",
+      "namespace": "sample.metrics",
+      "version": "1.0.0",
+      "relativePath": "packages/sample_metrics",
+      "sha256": "bc9f9861fd2518244b365c8b20e9b7743910b4b8dba708a6017acedbf020d051"
+    }
+  ]
+}

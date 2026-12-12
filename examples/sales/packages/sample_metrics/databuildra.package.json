@@ -1,0 +1,6 @@
+{
+  "name": "sample_metrics",
+  "namespace": "sample.metrics",
+  "version": "1.0.0",
+  "dependencies": []
+}

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataBuildra.Api/DataBuildra.Api.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Worker/DataBuildra.Worker.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Scheduler/DataBuildra.Scheduler.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Adapters.DuckDb/DataBuildra.Adapters.DuckDb.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Adapters.PostgreSql/DataBuildra.Adapters.PostgreSql.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.State/DataBuildra.State.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Cli/DataBuildra.Cli.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Core/DataBuildra.Core.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Sdk/DataBuildra.Sdk.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Loader/DataBuildra.Loader.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Compiler/DataBuildra.Compiler.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Graph/DataBuildra.Graph.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Planner/DataBuildra.Planner.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Engine/DataBuildra.Engine.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Artifacts/DataBuildra.Artifacts.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Lineage/DataBuildra.Lineage.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Advanced/DataBuildra.Advanced.csproj" />
+    <ProjectReference Include="../DataBuildra.ExtensionHost.Fixture/DataBuildra.ExtensionHost.Fixture.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Adapters.Abstractions/DataBuildra.Adapters.Abstractions.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Adapters.SqlServer/DataBuildra.Adapters.SqlServer.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Fixtures/Artifacts/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/DataBuildra.Api/Migrations/*.sql" Link="Migrations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/DataBuildra.Worker/Migrations/*.sql" Link="Migrations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

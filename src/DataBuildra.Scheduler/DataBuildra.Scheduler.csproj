@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../DataBuildra.Worker/DataBuildra.Worker.csproj" /></ItemGroup></Project>

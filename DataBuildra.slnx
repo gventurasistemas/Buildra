@@ -1,0 +1,34 @@
+<Solution>
+<Folder Name="/src/">
+<Project Path="src/DataBuildra.Core/DataBuildra.Core.csproj" />
+<Project Path="src/DataBuildra.Sdk/DataBuildra.Sdk.csproj" />
+<Project Path="src/DataBuildra.Loader/DataBuildra.Loader.csproj" />
+<Project Path="src/DataBuildra.Compiler/DataBuildra.Compiler.csproj" />
+<Project Path="src/DataBuildra.Graph/DataBuildra.Graph.csproj" />
+<Project Path="src/DataBuildra.Planner/DataBuildra.Planner.csproj" />
+<Project Path="src/DataBuildra.Adapters.Abstractions/DataBuildra.Adapters.Abstractions.csproj" />
+<Project Path="src/DataBuildra.Adapters.SqlServer/DataBuildra.Adapters.SqlServer.csproj" />
+<Project Path="src/DataBuildra.Adapters.PostgreSql/DataBuildra.Adapters.PostgreSql.csproj" />
+<Project Path="src/DataBuildra.Adapters.DuckDb/DataBuildra.Adapters.DuckDb.csproj" />
+<Project Path="src/DataBuildra.Engine/DataBuildra.Engine.csproj" />
+<Project Path="src/DataBuildra.Artifacts/DataBuildra.Artifacts.csproj" />
+<Project Path="src/DataBuildra.Lineage/DataBuildra.Lineage.csproj" />
+<Project Path="src/DataBuildra.Advanced/DataBuildra.Advanced.csproj" />
+<Project Path="src/DataBuildra.State/DataBuildra.State.csproj" />
+<Project Path="src/DataBuildra.Cli/DataBuildra.Cli.csproj" />
+<Project Path="src/DataBuildra.Api/DataBuildra.Api.csproj" />
+<Project Path="src/DataBuildra.Worker/DataBuildra.Worker.csproj" />
+<Project Path="src/DataBuildra.Scheduler/DataBuildra.Scheduler.csproj" />
+<Project Path="src/DataBuildra.Jinja/DataBuildra.Jinja.csproj" />
+</Folder>
+<Folder Name="/tests/">
+<Project Path="tests/DataBuildra.Tests/DataBuildra.Tests.csproj" />
+<Project Path="tests/DataBuildra.CompatibilityTests/DataBuildra.CompatibilityTests.csproj" />
+<Project Path="tests/DataBuildra.ExtensionHost.Fixture/DataBuildra.ExtensionHost.Fixture.csproj" />
+<Project Path="tests/DataBuildra.Jinja.Tests/DataBuildra.Jinja.Tests.csproj" />
+<Project Path="tests/DataBuildra.Jinja.CompatibilityTests/DataBuildra.Jinja.CompatibilityTests.csproj" />
+</Folder>
+<Folder Name="/benchmarks/">
+<Project Path="benchmarks/DataBuildra.Jinja.Benchmarks/DataBuildra.Jinja.Benchmarks.csproj" />
+</Folder>
+</Solution>
