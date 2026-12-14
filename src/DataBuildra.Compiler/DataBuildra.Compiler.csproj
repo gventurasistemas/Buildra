@@ -1,1 +1,1 @@
-<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../DataBuildra.Core/DataBuildra.Core.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../DataBuildra.Core/DataBuildra.Core.csproj" /><ProjectReference Include="../DataBuildra.Adapters.Abstractions/DataBuildra.Adapters.Abstractions.csproj" /><ProjectReference Include="../DataBuildra.Jinja/DataBuildra.Jinja.csproj" /><ProjectReference Include="../DataBuildra.Jinja.Dbt/DataBuildra.Jinja.Dbt.csproj" /></ItemGroup></Project>

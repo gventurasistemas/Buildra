@@ -114,6 +114,25 @@ public sealed class LoaderTests
         Assert.Throws<BuildException>(() => ProjectLoader.LoadProfile(ProjectLoader.Load(fixture.Root)));
     }
 
+    [Theory]
+    [InlineData("postgres")]
+    [InlineData("duckdb")]
+    public void AcceptsRegisteredNonSqlServerAdapterProfiles(string adapter)
+    {
+        using var fixture = new ProjectFixture("name: sales\nconfig_version: 1\nprofile: warehouse\n", "staging", "orders", "SELECT 1");
+        File.WriteAllText(Path.Combine(fixture.Root, "profiles.yml"), $"""
+            warehouse:
+              target: dev
+              outputs:
+                dev:
+                  adapter: {adapter}
+                  connection_string_env: DATABUILDRA_CONNECTION_STRING
+                  timeout_seconds: 60
+            """);
+
+        Assert.Equal(adapter, ProjectLoader.LoadProfile(ProjectLoader.Load(fixture.Root)).Adapter);
+    }
+
     [Fact]
     public void RejectsMissingProjectDirectory()
     {

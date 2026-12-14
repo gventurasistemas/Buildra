@@ -102,7 +102,8 @@ public sealed class ProjectLoader : IProjectLoader
         }
         if (definitions.Count == 0) throw new BuildException("No SQL models found.");
         if (config.ModelTests.Keys.Any(k => !names.Contains(k))) throw new BuildException("Tests reference an unknown model.");
-        return new(config.Name, root, config.Profile, definitions, sources, sourceDefinitions);
+        var snapshots = config.Snapshots.ToDictionary(pair => Identifier.Require(pair.Key), pair => CreateSnapshot(pair.Key, pair.Value), StringComparer.OrdinalIgnoreCase);
+        return new(config.Name, root, config.Profile, definitions, sources, sourceDefinitions, snapshots);
     }
     public ValueTask<ProjectDefinition> LoadAsync(ProjectLoadRequest request, CancellationToken cancellationToken)
     {
@@ -124,11 +125,11 @@ public sealed class ProjectLoader : IProjectLoader
         var targetKey = string.IsNullOrWhiteSpace(targetName) ? null : Identifier.Require(targetName);
         if (!all.TryGetValue(project.Profile, out var group) || !group.Outputs.TryGetValue(targetKey ?? group.Target, out var target))
             throw new BuildException("Profile or target not found.");
-        if (target.Adapter != "sqlserver" || target.TimeoutSeconds is < 1 or > 3600)
-            throw new BuildException("Only sqlserver and timeouts of 1–3600 seconds are supported.");
-        if (target.TrustCert && !target.LocalDevelopment)
+        if (target.Adapter is not ("sqlserver" or "postgres" or "duckdb") || target.TimeoutSeconds is < 1 or > 3600)
+            throw new BuildException("Supported adapters are sqlserver, postgres and duckdb; timeouts must be 1–3600 seconds.");
+        if (target.TrustCert && (target.Adapter != "sqlserver" || !target.LocalDevelopment))
             throw new BuildException("trust_cert requires local_development: true.");
-        return new(target.Adapter, Identifier.Require(target.ConnectionStringEnv), target.TimeoutSeconds, target.LocalDevelopment, target.TrustCert, target.AllowStoreFailures);
+        return new(target.Adapter, Identifier.Require(target.ConnectionStringEnv), target.TimeoutSeconds, target.LocalDevelopment, target.TrustCert, target.AllowStoreFailures, Identifier.Require(target.Schema));
     }
 
     private static DataTest CreateTest(TestConfig test)
@@ -155,6 +156,14 @@ public sealed class ProjectLoader : IProjectLoader
         return new FreshnessPolicy(config.LoadedAt, TimeSpan.FromMinutes(config.WarnAfterMinutes.Value), TimeSpan.FromMinutes(config.ErrorAfterMinutes.Value), config.Timezone ?? "UTC");
     }
 
+    private static SnapshotDefinition CreateSnapshot(string name, SnapshotConfig config)
+    {
+        var strategy = config.Strategy switch { "check" => SnapshotStrategy.Check, "timestamp" => SnapshotStrategy.Timestamp, _ => throw new BuildException("Snapshot strategy must be check or timestamp.") };
+        var changeColumn = strategy == SnapshotStrategy.Check ? config.CheckColumn : config.UpdatedAt;
+        var deletePolicy = config.DeletePolicy switch { null or "ignore" => SnapshotDeletePolicy.Ignore, "invalidate" => SnapshotDeletePolicy.Invalidate, "tombstone" => SnapshotDeletePolicy.Tombstone, _ => throw new BuildException("Unsupported snapshot delete policy.") };
+        return new SnapshotDefinition(name, new Relation(Identifier.Require(config.Schema ?? "snapshots"), Identifier.Require(config.Table ?? name)), config.SourceSql ?? "", config.UniqueKey ?? "", changeColumn ?? "", strategy, deletePolicy);
+    }
+
     private static TestSeverity ParseSeverity(string? severity) => severity switch { null or "error" => TestSeverity.Error, "warn" => TestSeverity.Warn, _ => throw new BuildException("Unsupported data test severity.") };
 }
 public sealed class ProjectConfig
@@ -169,7 +178,7 @@ public sealed class ProjectConfig
     public Dictionary<string, List<TestConfig>> ModelTests { get; set; } = new();
     public Dictionary<string, SnapshotConfig> Snapshots { get; set; } = new();
 }
-public sealed class SnapshotConfig { public string? UniqueKey { get; set; } public string? Strategy { get; set; } public string? UpdatedAt { get; set; } public string? CheckColumn { get; set; } public string? DeletePolicy { get; set; } }
+public sealed class SnapshotConfig { public string? UniqueKey { get; set; } public string? Strategy { get; set; } public string? UpdatedAt { get; set; } public string? CheckColumn { get; set; } public string? DeletePolicy { get; set; } public string? Schema { get; set; } public string? Table { get; set; } public string? SourceSql { get; set; } }
 public sealed class FolderConfig { public string? Schema { get; set; } public string? Materialized { get; set; } public List<string>? UniqueKey { get; set; } public string? IncrementalStrategy { get; set; } }
 public sealed class SourceConfig
 {
@@ -197,4 +206,5 @@ public sealed class TargetConfig
     public bool LocalDevelopment { get; set; }
     public bool TrustCert { get; set; }
     public bool AllowStoreFailures { get; set; }
+    public string Schema { get; set; } = "buildra_analytics";
 }

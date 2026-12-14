@@ -1,5 +1,9 @@
 using System.Text;
+using System.Collections.Immutable;
+using DataBuildra.Adapters.Abstractions;
 using DataBuildra.Core;
+using DataBuildra.Jinja;
+using DataBuildra.Jinja.Dbt;
 
 namespace DataBuildra.Compiler;
 
@@ -216,13 +220,111 @@ public static class ModelCompiler
         var models = project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
         var rendered = project.Models.ToDictionary(model => model.Name, model =>
         {
-            var result = NativeTemplateRenderer.Render(model.Sql, new TemplateContext(model.Path, model.Relation, project.Profile, models, project.Sources));
-            var sql = result.Sql.Trim().TrimEnd(';').TrimEnd();
-            if (!sql.StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase) && !sql.StartsWith("SELECT\n", StringComparison.OrdinalIgnoreCase) && !sql.StartsWith("SELECT\r", StringComparison.OrdinalIgnoreCase)) throw new BuildException($"Only SELECT models without leading comments/CTEs are supported: {model.Name}");
-            if (sql.Contains(';')) throw new BuildException($"Multiple statements or embedded semicolons are unsupported: {model.Name}");
-            return new CompiledModel(model, sql, result.Dependencies);
+            var context = new DbtJinjaContext(DbtJinjaPhase.Compile, model.Relation, new DbtJinjaTarget(project.Profile, "sqlserver"), models, project.Sources);
+            var result = DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, context).GetAwaiter().GetResult();
+            if (!result.Render.Success) throw new BuildException(result.Render.Diagnostics.First(diagnostic => diagnostic.Severity == JinjaDiagnosticSeverity.Error).Message);
+            var effectiveModel = result.Configuration?.Apply(model) ?? model;
+            var sql = NormalizeSelectSql(result.Render.Output, effectiveModel.Name);
+            return new CompiledModel(effectiveModel, sql, result.ModelDependencies);
         }, StringComparer.OrdinalIgnoreCase);
         return project.Models.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase))).ToArray();
+    }
+
+    /// <summary>Renders models with an open adapter session so dbt runtime functions observe the actual catalog.</summary>
+    public static async Task<IReadOnlyList<CompiledModel>> CompileRuntimeAsync(Project project, IDataBuildraAdapter adapter, string targetName, bool fullRefresh = false, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(adapter);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetName);
+        await using var session = await adapter.OpenSessionAsync(cancellationToken);
+        var models = project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
+        var rendered = new Dictionary<string, CompiledModel>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var original in project.Models)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // Resolve inline configuration offline first: it must influence is_incremental(), but must not query the database.
+            var discovery = new DbtJinjaContext(DbtJinjaPhase.Compile, original.Relation, new DbtJinjaTarget(targetName, adapter.Name), models, project.Sources, discoverConfiguration: true);
+            var discovered = await DbtJinjaRenderer.RenderAsync(original.Sql, original.Path, discovery, cancellationToken: cancellationToken);
+            EnsureSuccess(discovered);
+            var model = discovered.Configuration?.Apply(original) ?? original;
+            var relation = await session.GetRelationAsync(new AdapterRelation(model.Relation.Schema, model.Relation.Name), cancellationToken);
+            var existsAsTable = relation?.Kind == CatalogRelationKind.Table;
+            var refresh = fullRefresh || model.Incremental?.FullRefresh == true;
+            var runtime = new DbtJinjaContext(
+                DbtJinjaPhase.Execute,
+                model.Relation,
+                new DbtJinjaTarget(targetName, adapter.Name),
+                models,
+                project.Sources,
+                currentMaterialization: model.Materialization,
+                currentRelationExists: existsAsTable,
+                fullRefresh: refresh,
+                runQuery: (sql, token) => QueryAsJinjaValueAsync(session, sql, token));
+            var result = await DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, runtime, cancellationToken: cancellationToken);
+            EnsureSuccess(result);
+            var effectiveModel = result.Configuration?.Apply(model) ?? model;
+            rendered.Add(effectiveModel.Name, new CompiledModel(effectiveModel, NormalizeSelectSql(result.Render.Output, effectiveModel.Name), result.ModelDependencies));
+        }
+
+        return project.Models.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase))).ToArray();
+    }
+
+    private static void EnsureSuccess(DbtJinjaRenderResult result)
+    {
+        if (!result.Render.Success)
+            throw new BuildException(result.Render.Diagnostics.First(diagnostic => diagnostic.Severity == JinjaDiagnosticSeverity.Error).Message);
+    }
+
+    private static async Task<JinjaValue> QueryAsJinjaValueAsync(IAdapterSession session, string sql, CancellationToken cancellationToken)
+    {
+        var rows = await session.QueryAsync(new AdapterCommand(sql, ImmutableArray<AdapterParameter>.Empty), cancellationToken);
+        return JinjaValue.From(rows.Select(row => JinjaValue.From(row.Values.ToDictionary(pair => pair.Key, pair => ToJinjaValue(pair.Value), StringComparer.Ordinal))));
+    }
+
+    private static JinjaValue ToJinjaValue(object? value) => value switch
+    {
+        null or DBNull => JinjaValue.None,
+        bool boolean => JinjaValue.From(boolean),
+        byte number => JinjaValue.From((long)number),
+        short number => JinjaValue.From((long)number),
+        int number => JinjaValue.From((long)number),
+        long number => JinjaValue.From(number),
+        float number => JinjaValue.From((double)number),
+        double number => JinjaValue.From(number),
+        decimal number => JinjaValue.From((double)number),
+        string text => JinjaValue.From(text),
+        char character => JinjaValue.From(character.ToString()),
+        DateTime time => JinjaValue.From(time.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture)),
+        DateTimeOffset time => JinjaValue.From(time.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture)),
+        _ => throw new BuildException($"Query returned unsupported runtime value type: {value.GetType().Name}.")
+    };
+
+    private static string NormalizeSelectSql(string sql, string modelName)
+    {
+        var value = sql.Trim();
+        while (value.StartsWith("--", StringComparison.Ordinal))
+        {
+            var lineEnd = value.IndexOf('\n');
+            value = lineEnd < 0 ? string.Empty : value[(lineEnd + 1)..].TrimStart();
+        }
+        if (value.EndsWith(';')) value = value[..^1].TrimEnd();
+        if (ContainsStatementTerminator(value)) throw new BuildException($"Multiple statements are unsupported: {modelName}");
+        if (!value.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) && !value.StartsWith("WITH", StringComparison.OrdinalIgnoreCase)) throw new BuildException($"Only SELECT/CTE models are supported: {modelName}");
+        return value;
+    }
+
+    private static bool ContainsStatementTerminator(string sql)
+    {
+        var quote = '\0';
+        for (var index = 0; index < sql.Length; index++)
+        {
+            var current = sql[index];
+            if (quote != '\0') { if (current == quote && (index == 0 || sql[index - 1] != '\\')) quote = '\0'; continue; }
+            if (current is '\'' or '"') { quote = current; continue; }
+            if (current == ';') return true;
+        }
+        return false;
     }
 
     private static CompiledModel ExpandEphemeral(CompiledModel node, Dictionary<string, CompiledModel> nodes, ISet<string> active)

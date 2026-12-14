@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
+using DataBuildra.Adapters.DuckDb;
 using DataBuildra.Compiler;
 using DataBuildra.Core;
 using Xunit;
@@ -64,6 +66,55 @@ public sealed class CompatibilityHarnessTests
         Assert.Equal(2, reference.Schema.Length);
         Assert.Single(reference.Rows);
     }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync()
+    {
+        var options = ReferenceRunnerOptions.FromEnvironment();
+        if (options is null) return;
+
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2824-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2824_reference\nprofile: p2824_reference\nmodel-paths: [\"models\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2824_reference:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "{{ config(materialized='incremental', unique_key='id', incremental_strategy='delete+insert') }}\n{% if is_incremental() %}\nselect 1 as id, 11 as amount union all select 2 as id, 20 as amount\n{% else %}\nselect 1 as id, 10 as amount\n{% endif %}\n");
+
+            await RunDbtAsync(options.ExecutablePath, fixture, CancellationToken.None);
+            await RunDbtAsync(options.ExecutablePath, fixture, CancellationToken.None);
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            await adapter.MaterializeAsync(Incremental("SELECT 1 AS id, 10 AS amount", IncrementalStrategy.Append, []), CancellationToken.None);
+            await adapter.MaterializeAsync(Incremental("SELECT 1 AS id, 11 AS amount UNION ALL SELECT 2, 20", IncrementalStrategy.DeleteInsert, ["id"]), CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
+
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("incremental", "incremental-delete-insert", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("incremental", "incremental-delete-insert", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    private static async Task RunDbtAsync(string executable, string fixture, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        start.ArgumentList.Add("run"); start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--target"); start.ArgumentList.Add("dev"); start.ArgumentList.Add("--no-send-anonymous-usage-stats"); start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
+        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken); var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        if (process.ExitCode != 0) throw new InvalidOperationException($"dbt incremental run failed with exit code {process.ExitCode}: {await stderr}\n{await stdout}");
+    }
+
+    private static CompiledModel Incremental(string sql, IncrementalStrategy strategy, IReadOnlyList<string> keys) =>
+        new(new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Incremental, sql, [], new IncrementalConfig(keys, strategy)), sql, []);
 
     private static CompatibilitySnapshot Snapshot(string sql, ImmutableArray<ImmutableDictionary<string, object?>> rows, string? error) =>
         new("simple", sql, [new CompatibilityColumn("id", "integer", true)], rows, error);

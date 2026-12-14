@@ -20,6 +20,7 @@
 <Project Path="src/DataBuildra.Worker/DataBuildra.Worker.csproj" />
 <Project Path="src/DataBuildra.Scheduler/DataBuildra.Scheduler.csproj" />
 <Project Path="src/DataBuildra.Jinja/DataBuildra.Jinja.csproj" />
+<Project Path="src/DataBuildra.Jinja.Dbt/DataBuildra.Jinja.Dbt.csproj" />
 </Folder>
 <Folder Name="/tests/">
 <Project Path="tests/DataBuildra.Tests/DataBuildra.Tests.csproj" />
@@ -27,6 +28,7 @@
 <Project Path="tests/DataBuildra.ExtensionHost.Fixture/DataBuildra.ExtensionHost.Fixture.csproj" />
 <Project Path="tests/DataBuildra.Jinja.Tests/DataBuildra.Jinja.Tests.csproj" />
 <Project Path="tests/DataBuildra.Jinja.CompatibilityTests/DataBuildra.Jinja.CompatibilityTests.csproj" />
+<Project Path="tests/DataBuildra.Jinja.Dbt.Tests/DataBuildra.Jinja.Dbt.Tests.csproj" />
 </Folder>
 <Folder Name="/benchmarks/">
 <Project Path="benchmarks/DataBuildra.Jinja.Benchmarks/DataBuildra.Jinja.Benchmarks.csproj" />

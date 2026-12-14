@@ -3,8 +3,8 @@ using System.Globalization;
 
 namespace DataBuildra.Jinja;
 
-public enum JinjaOpCode { EmitText, Include, Import, PushConstant, LoadName, StoreName, Pop, CallFilter, CallFunction, CallMacro, CallCaller, Add, Subtract, Multiply, Divide, Equal, NotEqual, Negate, Not, Write, JumpIfFalse, JumpIfFalseKeep, JumpIfTrueKeep, Jump, BeginLoop, LoopNext, Halt }
-public sealed record JinjaInstruction(JinjaOpCode OpCode, int Operand = -1, string? Name = null, int SecondaryOperand = -1, ImmutableArray<string?> ArgumentNames = default, ImmutableArray<JinjaNode> CallerBody = default, JinjaImportNode? Import = null);
+public enum JinjaOpCode { EmitText, Include, Import, PushConstant, LoadName, GetMember, StoreName, Pop, CallFilter, CallFunction, CallMacro, CallCaller, CallValue, ExecuteStatement, Add, Subtract, Multiply, Divide, Equal, NotEqual, Negate, Not, Write, JumpIfFalse, JumpIfFalseKeep, JumpIfTrueKeep, Jump, BeginLoop, LoopNext, Halt }
+public sealed record JinjaInstruction(JinjaOpCode OpCode, int Operand = -1, string? Name = null, int SecondaryOperand = -1, ImmutableArray<string?> ArgumentNames = default, ImmutableArray<JinjaNode> CallerBody = default, JinjaImportNode? Import = null, ImmutableArray<JinjaNode> StatementBody = default);
 public sealed record JinjaBytecode(ImmutableArray<JinjaInstruction> Instructions, ImmutableArray<JinjaValue> Constants, ImmutableArray<JinjaSourceSpan> SourceMap, ImmutableDictionary<string, JinjaMacroNode>? Macros = null, string? TemplateName = null)
 {
     public ImmutableArray<JinjaDiagnostic> Diagnostics => JinjaBytecodeVerifier.Verify(this);
@@ -33,6 +33,8 @@ public static class JinjaBytecodeCompiler
                 case JinjaImportNode import: instructions.Add(new(JinjaOpCode.Import, Import: import)); spans.Add(import.Span); break;
                 case JinjaBlockNode block: Nodes(block.Body); break;
                 case JinjaOutputNode output: Expression(output.Expression); Emit(JinjaOpCode.Write, span: output.Span); break;
+                case JinjaExpressionStatementNode statement: Expression(statement.Expression); Emit(JinjaOpCode.Pop, span: statement.Span); break;
+                case JinjaStatementNode statement: instructions.Add(new(JinjaOpCode.ExecuteStatement, Name: statement.Name, StatementBody: statement.Body)); spans.Add(statement.Span); break;
                 case JinjaSetNode set: Expression(set.Value); Emit(JinjaOpCode.StoreName, name: set.Name, span: set.Span); break;
                 case JinjaIfNode conditional: If(conditional); break;
                 case JinjaForNode loop: For(loop); break;
@@ -59,12 +61,14 @@ public static class JinjaBytecodeCompiler
             {
                 case JinjaLiteralExpression literal: Emit(JinjaOpCode.PushConstant, Add(Literal(literal.Value)), span: literal.Span); break;
                 case JinjaNameExpression name: Emit(JinjaOpCode.LoadName, name: name.Name, span: name.Span); break;
+                case JinjaMemberExpression member: Expression(member.Target); Emit(JinjaOpCode.GetMember, name: member.Member, span: member.Span); break;
                 case JinjaUnaryExpression unary: Expression(unary.Operand); Emit(unary.Operator == "-" ? JinjaOpCode.Negate : JinjaOpCode.Not, span: unary.Span); break;
                 case JinjaBinaryExpression binary when binary.Operator == "|": Filter(binary); break;
                 case JinjaBinaryExpression binary when binary.Operator is "and" or "or": ShortCircuit(binary); break;
                 case JinjaBinaryExpression binary: Expression(binary.Left); Expression(binary.Right); Emit(binary.Operator switch { "+" => JinjaOpCode.Add, "-" => JinjaOpCode.Subtract, "*" => JinjaOpCode.Multiply, "/" => JinjaOpCode.Divide, "==" => JinjaOpCode.Equal, "!=" => JinjaOpCode.NotEqual, _ => throw new NotSupportedException($"Operator {binary.Operator} is not bytecode-supported yet.") }, span: binary.Span); break;
                 case JinjaCallExpression call when call.Target is JinjaNameExpression target: Call(call, target); break;
-                case JinjaCallExpression call when call.Target is JinjaMemberExpression { Target: JinjaNameExpression ns } member: foreach (var argument in call.Arguments) Expression(argument.Value); Emit(JinjaOpCode.CallMacro, call.Arguments.Length, ns.Name + "." + member.Member, span: call.Span, argumentNames: call.Arguments.Select(argument => argument.Name).ToImmutableArray()); break;
+                case JinjaCallExpression call when call.Target is JinjaMemberExpression { Target: JinjaNameExpression ns } member && ns.Name is not ("adapter" or "exceptions"): foreach (var argument in call.Arguments) Expression(argument.Value); Emit(JinjaOpCode.CallMacro, call.Arguments.Length, ns.Name + "." + member.Member, span: call.Span, argumentNames: call.Arguments.Select(argument => argument.Name).ToImmutableArray()); break;
+                case JinjaCallExpression call: Expression(call.Target); foreach (var argument in call.Arguments) Expression(argument.Value); Emit(JinjaOpCode.CallValue, call.Arguments.Length, span: call.Span, argumentNames: call.Arguments.Select(argument => argument.Name).ToImmutableArray()); break;
                 default: throw new NotSupportedException($"Expression {expression.GetType().Name} is not bytecode-supported yet.");
             }
         }
@@ -93,6 +97,6 @@ public static class JinjaBytecodeVerifier
         return errors.ToImmutable();
     }
     private static IEnumerable<int> Next(int pc, JinjaInstruction instruction, int count) => instruction.OpCode switch { JinjaOpCode.Halt => [], JinjaOpCode.Jump => [instruction.Operand], JinjaOpCode.JumpIfFalse or JinjaOpCode.JumpIfFalseKeep or JinjaOpCode.JumpIfTrueKeep => [pc + 1, instruction.Operand], JinjaOpCode.LoopNext => [pc + 1, instruction.Operand, instruction.SecondaryOperand], _ => [pc + 1] };
-    private static int Delta(JinjaInstruction instruction) => instruction.OpCode switch { JinjaOpCode.PushConstant or JinjaOpCode.LoadName => 1, JinjaOpCode.StoreName or JinjaOpCode.Write or JinjaOpCode.JumpIfFalse or JinjaOpCode.BeginLoop or JinjaOpCode.Pop => -1, JinjaOpCode.CallFilter => -instruction.Operand, JinjaOpCode.CallFunction or JinjaOpCode.CallMacro or JinjaOpCode.CallCaller => 1 - instruction.Operand, JinjaOpCode.Add or JinjaOpCode.Subtract or JinjaOpCode.Multiply or JinjaOpCode.Divide or JinjaOpCode.Equal or JinjaOpCode.NotEqual => -1, _ => 0 };
+    private static int Delta(JinjaInstruction instruction) => instruction.OpCode switch { JinjaOpCode.PushConstant or JinjaOpCode.LoadName => 1, JinjaOpCode.StoreName or JinjaOpCode.Write or JinjaOpCode.JumpIfFalse or JinjaOpCode.BeginLoop or JinjaOpCode.Pop => -1, JinjaOpCode.CallFilter => -instruction.Operand, JinjaOpCode.CallFunction or JinjaOpCode.CallMacro or JinjaOpCode.CallCaller => 1 - instruction.Operand, JinjaOpCode.CallValue => -instruction.Operand, JinjaOpCode.Add or JinjaOpCode.Subtract or JinjaOpCode.Multiply or JinjaOpCode.Divide or JinjaOpCode.Equal or JinjaOpCode.NotEqual => -1, _ => 0 };
     private static JinjaDiagnostic Error(string code, string message, JinjaBytecode bytecode) => new(code, message, JinjaDiagnosticSeverity.Error, bytecode.SourceMap.IsEmpty ? null : bytecode.SourceMap[0]);
 }

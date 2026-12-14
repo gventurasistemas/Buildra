@@ -16,6 +16,7 @@ public sealed class MaterializationTests
         var compiled = ModelCompiler.Compile(Project(ephemeral, consumer));
         var output = compiled.Single(node => node.Model.Name == "consumer");
 
+        Assert.Equal(["base"], output.Dependencies);
         Assert.StartsWith("WITH [base] AS", output.Sql, StringComparison.Ordinal);
         Assert.Contains("SELECT 1 AS id", output.Sql, StringComparison.Ordinal);
         Assert.Contains("FROM [base]", output.Sql, StringComparison.Ordinal);
@@ -31,6 +32,28 @@ public sealed class MaterializationTests
         var error = Assert.Throws<BuildException>(() => ModelCompiler.Compile(Project(first, second)));
 
         Assert.Contains("Ephemeral dependency cycle", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompilesLeadingCommentAndCteAndPermitsSemicolonInsideStringLiteral()
+    {
+        var model = Model("commented", Materialization.View, "-- generated\nWITH source AS (SELECT ';' AS marker) SELECT marker FROM source;");
+
+        var compiled = Assert.Single(ModelCompiler.Compile(Project(model)));
+
+        Assert.StartsWith("WITH source", compiled.Sql, StringComparison.Ordinal);
+        Assert.Contains("';'", compiled.Sql, StringComparison.Ordinal);
+        Assert.DoesNotContain(";\n", compiled.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectsMultipleStatementsOutsideStringLiterals()
+    {
+        var model = Model("invalid", Materialization.View, "SELECT 1; SELECT 2");
+
+        var error = Assert.Throws<BuildException>(() => ModelCompiler.Compile(Project(model)));
+
+        Assert.Contains("Multiple statements", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

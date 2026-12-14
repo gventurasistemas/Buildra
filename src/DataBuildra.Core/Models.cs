@@ -35,11 +35,12 @@ public sealed record DataTest(
     bool StoreFailures = false,
     string? Sql = null);
 public sealed record Model(string Name, string Path, Relation Relation, Materialization Materialization,
-    string Sql, IReadOnlyList<DataTest> Tests, IncrementalConfig? Incremental = null);
+    string Sql, IReadOnlyList<DataTest> Tests, IncrementalConfig? Incremental = null, IReadOnlySet<string>? Tags = null);
 public sealed record Project(string Name, string Root, string Profile, IReadOnlyList<Model> Models,
-    IReadOnlyDictionary<string, Relation> Sources, IReadOnlyDictionary<string, SourceDefinition>? SourceDefinitions = null);
+    IReadOnlyDictionary<string, Relation> Sources, IReadOnlyDictionary<string, SourceDefinition>? SourceDefinitions = null,
+    IReadOnlyDictionary<string, SnapshotDefinition>? SnapshotDefinitions = null);
 public sealed record CompiledModel(Model Model, string Sql, IReadOnlyList<string> Dependencies);
-public sealed record Profile(string Adapter, string ConnectionStringEnv, int TimeoutSeconds, bool LocalDevelopment = false, bool TrustCert = false, bool AllowStoreFailures = false);
+public sealed record Profile(string Adapter, string ConnectionStringEnv, int TimeoutSeconds, bool LocalDevelopment = false, bool TrustCert = false, bool AllowStoreFailures = false, string Schema = "buildra_analytics");
 public enum NodeStatus { Pending, Ready, Running, Success, Failed, Skipped, Cancelled }
 public sealed record NodeResult(string Name, NodeStatus Status, long DurationMs, string? Error = null, int Attempts = 0, QualityOutcome Quality = QualityOutcome.NotRun);
 public sealed record ExecutionOptions

@@ -395,20 +395,20 @@ Limitações: o subconjunto não analisa SQL dinâmico, DML, procedures, CTE rec
 | P28.10 | Expressões e fluxo | Concluído | P28.09 | Resultados, escopos e loops equivalentes | `for/else`, restauração de escopo e short-circuit foram compilados/executados. A fixture dbt OSS `flow_semantics.sql` coincidiu com a VM; build 0/0 e 149+4+26+4=183 testes passaram. |
 | P28.11 | Filtros, funções e testes | Concluído | P28.10 | Argumentos, tipos, encadeamento e erros | `JinjaBuiltins` usa registries imutáveis e extensíveis para filtros, funções e testes. O parser→bytecode→VM cobre encadeamento, argumentos e erros explícitos; os filtros prioritários, inclusive `map/select/reject`, têm testes. A fixture `filter_semantics.sql` confirmou `trim/lower/upper`, `range` e `join` contra dbt OSS 2.0.11. Build Release 0/0; 149+4+32+5 = 190 testes passaram, e a comparação configurada passou 5/5. |
 | P28.12 | Macros Jinja | Concluído | P28.11 | Macros, escopo, argumentos e recursão | AST/opcodes/VM próprios cobrem declaração, posicionais/nomeados, defaults, escopo local, chamadas entre macros, recursão limitada e `call`/`caller`. Fixtures dbt OSS 2.0.11 confirmaram macros, escopo, recursão e argumento desconhecido; a divergência observada foi corrigida. Build 0/0; 149+4+37+8 = 198 testes passaram, e a comparação configurada passou 8/8. |
-| P28.13 | Templates múltiplos e imports | Em andamento | P28.12 | Composição, ciclos, resolução e isolamento | Loader, include, herança simples e importação direta de macros por namespace/alias implementados. Atribuições de módulo importado são executadas pela VM em ordem e podem chamar macros do próprio módulo; falha de inicialização não é tratada como sucesso. Demais statements de inicialização e imports aninhados ainda são rejeitados. Testes específicos 62/62 Jinja Release. Pendem isolamento transitivo, demais ciclos, casos adicionais de herança, diferenciais e validação integral. |
-| P28.14 | Segurança e robustez Jinja | Pendente | P28.13 | Sandbox, limites, negativos e fuzzing | Não iniciada. |
-| P28.15 | Compatibilidade e performance Jinja | Pendente | P28.14 | Matriz diferencial e benchmarks reais | Não iniciada. |
-| P28.16 | Camada DataBuildra.Jinja.Dbt | Pendente | P28.15 | Contextos, dependências, fases e secrets | Não iniciada. |
-| P28.17 | Configuração inline e precedência | Pendente | P28.16 | Precedência, conflitos e materialização efetiva | Não iniciada. |
-| P28.18 | Importação de projetos dbt | Pendente | P28.17 | Fixtures preservadas e diagnósticos explícitos | Não iniciada. |
-| P28.19 | Macros e packages | Pendente | P28.18 | Dispatch, retorno, conflitos e isolamento | Não iniciada. |
-| P28.20 | Substituição do compilador limitado | Pendente | P28.19 | E2E, CTEs, SQL válido/inválido e regressões | Não iniciada. |
-| P28.21 | Incremental em runtime | Pendente | P28.20 | Cargas, atualização, full-refresh e offline | Não iniciada. |
-| P28.22 | Arquitetura de adapters | Pendente | P28.21 | Registry, profile, quoting e regressão SQL Server | Não iniciada. |
-| P28.23 | PostgreSQL e DuckDB operacionais | Pendente | P28.22 | Operações físicas descartáveis por adapter | Não iniciada. |
-| P28.24 | Materializações e incrementais | Pendente | P28.23 | Estratégias físicas/diferenciais sem perdas | Não iniciada. |
-| P28.25 | DAG, seletores e paralelismo | Pendente | P28.24 | Seleção parcial, runtime e determinismo | Não iniciada. |
-| P28.26 | Seeds, snapshots e freshness | Pendente | P28.25 | Tipos, histórico, timestamps e SLAs físicos | Não iniciada. |
+| P28.13 | Templates múltiplos e imports | Concluído | P28.12 | Composição, ciclos, resolução e isolamento | Loader allowlisted, include, herança por blocks, import/from-import e imports aninhados são executados pela VM. Resoluções internas de importação recebem aliases privados por módulo, evitando vazamento quando módulos distintos reutilizam o mesmo namespace. Traversal, nomes absolutos, ciclos diretos/mistos e profundidade são rejeitados. Os 65 testes Jinja e a suite integral configurada passaram; a CLI dbt OSS não expõe templates de projeto para uma comparação diferencial de import, limitação registrada sem alegar paridade. |
+| P28.14 | Segurança e robustez Jinja | Concluído | P28.13 | Sandbox, limites, negativos e fuzzing | Valores somente permitem primitivos/coleções imutáveis ou `IJinjaObject` explicitamente autorizado; reflection e I/O não são capacidades do registro padrão. Orçamentos de instrução/prazo são globais à árvore de execução, loaders recebem cancelamento, materialização de coleção é limitada a 100.000 itens e 256 entradas adversariais são exercitadas. Build 0/0 e 149+4+73+8=234 testes configurados passaram. |
+| P28.15 | Compatibilidade e performance Jinja | Concluído | P28.14 | Matriz diferencial e benchmarks reais | Harness configurável executou 14 comparações reais com MiniJinja CLI upstream 2.5.0, cobrindo saída, valor, escopo, macro, filtro e falha estrita. A matriz registra a divergência de apresentação booleana entre upstream e dbt. BenchmarkDotNet 0.14.0 mediu parse, compilação e renderização fria/quente com artefatos reproduzíveis. Build 0/0 e 149+4+73+14=240 testes configurados passaram. |
+| P28.16 | Camada DataBuildra.Jinja.Dbt | Concluído | P28.15 | Contextos, dependências, fases e secrets | `DataBuildra.Jinja.Dbt` é consumidor separado do núcleo e fornece contextos parse/compile/execute, `ref`, `source`, `this`, `target.name/type`, `execute`, `var`, `env_var`, dependências e renderização injetável de relações. Environment usa allowlist explícita. Build 0/0 e 149+4+73+14+3=243 testes configurados passaram. |
+| P28.17 | Configuração inline e precedência | Concluído | P28.16 | Precedência, conflitos e materialização efetiva | `config()` recebe argumentos nomeados, e `DbtJinjaConfigResolver` resolve camadas para materialized, schema, alias, unique_key, incremental_strategy, tags, enabled, hooks e on_schema_change. Conflitos e chaves inválidas falham explicitamente; a configuração efetiva transforma o `Model` usado pelo compilador. Build 0/0 e 149+4+74+14+7=248 testes configurados passaram. |
+| P28.18 | Importação de projetos dbt | Concluído | P28.17 | Fixtures preservadas e diagnósticos explícitos | Importador declarativo somente leitura cobre projeto/perfil/target, paths, vars escalares, tags, hierarquia de configs, propriedades, sources, modelos e testes. A fixture temporária cobre seeds/macros/snapshots e verifica SHA-256 sem modificação; estruturas não suportadas falham explicitamente. Build 0/0 e 151+4+74+14+7=250 testes configurados passaram. |
+| P28.19 | Macros e packages | Concluído | P28.18 | Dispatch, retorno, conflitos e isolamento | Registro allowlisted de macro SQL por projeto/package, namespaces, precedência por adapter e `adapter.dispatch()` chamável. `return()` é tipado; logs/exceções são explícitos. Build 0/0 e 151+4+74+14+12=255 testes configurados passaram. |
+| P28.20 | Substituição do compilador limitado | Concluído | P28.19 | E2E, CTEs, SQL válido/inválido e regressões | `ModelCompiler` agora usa DataBuildra.Jinja.Dbt; CLI declara runtime dependencies. CTE, comentários, literais com semicolon e múltiplas instruções foram cobertos. Build 0/0 e 153+4+74+14+12=257 testes configurados passaram. |
+| P28.21 | Incremental em runtime | Concluído | P28.20 | Cargas, atualização, full-refresh e offline | `CompileRuntimeAsync` usa uma sessão `IDataBuildraAdapter`; fixture DuckDB física cobre ausência, tabela, view, full-refresh, `run_query`, `statement` e compilação offline. A antecipação não conclui P28.22/P28.23. Build 0/0 e 155+4+75+14+15=263 testes configurados passaram. |
+| P28.22 | Arquitetura de adapters | Concluído | P28.21 | Registry, profile, quoting e regressão SQL Server | Registry/factories imutáveis em abstrações, composição do CLI e profiles para SQL Server/PostgreSQL/DuckDB; smoke CLI DuckDB e regressão SQL Server passaram. Build 0/0 e 159+4+75+14+15=267 testes configurados passaram. |
+| P28.23 | PostgreSQL e DuckDB operacionais | Concluído | P28.22 | Operações físicas descartáveis por adapter | Sessões ADO.NET, catálogo, transações e views foram validados fisicamente em PostgreSQL 17 descartável e arquivo DuckDB; tabela/incremental seguro permanece P28.24. Build 0/0 e 161+4+75+14+15=269 testes configurados passaram. |
+| P28.24 | Materializações e incrementais | Concluído | P28.23 | Estratégias físicas/diferenciais sem perdas | Staging/promoção transacional, colunas explícitas, append/upsert/delete+insert, schema estrito e chaves foram validados em DuckDB/PostgreSQL; diferencial dbt OSS DuckDB passou. |
+| P28.25 | DAG, seletores e paralelismo | Concluído | P28.24 | Seleção parcial, runtime e determinismo | Seleção CLI/planner, fechamento transitive de pais, paralelismo, skip, fail-fast, timeout e cancelamento validados. |
+| P28.26 | Seeds, snapshots e freshness | Em andamento | P28.25 | Tipos, histórico, timestamps e SLAs físicos | Iniciada após aceite P28.25; auditoria pendente. |
 | P28.27 | Hooks, testes e build | Pendente | P28.26 | Fluxo build, hooks, falhas e transações | Não iniciada. |
 | P28.28 | Artefatos, state e defer | Pendente | P28.27 | Round-trip, schemas, state e defer | Não iniciada. |
 | P28.29 | Auditoria diferencial completa | Pendente | P28.28 | Cenários executados/equivalentes por adapter | Não iniciada. |
@@ -447,8 +447,143 @@ Limitações: o subconjunto não analisa SQL dinâmico, DML, procedures, CTE rec
 
 ## Próximo prompt
 
-### Validação intermediária P28.13
+### Evidência de aceite P28.13
 
-`dotnet build DataBuildra.slnx --configuration Release --warnaserror --no-restore` passou com 0 avisos e 0 erros. `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore` relatou 149 + 4 + 57 + 8 testes aprovados; sem configuração da referência, os testes diferenciais condicionais não constituem execução diferencial real. O aceite de P28.13 permanece pendente pelos motivos acima.
+- Implementação: `src/DataBuildra.Jinja/JinjaTemplateLoader.cs`, `JinjaParser.cs`, `JinjaBytecode.cs` e `JinjaVirtualMachine.cs`; testes em `tests/DataBuildra.Jinja.Tests/JinjaTemplateLoaderTests.cs`.
+- Imports aninhados executam a inicialização de módulos em ordem, carregam dependências sob o mesmo detector de ciclo e mantêm tabela de resolução por módulo. Isso permite que duas bibliotecas usem o mesmo alias interno sem cruzar macros. Inclusões, herança, importação direta/por namespace, traversal, identidade de loader, ciclos e profundidade têm cobertura nativa.
+- `dotnet test tests/DataBuildra.Jinja.Tests/DataBuildra.Jinja.Tests.csproj --configuration Release --no-restore`: aprovado, 65/65.
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror`: aprovado, 0 avisos e 0 erros.
+- Com `DATABUILDRA_DBT_REFERENCE_EXECUTABLE`, `DATABUILDRA_DBT_REFERENCE_FIXTURE` e `DATABUILDRA_DBT_REFERENCE_TARGET=dev`: `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore`: aprovado, 149 + 4 + 65 + 8 = 226 testes. A sonda real `dbt compile` de 13/12/2026 rejeitou `import 'macros/p28_13_presentation.sql'` e `import 'models/p28_13_presentation.sql'` como templates inexistentes; a fixture experimental foi removida. Portanto não há alegação de equivalência diferencial para composição de templates nesta CLI. P35–P40 não foram iniciados.
 
-**P28.13 — Templates múltiplos e imports** está em andamento. P28 continua em andamento; P35–P40 permanecem suspensos fora do subconjunto já registrado pelo HF01.
+### Próximo prompt
+
+### Evidência de aceite P28.14
+
+- Implementação: `JinjaContracts.cs`, `JinjaValue.cs` e `JinjaVirtualMachine.cs`; testes em `JinjaValueTests.cs` e `JinjaVirtualMachineTests.cs`.
+- A VM compartilha orçamento de instruções e prazo por toda a execução lógica, inclusive macros, imports e includes. `JINJA4002`, `JINJA4003` e `JINJA4005` são preservados através de frames. `RenderAsync` vincula o `CancellationToken` do chamador a um timeout de 30 segundos por padrão e o encaminha ao loader.
+- O motor não expõe reflection CLR, filesystem, rede, ambiente ou comandos no registry padrão. Valores externos requerem `IJinjaObject` e suas propriedades retornam somente `JinjaValue`; extensões registradas pelo próprio host são deliberadamente uma fronteira confiável, não um sandbox para código de terceiros. A materialização aceita no máximo 100.000 itens, o que evita consumir sequências ilimitadas. Não há garantia de isolamento de processo ou de memória contra extensões confiadas que executem código arbitrário.
+- `dotnet test tests/DataBuildra.Jinja.Tests/DataBuildra.Jinja.Tests.csproj --configuration Release --no-restore`: aprovado, 73/73, incluindo orçamento recursivo, timeout de loader, 256 entradas adversariais, I/O/processo/rede/ambiente default e exaustão de coleção.
+- Com a referência configurada: `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` passou com 0 avisos/0 erros e `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore` passou 149 + 4 + 73 + 8 = 234 testes. P35–P40 não foram iniciados.
+
+### Próximo prompt
+
+### Evidência de aceite P28.15
+
+- O `minijinja-cli` upstream 2.5.0 foi compilado fora do produto em `reference-environments/minijinja-cli-2.5.0`; SHA-256 `8B09388B88537909D9D1AD903FCD020D4A4E06A9C5E254D128DE6ACFFE6199EA`. A cópia do dbt fixada no commit `32b858a762d6d41c4b254f837fc926587a14c8a2` também declara MiniJinja 2.5.0, mas seu CLI não pertence ao workspace Cargo; ela não foi modificada.
+- `MiniJinjaDifferentialTests` executou 14/14 com `DATABUILDRA_MINIJINJA_REFERENCE_EXECUTABLE`: saída, whitespace simples, valor inteiro, escopo de loop, macro/default, filtros e erro strict. A matriz e a diferença de booleanos entre referências constam em `docs/JINJA_COMPATIBILITY.md`.
+- BenchmarkDotNet 0.14.0 executou Parse 1.957 µs/7.39 KB, Compile 486.2 ns/2.00 KB, Render frio 9.244 µs/27.84 KB e bytecode reutilizado 6.250 µs/18.48 KB, no ambiente e comando registrados em `docs/JINJA_COMPATIBILITY.md`; os artefatos estão em `BenchmarkDotNet.Artifacts/results/`.
+- Com dbt e MiniJinja configurados: build Release `--warnaserror --no-restore` aprovado (0/0), suite completa aprovada 149 + 4 + 73 + 14 = 240 e `git diff --check` aprovado. P35–P40 não foram iniciados.
+
+### Próximo prompt
+
+### Evidência de aceite P28.16
+
+- Projetos incluídos na solução: `src/DataBuildra.Jinja.Dbt` e `tests/DataBuildra.Jinja.Dbt.Tests`. A camada referencia somente `DataBuildra.Jinja` e `DataBuildra.Core`; o projeto Jinja genérico continua sem referência a dbt, SQL ou adapters.
+- `DbtJinjaContext` é imutável para modelos, sources, vars e allowlist de environment. `DbtJinjaRenderer` fornece `ref`, `source`, `this`, `target.name`, `target.type`, `execute`, `var` e `env_var`; captura dependências e recebe a renderização de relações por função injetada. Membros são resolvidos somente em mapas/`IJinjaObject`, sem reflection CLR.
+- Os testes cobrem dependências, parsing/compile/execute, relação renderizada, variáveis/default, contexto de target e bloqueio de segredo não permitido. `dotnet test tests/DataBuildra.Jinja.Dbt.Tests/DataBuildra.Jinja.Dbt.Tests.csproj --configuration Release --no-restore` passou 3/3.
+- Com referências configuradas: `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` passou 0/0; `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore` passou 149 + 4 + 73 + 14 + 3 = 243; `git diff --check` passou. P35–P40 não foram iniciados.
+
+### Próximo prompt
+
+### Evidência de aceite P28.17
+
+- O parser produz `JinjaExpressionStatementNode` para `{% config(...) %}` e preserva argumentos nomeados até `JinjaBuiltins.WithNamedFunction`; statements não emitem SQL.
+- `DbtJinjaConfigLayer`/`DbtJinjaConfigResolver` centralizam precedência baixa→alta, união de tags e validação para materialization, schema, alias, unique key, estratégia incremental, enabled, hooks e on-schema-change. Combinações incrementais incoerentes e chaves de config desconhecidas falham.
+- `DbtJinjaResolvedConfig.Apply` atualiza relação, materialização e configuração incremental do `Model`; o teste passa esse modelo ao `ModelCompiler`, comprovando aplicação efetiva em vez de mero metadado.
+- `dotnet test tests/DataBuildra.Jinja.Dbt.Tests/DataBuildra.Jinja.Dbt.Tests.csproj --configuration Release --no-restore` passou 7/7; build Release 0/0 e suite configurada completa passou 149 + 4 + 74 + 14 + 7 = 248. P35–P40 não foram iniciados.
+
+### Próximo prompt
+
+### Evidência de aceite P28.18
+
+- `DbtProjectImporter` lê `dbt_project.yml`, `profiles.yml` e propriedades `*.yml` como dados imutáveis e nunca escreve no projeto. O perfil expõe somente target, adapter, schema e database; path/host/usuário/senha não integram o contrato retornado.
+- A cobertura inclui paths de models/seeds/macros/snapshots/tests, vars escalares, tags, hierarquia de configurações `+`, sources, tabelas, modelos e `tests`/`data_tests`. Entradas estruturadas ainda não suportadas em vars, argumentos de testes e configurações falham explicitamente com `BuildException`.
+- `DbtProjectImporterTests` passou 2/2 e calcula SHA-256 de todos os arquivos de uma fixture dbt com modelos, schema, sources, seeds, macros e snapshots antes/depois da leitura. A fixture oficial em `../reference-environments` continuou inalterada e foi somente auditada, pois não possui propriedades/seeds/snapshots.
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` passou com 0 avisos/0 erros. Com referências dbt OSS e MiniJinja configuradas, `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore` passou 151 + 4 + 74 + 14 + 7 = 250 testes. P35–P40 não foram iniciados.
+
+### Próximo prompt
+
+### Evidência de aceite P28.19
+
+- `DbtMacroRegistry` mantém templates por projeto/package e adapter, rejeita conflitos e expõe somente loader em memória allowlisted. `adapter.dispatch()` devolve macro chamável selecionada por package explícito ou projeto; adapter específico prevalece sobre genérico.
+- O VM recebeu valor chamável explícito e `CallValue`, sem reflection. `return(value)` encerra somente o frame atual e preserva o valor tipado; `log`, warn e erro explícito não se tornam SQL.
+- `DbtJinjaRendererTests` passou 12/12, cobrindo namespaces, isolamento, dispatch, precedência, conflitos, retorno, logs e exceptions. A referência dbt configurada não tem fixture de packages; não há alegação diferencial para dispatch.
+- Build Release com `--warnaserror --no-restore` passou 0/0. P35–P40 não foram iniciados.
+
+### Próximo prompt
+
+### Evidência de aceite P28.20
+
+- `ModelCompiler` usa `DbtJinjaRenderer`; dependências ref, configuração inline e renderização passam pelo novo VM. Configuração ausente não altera materialização existente.
+- O normalizador aceita `WITH`, remove comentário inicial e somente terminador final; rejeita terminadores fora de strings. Testes cobrem CTE/ephemeral, ciclo, comentário, literal com `;`, múltiplas instruções e CLI externa.
+- Build Release passou 0/0 e a suite configurada passou 153 + 4 + 74 + 14 + 12 = 257. P35–P40 não foram iniciados.
+
+### Próximo prompt
+
+### Evidência de aceite P28.21
+
+- `CompileRuntimeAsync` abre uma sessão pelo contrato existente, resolve configuração inline sem I/O, consulta catálogo antes de renderizar e entrega `is_incremental()` verdadeiro somente para tabela incremental existente sem full-refresh. View, ausência e offline ficam falsos; o offline SQL Server preserva o literal `0` das regressões existentes.
+- `DuckDbAdapter` passou a abrir conexão file-backed, executar/query parametrizada, consultar `information_schema` e expor transação pelo contrato. `IncrementalRuntimeTests` usa banco descartável e comprova primeira carga, segunda carga, view, full-refresh, um `run_query`, um `{% statement %}` e o dado físico `audit.value = 7`. Não há mock como evidência.
+- A antecipação autorizada de P28.22/P28.23 limita-se à sessão DuckDB e ao consumo de `IDataBuildraAdapter` pelo compilador. Registry/DI, seleção por profile, CLI multi-adapter, PostgreSQL e materializações gerais permanecem pendentes e não foram declarados concluídos. A especificação é [incremental-runtime.md](specs/incremental-runtime.md).
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror`: aprovado, 0 avisos/0 erros. Com referências dbt OSS/MiniJinja configuradas, `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror`: aprovado, 155 + 4 + 75 + 14 + 15 = 263. `git diff --check`: aprovado. P35–P40 não foram iniciados.
+
+### Próximo prompt
+
+**P28.24 está concluído; P28.25 está em andamento.** P28 continua em andamento; P35–P40 permanecem suspensos.
+
+### Progresso P28.22 — composição de adapters
+
+- REA confirmou o acoplamento em `ProjectLoader.LoadProfile` e no `Program.cs` do CLI. A especificação [adapter-registry.md](specs/adapter-registry.md) define a separação entre registry/factory e a operacionalização posterior de P28.23.
+- Foram criados `IAdapterFactory`, `AdapterFactoryOptions` e `AdapterRegistry` no módulo de abstrações; factories concretas pertencem a SQL Server, PostgreSQL e DuckDB. O CLI agora constrói o registry e solicita o provider pelo profile, sem instanciar `SqlServerAdapter` diretamente. `debug` abre a sessão contratual; execução não operacional falha de modo explícito.
+- `ProjectLoader` aceita os três nomes de adapter e conserva a regra TLS/local-development exclusiva de SQL Server. `AdapterRegistryTests`, `LoaderTests` e `CliTests` passaram 13/13; `git diff --check` passou. Ainda falta concluir o roteamento de dialeto/materialização e a validação de regressão completa antes do aceite P28.22.
+
+### Evidência de aceite P28.22
+
+- `IAdapterFactory`, `AdapterFactoryOptions` e `AdapterRegistry` ficam em `DataBuildra.Adapters.Abstractions`; SQL Server, PostgreSQL e DuckDB fornecem factories próprias. O registry rejeita duplicidade e nomes desconhecidos, e não carrega connection string fora do host.
+- O loader removeu a restrição fixa a SQL Server, conserva timeout e a política `trust_cert` exclusiva de SQL Server local. O CLI compõe o registry, obtém provider pelo profile e abre `IDataBuildraAdapter` para `debug`; não instancia `SqlServerAdapter` diretamente. O provider não operacional falha explicitamente antes de executar o Engine.
+- O smoke CLI cria projeto, seleciona DuckDB por `profiles.yml`, abre um banco descartável e devolve `adapter=duckdb`. A primeira execução revelou `DuckDB.NET.Data` ausente do output do CLI; o host passou a declarar a dependência direta e o `dotnet restore DataBuildra.slnx` recompôs o `.deps.json` e assets, corrigindo a causa raiz sem ocultar o erro.
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror`: aprovado, 0 avisos/0 erros. Com referências dbt OSS/MiniJinja configuradas, `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror`: aprovado, 159 + 4 + 75 + 14 + 15 = 267. `git diff --check`: aprovado. P35–P40 não foram iniciados.
+
+### Evidência de aceite P28.23
+
+- PostgreSQL implementa catálogo real por `information_schema`, comandos/query parametrizados e transação ligada aos comandos da sessão; DuckDB recebeu a mesma associação transacional. Ambos expõem `CheckConnectionAsync` e materializam somente views de forma segura nesta etapa. Solicitar table/incremental falha explicitamente em vez de fazer `DROP` inseguro.
+- `PostgreSqlTests.PhysicalSessionCatalogTransactionAndViewMaterializationAsync` usou `postgres:17-alpine` descartável em `127.0.0.1:55432`: criou schema/tabela, leu catálogo/tipos, verificou rollback, commit, view e limpeza por schema. `DuckDbTests.PhysicalSessionCatalogTransactionAndViewMaterializationAsync` comprovou os mesmos estados em arquivo temporário. O container `databuildra-p2823-postgres` foi removido ao término.
+- Smoke: `databuildra run --project-dir <fixture> --apply` selecionou DuckDB pelo profile e retornou `Success example`; o banco temporário foi removido. A suite PostgreSQL exige a variável de ambiente `DATABUILDRA_POSTGRES_TEST_CONNECTION` apontando exclusivamente para banco descartável; ela falha se ausente, não usa mock/skip.
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror`: aprovado, 0 avisos/0 erros. Com PostgreSQL descartável e referências dbt OSS/MiniJinja configuradas, `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror`: aprovado, 161 + 4 + 75 + 14 + 15 = 269. `git diff --check`: aprovado. P35–P40 não foram iniciados.
+
+### Progresso P28.24 — REA e especificação
+
+- A auditoria encontrou `SELECT *` nas mutações SQL Server e view-only em PostgreSQL/DuckDB. `TransactionalMaterialization` passou a executar staging, catálogo, promoção e rollback reais nos dois últimos; o plano SQL Server consulta `sys.columns` e forma DML com colunas explícitas, mas não é declarado fisicamente validado sem banco descartável autorizado.
+- DuckDB físico validou primeira carga, upsert, rejeição/rollback para duplicidade, nulo, chave composta e schema incompatível, e full-refresh. PostgreSQL 17 descartável validou a sequência de primeira carga, upsert, duplicidade/rollback e full-refresh. Nenhum caso usa mock.
+- `ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync` criou projeto dbt OSS 2.0.11 temporário, executou duas vezes incremental `delete+insert` em DuckDB e comparou schema/multiset final com duas cargas reais do adapter. Passou configurado.
+- Testes específicos aprovados: `DuckDbTests` 3/3, `PostgreSqlTests` 3/3, `IncrementalTests` 5/5 e compatibilidade incremental 1/1. A validação completa registrada abaixo é o portão final desta etapa.
+- Portão final: `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` passou com 0 avisos/0 erros. Com PostgreSQL 17 descartável, dbt OSS 2.0.11 e MiniJinja configurados, `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror` passou 163 + 5 + 75 + 14 + 15 = 272 testes. `git diff --check` passou. O container `databuildra-p2824-postgres` foi removido. P28.24 está concluído; P28.25 é a única etapa ativa. P35–P40 não foram iniciados.
+
+### Progresso P28.25 — REA e especificação
+
+- `DependencyGraph` já entrega índices determinísticos e ciclo legível; `ExecutionEngine` já limita paralelismo, trata dependências bloqueadas, fail-fast, timeout e cancelamento. A seleção de recursos ainda não é um contrato central no Graph, nem separa formalmente relações externas em execução parcial.
+- A especificação inicial está em [dag-selection-execution.md](specs/dag-selection-execution.md). P28.25 continua em andamento: ainda faltam TDD, implementação dos seletores e validação do aceite. P35–P40 permanecem suspensos.
+- O CLI passou a reconhecer `path:<caminho>` e interseção por vírgula na seleção, preservando expansão `+` e exclusão existentes. `CliTests` 3/3 validou o fluxo externo de `list --select path:models/staging/example.sql`; ainda faltam tags, FQN, integração com o resolvedor tipado e o portão integral da etapa.
+- O contrato `Model` agora transporta tags resolvidas e o CLI reconhece `tag:`/`fqn:` no resolvedor. A investigação corrigiu o diagnóstico anterior: `{{ config(...) }}` rende `None`; o statement correto é `{% config(...) %}`. A fixture externa passou a validar `path:`, `tag:` e `fqn:` com `CliTests` 3/3. Ainda faltam consolidar todos os seletores e a política de dependência externa antes do aceite P28.25.
+- A seleção parcial fecha ancestrais transitivamente e recusa dependência excluída antes da execução. `CliTests`, `PlannerTests` e `ExecutionRuntimeTests` passaram 14/14; o portão completo passou 163 + 5 + 75 + 14 + 15 = 272, com build Release 0/0. P28.25 está concluído; P28.26 é a única etapa ativa. P35–P40 não foram iniciados.
+
+### Progresso P28.26 — REA e especificação
+
+- A auditoria separou lógica existente de fluxo operacional: `SeedCsv` e `SnapshotEngine` têm cobertura nativa, mas seed no CLI é SQL Server/schema fixo, snapshot não é executado pelo fluxo principal e freshness não tem comando físico multi-adapter. A especificação [seeds-snapshots-freshness.md](specs/seeds-snapshots-freshness.md) registra o contrato e os testes físicos necessários. P28.26 permanece em andamento; P35–P40 seguem suspensos.
+- `DuckDbAdapter.ReplaceSeedAsync` agora cria schema/tabela, infere `BIGINT`/`DOUBLE`/`BOOLEAN`/`TIMESTAMPTZ`/`VARCHAR`, valida schema pré-existente e substitui linhas em transação. O CLI usa o schema do profile e executa seed em DuckDB ou SQL Server, sem schema fixo. A fixture DuckDB descartável comprovou inferência e reexecução sem duplicação; build 0/0 e testes direcionados 14/14 passaram. Snapshot e freshness físicos continuam pendentes nesta etapa.
+- `DuckDbAdapter.GetFreshnessAsync` consulta `MAX(loaded_at)` em relação quoted, retorna UTC ou falha para tipo não suportado. A fixture física DuckDB comprovou o timestamp `TIMESTAMPTZ`; `DuckDbTests` passou 5/5. Snapshot SCD2 físico/operacional continua a pendência de aceite P28.26.
+- `DuckDbAdapter.ApplySnapshotAsync` executa SCD2 em transação para chave/checksum, fecha versão ativa alterada, insere nova versão e aplica `Ignore`/`Invalidate`/`Tombstone`. A fixture física DuckDB comprovou primeira carga, repetição idempotente, mudança e tombstone; `DuckDbTests` passou 6/6 após corrigir um warning xUnit tratado como erro. Persistem pendentes os comandos CLI e a cobertura física equivalente PostgreSQL.
+- `PostgreSqlAdapter.GetFreshnessAsync` foi implementado sobre a sessão parametrizada existente e validado em PostgreSQL 17 descartável com `timestamptz` UTC; `PostgreSqlTests` passou 4/4. O container `databuildra-p2826-postgres` será removido ao término. Seed/snapshot PostgreSQL e comandos CLI continuam pendentes para o aceite.
+- `PostgreSqlAdapter.ReplaceSeedAsync` passou a criar schema/tabela, inferir `bigint`/`double precision`/`boolean`/`timestamptz`/`text`, validar as colunas existentes e substituir dados em uma transação. O CLI roteia seed para PostgreSQL, DuckDB e SQL Server pelo schema explícito do profile; o cast tipado foi necessário porque CSV chega como texto. A fixture PostgreSQL descartável comprovou tipos e reexecução sem duplicação.
+- `PostgreSqlAdapter.ApplySnapshotAsync` agora executa o mesmo contrato físico SCD2 de check do DuckDB: primeira carga, repetição idempotente, mudança, fechamento temporal e tombstone são transacionais. `freshness` tornou-se comando CLI para as fontes configuradas, com status de SLA avaliado em UTC; o smoke CLI DuckDB usa uma fonte física e não mockada. Build Release `--warnaserror` passou 0/0; a bateria dirigida passou 16/16; com PostgreSQL 17 descartável, dbt OSS e MiniJinja configurados, a suite completa passou 170 + 5 + 75 + 14 + 15 = 279. O container `databuildra-p2826-postgres` foi removido.
+- P28.26 permanece **Em andamento**: snapshots ainda não são recursos declarados e executáveis pelo projeto/CLI (o mapa YAML legado é somente aceito pelo loader), e a estratégia física `timestamp` requer contrato distinto do atual check. Esses itens não foram marcados como atendidos. P35–P40 continuam suspensos.
+- O loader agora transforma snapshots declarados em `SnapshotDefinition` imutável: exige `source_sql`, chave, estratégia `check`/`timestamp`, coluna de mudança e política de deleção, com relação de destino explícita ou default `snapshots.<nome>`. `SnapshotLoaderTests` passou 1/1 e build Release continua 0/0. O comando/execução física dessa definição ainda é a pendência ativa; não há conclusão antecipada.
+
+### Evidência de aceite P28.26
+
+- Seeds usam o schema selecionado no profile e transação; DuckDB e PostgreSQL inferem tipos CSV, validam o esquema pré-existente e substituem os dados sem duplicação. A CLI seleciona os adapters por registry, sem schema fixo.
+- `SnapshotDefinition` exige fonte SQL, chave, estratégia, coluna e política. `snapshot --apply` cria o destino vazio, aplica SCD2 em transação e suporta `check`, `timestamp`, `Ignore`, `Invalidate` e `Tombstone` em DuckDB e PostgreSQL. Timestamp exige avanço estrito; entradas atrasadas não criam versão. A CLI externa DuckDB comprovou a execução declarada e a criação da segunda versão.
+- Freshness usa `MAX(loaded_at)` quoted, normaliza UTC e avalia SLA pelo comando CLI. Há fixtures físicas DuckDB e PostgreSQL para timestamps UTC. Nenhum teste usa mock para evidência física.
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` passou com 0 avisos/0 erros. Com PostgreSQL 17 descartável, dbt OSS 2.0.11 e MiniJinja configurados, `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror` passou 173 + 5 + 75 + 14 + 15 = 282. O container `databuildra-p2826-postgres` foi removido. Não há alegação diferencial dbt para esses recursos, e SQL Server não tem validação física por falta de instância descartável autorizada.
+
+**P28.26 está concluído; P28.27 está em andamento.** P28 continua em andamento; P35–P40 permanecem suspensos.
