@@ -4,8 +4,17 @@ using Microsoft.Data.SqlClient;
 
 namespace DataBuildra.Adapters.SqlServer;
 
-public sealed class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IQualityFailureStore
+public sealed class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IQualityFailureStore, IHookExecutor, ISeedAdapter, IFreshnessAdapter
 {
+    public async Task ExecuteHookAsync(string sql, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sql)) throw new BuildException("Hook SQL is required.");
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection) { CommandTimeout = _timeoutSeconds };
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public async Task<DateTimeOffset?> GetFreshnessAsync(SourceDefinition source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -142,16 +151,35 @@ public sealed class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IQ
         };
     }
 
-    public async Task StoreFailureCountAsync(Model model, DataTest test, long failures, CancellationToken cancellationToken)
+    public async Task StoreFailuresAsync(Model model, DataTest test, CancellationToken cancellationToken)
     {
-        const string sql = "INSERT INTO [databuildra_quality].[failure_counts] ([recorded_at_utc], [model_name], [test_kind], [failure_count]) VALUES (SYSUTCDATETIME(), @model, @kind, @count);";
+        var rows = RenderFailureRows(model, test);
+        var table = $"[databuildra_quality].{Identifier.Quote(Identifier.Require(model.Name) + "__" + Identifier.Require(test.Kind))}";
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var command = new SqlCommand(sql, connection) { CommandTimeout = _timeoutSeconds };
-        command.Parameters.AddWithValue("@model", model.Name);
-        command.Parameters.AddWithValue("@kind", test.Kind);
-        command.Parameters.AddWithValue("@count", failures);
+        await using (var setup = new SqlCommand($"IF SCHEMA_ID(N'databuildra_quality') IS NULL EXEC(N'CREATE SCHEMA [databuildra_quality]'); IF OBJECT_ID(N'{table}', N'U') IS NOT NULL DROP TABLE {table};", connection) { CommandTimeout = _timeoutSeconds })
+            await setup.ExecuteNonQueryAsync(cancellationToken);
+        await using var command = new SqlCommand($"SELECT * INTO {table} FROM ({rows}) AS failures;", connection) { CommandTimeout = _timeoutSeconds };
+        if (test.Kind == "accepted_values")
+            for (var index = 0; index < test.AcceptedValues!.Count; index++) command.Parameters.AddWithValue($"@value{index}", test.AcceptedValues[index]);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public static string RenderFailureRows(Model model, DataTest test)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(test);
+        if (test.Kind == "singular") return test.Sql ?? throw new BuildException("Singular data test SQL is required.");
+        var column = Identifier.Quote(test.Column ?? throw new BuildException("Data test column is required."));
+        var relation = model.Relation.Sql;
+        return test.Kind switch
+        {
+            "not_null" => $"SELECT * FROM {relation} WHERE {column} IS NULL",
+            "unique" => $"SELECT [source].* FROM {relation} AS [source] INNER JOIN (SELECT {column} FROM {relation} WHERE {column} IS NOT NULL GROUP BY {column} HAVING COUNT_BIG(*) > 1) AS [duplicates] ON [source].{column} = [duplicates].{column}",
+            "accepted_values" => $"SELECT * FROM {relation} WHERE {column} IS NOT NULL AND {column} NOT IN ({string.Join(", ", test.AcceptedValues!.Select((_, index) => $"@value{index}"))})",
+            "relationships" => $"SELECT [child].* FROM {relation} AS [child] WHERE [child].{column} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {Identifier.Quote(test.RelatedModel!)} AS [parent] WHERE [parent].{Identifier.Quote(test.RelatedColumn!)} = [child].{column})",
+            _ => throw new BuildException("Unsupported data test.")
+        };
     }
 
     private async Task<long> CountSqlRowsAsync(string sql, CancellationToken cancellationToken)

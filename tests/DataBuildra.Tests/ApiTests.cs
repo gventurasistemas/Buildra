@@ -24,6 +24,33 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     public ApiTests(WebApplicationFactory<Program> factory) { _client = factory.CreateClient(); _client.DefaultRequestHeaders.Add("X-DataBuildra-User", "test-admin"); _client.DefaultRequestHeaders.Add("X-DataBuildra-Role", "admin"); }
 
     [Fact]
+    public async Task LiveAndReadyHealthChecksExposeOperationalStatus()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/health/live")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/health/ready")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ExecutionQuotaLimitsConcurrentWorkAndReleasesSlots()
+    {
+        var quota = new ExecutionQuota(1);
+        await quota.WaitAsync(default);
+        using var blocked = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => quota.WaitAsync(blocked.Token).AsTask());
+        quota.Release();
+        await quota.WaitAsync(default);
+        quota.Release();
+    }
+
+    [Fact]
+    public async Task HealthEndpointSurvivesControlledConcurrentLoad()
+    {
+        var requests = Enumerable.Range(0, 32).Select(_ => _client.GetAsync("/health/live"));
+        var responses = await Task.WhenAll(requests);
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+    }
+
+    [Fact]
     public async Task OpenApiAndProjectCrudAreAvailableWithoutLeakingClientSecret()
     {
         var openApi = await _client.GetAsync("/openapi/v1.json");

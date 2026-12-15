@@ -75,12 +75,17 @@ END CATCH;
         var staging = $"{Identifier.Quote(relation.Schema)}.{Identifier.Quote(stagingName)}";
         var targetObject = $"{relation.Schema}.{relation.Name}";
         var stagingObject = $"{relation.Schema}.{stagingName}";
-        var keys = string.Join(" AND ", config.UniqueKey.Select(key => $"[target].{Identifier.Quote(key)} = [source].{Identifier.Quote(key)}"));
+        var keyNames = config.UniqueKey.Select(Identifier.Quote).ToArray();
+        var keys = string.Join(" AND ", keyNames.Select(key => $"[target].{key} = [source].{key}"));
+        var nullKeys = string.Join(" OR ", keyNames.Select(key => $"{key} IS NULL"));
+        var groupedKeys = string.Join(", ", keyNames);
+        var keyPredicate = config.UniqueKey.Count == 0 ? "1 = 0" : $"{nullKeys} OR EXISTS (SELECT 1 FROM {staging} GROUP BY {groupedKeys} HAVING COUNT_BIG(*) > 1)";
+        var keyExclusion = config.UniqueKey.Count == 0 ? "N''" : string.Join(", ", config.UniqueKey.Select(key => $"N'{key.Replace("'", "''", StringComparison.Ordinal)}'"));
         var mutation = config.Strategy switch
         {
-            IncrementalStrategy.Append => $"INSERT INTO {target} SELECT * FROM {staging};",
-            IncrementalStrategy.Upsert => $"DELETE [target] FROM {target} AS [target] INNER JOIN {staging} AS [source] ON {keys};\n    INSERT INTO {target} SELECT * FROM {staging};",
-            IncrementalStrategy.DeleteInsert => $"DELETE [target] FROM {target} AS [target] INNER JOIN {staging} AS [source] ON {keys};\n    INSERT INTO {target} SELECT * FROM {staging};",
+            IncrementalStrategy.Append => $"EXEC sys.sp_executesql @insert_sql;",
+            IncrementalStrategy.Upsert => $"IF {keyPredicate} THROW 51000, 'Incremental unique_key cannot contain nulls or duplicates.', 1;\n        EXEC sys.sp_executesql @update_sql;\n        EXEC sys.sp_executesql @insert_missing_sql;",
+            IncrementalStrategy.DeleteInsert => $"IF {keyPredicate} THROW 51000, 'Incremental unique_key cannot contain nulls or duplicates.', 1;\n        DELETE [target] FROM {target} AS [target] INNER JOIN {staging} AS [source] ON {keys};\n        EXEC sys.sp_executesql @insert_sql;",
             _ => throw new BuildException("Unsupported incremental strategy.")
         };
         var sql = $"""
@@ -99,6 +104,26 @@ BEGIN TRY
         SELECT * INTO {staging} FROM (
 {node.Sql}
         ) AS [databuildra_input];
+        IF EXISTS (
+            SELECT [target_columns].[name]
+            FROM sys.columns AS [target_columns]
+            FULL OUTER JOIN sys.columns AS [staging_columns]
+                ON [target_columns].[name] = [staging_columns].[name]
+            WHERE ([target_columns].[object_id] = OBJECT_ID(N'{target}') OR [staging_columns].[object_id] = OBJECT_ID(N'{staging}'))
+              AND ([target_columns].[name] IS NULL OR [staging_columns].[name] IS NULL)
+        ) THROW 51000, 'Incremental schema change is not supported.', 1;
+        DECLARE @columns nvarchar(max) = (
+            SELECT STRING_AGG(QUOTENAME([name]), N', ') WITHIN GROUP (ORDER BY [column_id])
+            FROM sys.columns WHERE [object_id] = OBJECT_ID(N'{target}')
+        );
+        IF @columns IS NULL THROW 51000, 'Incremental target has no columns.', 1;
+        DECLARE @insert_sql nvarchar(max) = N'INSERT INTO {target} (' + @columns + N') SELECT ' + @columns + N' FROM {staging} AS [source]';
+        DECLARE @update_columns nvarchar(max) = (
+            SELECT STRING_AGG(N'[target].' + QUOTENAME([name]) + N' = [source].' + QUOTENAME([name]), N', ')
+            FROM sys.columns WHERE [object_id] = OBJECT_ID(N'{target}') AND [name] NOT IN ({keyExclusion})
+        );
+        DECLARE @update_sql nvarchar(max) = CASE WHEN @update_columns IS NULL THEN N'' ELSE N'UPDATE [target] SET ' + @update_columns + N' FROM {target} AS [target] INNER JOIN {staging} AS [source] ON {keys}' END;
+        DECLARE @insert_missing_sql nvarchar(max) = N'INSERT INTO {target} (' + @columns + N') SELECT ' + @columns + N' FROM {staging} AS [source] WHERE NOT EXISTS (SELECT 1 FROM {target} AS [target] WHERE {keys})';
         {mutation}
         DROP TABLE {staging};
     END;

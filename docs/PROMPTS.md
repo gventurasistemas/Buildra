@@ -1,5 +1,12 @@
 # DataBuildra — 40 prompts para Codex GPT 5.6
 
+> Nota de execução P28.30 (14/12/2026): a proposta técnica 0.2.0 foi aprovada
+> somente para o escopo comprovado. `docs/RELEASE_AUDIT_P28.md` registra as
+> métricas, testes e limites; P36–P40 permanecem suspensos e nada foi publicado.
+> A trilha corretiva P28-HF.01–12 é sequencial e reabre o portão técnico apenas
+> para corrigir lacunas comprovadas. Após o seu aceite, P35 foi autorizado
+> isoladamente; P36–P40 continuam suspensos.
+
 Copie `AGENTS.md` para a raiz e `MASTER.md` para `docs/MASTER.md`. Execute apenas um prompt por vez. Leia e siga as regras permanentes; valide o aceite antes de seguir.
 
 ## Fase A — Investigação e fundação
@@ -287,6 +294,11 @@ P34. Implemente AST/dialetos e resolução de colunas, aliases, CTEs e estrela; 
 ```
 
 Aceite: Casos ambíguos não inventam relações.
+
+Uso operacional aprovado após o aceite: `databuildra docs --project-dir
+<diretório>` produz `target/lineage.json` com `column_edges` e
+`column_unknowns`. Consultar `docs/specs/column-lineage.md` para o subconjunto
+suportado; usar P34 não o reabre nem autoriza P35–P40.
 
 ### P35 — Recursos avançados
 

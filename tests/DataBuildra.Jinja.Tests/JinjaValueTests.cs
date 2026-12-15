@@ -1,4 +1,5 @@
 using DataBuildra.Jinja;
+using System.Globalization;
 using Xunit;
 
 namespace DataBuildra.Jinja.Tests;
@@ -49,6 +50,14 @@ public sealed class JinjaValueTests
         Assert.True(JinjaValue.FromObject(host).HostObject.TryGetMember("value", out var value));
         Assert.Equal(7L, value.Integral);
         Assert.Throws<JinjaValueException>(() => JinjaValue.Compare(JinjaValue.None, JinjaValue.From(1L)));
+    }
+
+    [Fact]
+    public void RejectsCollectionsThatExceedTheSandboxMaterializationLimit()
+    {
+        Assert.Throws<JinjaValueException>(() => JinjaValue.From(Enumerable.Range(0, JinjaValue.MaximumCollectionItems + 1).Select(value => JinjaValue.From((long)value))));
+        Assert.Throws<JinjaValueException>(() => JinjaValue.From((IReadOnlyDictionary<string, JinjaValue>)Enumerable.Range(0, JinjaValue.MaximumCollectionItems + 1)
+            .ToDictionary(value => value.ToString(CultureInfo.InvariantCulture), value => JinjaValue.From((long)value), StringComparer.Ordinal)));
     }
 
     private sealed class TestObject : IJinjaObject

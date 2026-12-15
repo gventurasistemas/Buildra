@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using DataBuildra.Advanced;
 using DataBuildra.Core;
 using DataBuildra.Sdk;
 using YamlDotNet.RepresentationModel;
@@ -7,6 +8,75 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace DataBuildra.Loader;
 public sealed class ProjectLoader : IProjectLoader
 {
+    public static ProjectAdvancedDefinitions LoadAdvancedDefinitions(string directory)
+    {
+        var root = Path.GetFullPath(directory);
+        var path = Path.Combine(root, "databuildra.yml");
+        ValidateProjectKeys(path);
+        var config = Yaml<ProjectConfig>(path);
+        var definitions = new Dictionary<string, VersionedModelDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, contract) in config.Contracts)
+        {
+            var versions = (contract.Versions ?? []).Select(version =>
+            {
+                var columns = (version.Columns ?? []).Select(column => new ContractColumn(
+                    Identifier.Require(column.Name ?? ""), column.DataType ?? throw new BuildException("Contract column data_type is required."), column.Nullable)).ToArray();
+                return new ModelVersionDefinition(string.IsNullOrWhiteSpace(version.Version) ? throw new BuildException("Contract version is required.") : version.Version,
+                    new ModelContract(contract.Enforced, columns), version.DeprecatedAfter);
+            }).ToArray();
+            if (versions.Length == 0 || versions.Select(version => version.Version).Distinct(StringComparer.Ordinal).Count() != versions.Length)
+                throw new BuildException($"Contract '{name}' must declare unique versions.");
+            var latest = contract.Latest ?? throw new BuildException($"Contract '{name}' requires latest.");
+            if (!versions.Any(version => string.Equals(version.Version, latest, StringComparison.Ordinal)))
+                throw new BuildException($"Contract '{name}' latest version is not declared.");
+            definitions.Add(Identifier.Require(name), new VersionedModelDefinition(config.Name, Identifier.Require(name), latest, versions));
+        }
+        var access = new Dictionary<string, GovernedModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, rule) in config.Access)
+        {
+            var model = Identifier.Require(name);
+            var accessKind = rule.Level?.ToLowerInvariant() switch
+            {
+                "private" => ResourceAccess.Private,
+                "protected" => ResourceAccess.Protected,
+                "public" => ResourceAccess.Public,
+                _ => throw new BuildException($"Access rule for '{model}' must be private, protected or public.")
+            };
+            access.Add(model, new GovernedModel(new NodeId(config.Name, NodeKind.Model, model), Identifier.Require(rule.Group ?? "default"), accessKind));
+        }
+        var modelNames = Directory.EnumerateFiles(Path.Combine(root, "models"), "*.sql", SearchOption.AllDirectories)
+            .Select(path => Path.GetFileNameWithoutExtension(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var exposures = new Dictionary<string, ExposureDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, exposure) in config.Exposures)
+        {
+            var kind = exposure.Kind?.ToLowerInvariant() switch
+            {
+                "dashboard" => ExposureKind.Dashboard,
+                "notebook" => ExposureKind.Notebook,
+                "application" => ExposureKind.Application,
+                "analysis" => ExposureKind.Analysis,
+                _ => throw new BuildException($"Exposure '{name}' has an invalid kind.")
+            };
+            if (!Uri.TryCreate(exposure.Url, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
+                throw new BuildException($"Exposure '{name}' requires an absolute http(s) URL.");
+            var dependencies = (exposure.DependsOn ?? []).Select(Identifier.Require).ToArray();
+            if (dependencies.Any(dependency => !modelNames.Contains(dependency)))
+                throw new BuildException($"Exposure '{name}' has an unknown model dependency.");
+            exposures.Add(Identifier.Require(name), new ExposureDefinition(name, kind,
+                new ResourceOwner(exposure.OwnerName ?? "", exposure.OwnerEmail ?? ""), url,
+                dependencies.Select(model => new NodeId(config.Name, NodeKind.Model, model)).ToArray()));
+        }
+        var metrics = new Dictionary<string, MetricDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, metric) in config.Metrics)
+        {
+            var metricName = Identifier.Require(name);
+            var model = Identifier.Require(metric.Model ?? "");
+            var measure = Identifier.Require(metric.Measure ?? "");
+            if (!modelNames.Contains(model)) throw new BuildException($"Metric '{metricName}' references an unknown model.");
+            metrics.Add(metricName, new MetricDefinition(metricName, model, measure));
+        }
+        return new ProjectAdvancedDefinitions(definitions, access, exposures, metrics);
+    }
     private static IDeserializer Reader() => new DeserializerBuilder()
         .WithNamingConvention(UnderscoredNamingConvention.Instance)
         .WithDuplicateKeyChecking()
@@ -34,7 +104,7 @@ public sealed class ProjectLoader : IProjectLoader
                 throw new BuildException("Project configuration must be a YAML mapping.");
 
             var allowed = new HashSet<string>(StringComparer.Ordinal)
-                { "name", "config_version", "profile", "defaults", "models", "model_overrides", "sources", "model_tests", "snapshots" };
+                { "name", "config_version", "profile", "defaults", "models", "model_overrides", "sources", "model_tests", "snapshots", "on_run_start", "on_run_end", "procedures", "contracts", "access", "exposures", "metrics" };
             foreach (var key in root.Children.Keys.OfType<YamlScalarNode>().Select(node => node.Value))
                 if (key is null || !allowed.Contains(key))
                     throw new BuildException($"Invalid YAML: {Path.GetFileName(path)}");
@@ -98,11 +168,22 @@ public sealed class ProjectLoader : IProjectLoader
                 _ => throw new BuildException($"Unsupported materialization for {name}.") };
             var dataTests = (tests ?? []).Select(t => CreateTest(t)).ToArray();
             var incremental = materialization == Materialization.Incremental ? new IncrementalConfig(modelOverride.UniqueKey ?? folder.UniqueKey ?? config.Defaults.UniqueKey ?? [], ParseStrategy(modelOverride.IncrementalStrategy ?? folder.IncrementalStrategy ?? config.Defaults.IncrementalStrategy)) : null;
-            definitions.Add(new(name, "models/" + relative, relation, materialization, Read(path), dataTests, incremental));
+            definitions.Add(new(name, "models/" + relative, relation, materialization, Read(path), dataTests, incremental, BuildDependencies: ValidateBuildDependencies(modelOverride.DependsOn ?? folder.DependsOn)));
         }
         if (definitions.Count == 0) throw new BuildException("No SQL models found.");
         if (config.ModelTests.Keys.Any(k => !names.Contains(k))) throw new BuildException("Tests reference an unknown model.");
-        return new(config.Name, root, config.Profile, definitions, sources, sourceDefinitions);
+        var snapshots = config.Snapshots.ToDictionary(pair => Identifier.Require(pair.Key), pair => CreateSnapshot(pair.Key, pair.Value), StringComparer.OrdinalIgnoreCase);
+        var procedures = new Dictionary<string, ProjectProcedure>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, procedure) in config.Procedures)
+        {
+            var name = Identifier.Require(key);
+            var dependencies = (procedure.DependsOn ?? []).Select(Identifier.Require).ToArray();
+            if (dependencies.Distinct(StringComparer.OrdinalIgnoreCase).Count() != dependencies.Length || dependencies.Any(dependency => !names.Contains(dependency)))
+                throw new BuildException($"Procedure '{name}' has duplicate or unknown model dependencies.");
+            if (!procedures.TryAdd(name, new ProjectProcedure(name, new Relation(Identifier.Require(procedure.Schema ?? ""), Identifier.Require(procedure.Name ?? "")), dependencies)))
+                throw new BuildException($"Duplicate procedure: {name}");
+        }
+        return new(config.Name, root, config.Profile, definitions, sources, sourceDefinitions, snapshots, ValidateHooks(config.OnRunStart), ValidateHooks(config.OnRunEnd), procedures);
     }
     public ValueTask<ProjectDefinition> LoadAsync(ProjectLoadRequest request, CancellationToken cancellationToken)
     {
@@ -124,11 +205,11 @@ public sealed class ProjectLoader : IProjectLoader
         var targetKey = string.IsNullOrWhiteSpace(targetName) ? null : Identifier.Require(targetName);
         if (!all.TryGetValue(project.Profile, out var group) || !group.Outputs.TryGetValue(targetKey ?? group.Target, out var target))
             throw new BuildException("Profile or target not found.");
-        if (target.Adapter != "sqlserver" || target.TimeoutSeconds is < 1 or > 3600)
-            throw new BuildException("Only sqlserver and timeouts of 1–3600 seconds are supported.");
-        if (target.TrustCert && !target.LocalDevelopment)
+        if (string.IsNullOrWhiteSpace(target.Adapter) || target.TimeoutSeconds is < 1 or > 3600)
+            throw new BuildException("Adapter name is required; timeouts must be 1–3600 seconds.");
+        if (target.TrustCert && (target.Adapter != "sqlserver" || !target.LocalDevelopment))
             throw new BuildException("trust_cert requires local_development: true.");
-        return new(target.Adapter, Identifier.Require(target.ConnectionStringEnv), target.TimeoutSeconds, target.LocalDevelopment, target.TrustCert, target.AllowStoreFailures);
+        return new(target.Adapter, Identifier.Require(target.ConnectionStringEnv), target.TimeoutSeconds, target.LocalDevelopment, target.TrustCert, target.AllowStoreFailures, Identifier.Require(target.Schema));
     }
 
     private static DataTest CreateTest(TestConfig test)
@@ -155,7 +236,29 @@ public sealed class ProjectLoader : IProjectLoader
         return new FreshnessPolicy(config.LoadedAt, TimeSpan.FromMinutes(config.WarnAfterMinutes.Value), TimeSpan.FromMinutes(config.ErrorAfterMinutes.Value), config.Timezone ?? "UTC");
     }
 
+    private static SnapshotDefinition CreateSnapshot(string name, SnapshotConfig config)
+    {
+        var strategy = config.Strategy switch { "check" => SnapshotStrategy.Check, "timestamp" => SnapshotStrategy.Timestamp, _ => throw new BuildException("Snapshot strategy must be check or timestamp.") };
+        var changeColumn = strategy == SnapshotStrategy.Check ? config.CheckColumn : config.UpdatedAt;
+        var deletePolicy = config.DeletePolicy switch { null or "ignore" => SnapshotDeletePolicy.Ignore, "invalidate" => SnapshotDeletePolicy.Invalidate, "tombstone" => SnapshotDeletePolicy.Tombstone, _ => throw new BuildException("Unsupported snapshot delete policy.") };
+        return new SnapshotDefinition(name, new Relation(Identifier.Require(config.Schema ?? "snapshots"), Identifier.Require(config.Table ?? name)), config.SourceSql ?? "", config.UniqueKey ?? "", changeColumn ?? "", strategy, deletePolicy, ValidateBuildDependencies(config.DependsOn));
+    }
+
     private static TestSeverity ParseSeverity(string? severity) => severity switch { null or "error" => TestSeverity.Error, "warn" => TestSeverity.Warn, _ => throw new BuildException("Unsupported data test severity.") };
+    private static string[] ValidateBuildDependencies(IEnumerable<string>? dependencies)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dependency in dependencies ?? [])
+        {
+            if (!(dependency.StartsWith("seed:", StringComparison.OrdinalIgnoreCase) || dependency.StartsWith("snapshot:", StringComparison.OrdinalIgnoreCase)))
+                throw new BuildException("Build dependencies must name a seed: or snapshot: resource.");
+            var parts = dependency.Split(':', StringSplitOptions.None);
+            if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[1])) throw new BuildException("Invalid build dependency.");
+            result.Add($"{parts[0].ToLowerInvariant()}:{Identifier.Require(parts[1])}");
+        }
+        return result.OrderBy(static dependency => dependency, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+    private static string[] ValidateHooks(IEnumerable<string>? hooks) => (hooks ?? []).Select(hook => string.IsNullOrWhiteSpace(hook) ? throw new BuildException("Project hooks must be non-empty SQL strings.") : hook).ToArray();
 }
 public sealed class ProjectConfig
 {
@@ -168,9 +271,24 @@ public sealed class ProjectConfig
     public Dictionary<string, SourceConfig> Sources { get; set; } = new();
     public Dictionary<string, List<TestConfig>> ModelTests { get; set; } = new();
     public Dictionary<string, SnapshotConfig> Snapshots { get; set; } = new();
+    public List<string> OnRunStart { get; set; } = new();
+    public List<string> OnRunEnd { get; set; } = new();
+    public Dictionary<string, ProcedureConfig> Procedures { get; set; } = new();
+    public Dictionary<string, ContractConfig> Contracts { get; set; } = new();
+    public Dictionary<string, AccessConfig> Access { get; set; } = new();
+    public Dictionary<string, ExposureConfig> Exposures { get; set; } = new();
+    public Dictionary<string, MetricConfig> Metrics { get; set; } = new();
 }
-public sealed class SnapshotConfig { public string? UniqueKey { get; set; } public string? Strategy { get; set; } public string? UpdatedAt { get; set; } public string? CheckColumn { get; set; } public string? DeletePolicy { get; set; } }
-public sealed class FolderConfig { public string? Schema { get; set; } public string? Materialized { get; set; } public List<string>? UniqueKey { get; set; } public string? IncrementalStrategy { get; set; } }
+public sealed class ContractConfig { public bool Enforced { get; set; } = true; public string? Latest { get; set; } public List<ContractVersionConfig>? Versions { get; set; } }
+public sealed class ContractVersionConfig { public string? Version { get; set; } public DateOnly? DeprecatedAfter { get; set; } public List<ContractColumnConfig>? Columns { get; set; } }
+public sealed class ContractColumnConfig { public string? Name { get; set; } public string? DataType { get; set; } public bool Nullable { get; set; } }
+public sealed class AccessConfig { public string? Level { get; set; } public string? Group { get; set; } }
+public sealed class ExposureConfig { public string? Kind { get; set; } public string? OwnerName { get; set; } public string? OwnerEmail { get; set; } public string? Url { get; set; } public List<string>? DependsOn { get; set; } }
+public sealed class MetricConfig { public string? Model { get; set; } public string? Measure { get; set; } }
+public sealed record ProjectAdvancedDefinitions(IReadOnlyDictionary<string, VersionedModelDefinition> Contracts, IReadOnlyDictionary<string, GovernedModel> Access, IReadOnlyDictionary<string, ExposureDefinition> Exposures, IReadOnlyDictionary<string, MetricDefinition> Metrics);
+public sealed class ProcedureConfig { public string? Schema { get; set; } public string? Name { get; set; } public List<string>? DependsOn { get; set; } }
+public sealed class SnapshotConfig { public string? UniqueKey { get; set; } public string? Strategy { get; set; } public string? UpdatedAt { get; set; } public string? CheckColumn { get; set; } public string? DeletePolicy { get; set; } public string? Schema { get; set; } public string? Table { get; set; } public string? SourceSql { get; set; } public List<string>? DependsOn { get; set; } }
+public sealed class FolderConfig { public string? Schema { get; set; } public string? Materialized { get; set; } public List<string>? UniqueKey { get; set; } public string? IncrementalStrategy { get; set; } public List<string>? DependsOn { get; set; } }
 public sealed class SourceConfig
 {
     public string Schema { get; set; } = "raw";
@@ -197,4 +315,5 @@ public sealed class TargetConfig
     public bool LocalDevelopment { get; set; }
     public bool TrustCert { get; set; }
     public bool AllowStoreFailures { get; set; }
+    public string Schema { get; set; } = "buildra_analytics";
 }

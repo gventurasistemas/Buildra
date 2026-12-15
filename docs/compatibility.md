@@ -1,6 +1,6 @@
 # Compatibility matrix — pre-alpha
 
-Last updated: 12/12/2026. No broad dbt compatibility is claimed. P28.01 audit is recorded in `docs/COMPATIBILITY_AUDIT.md` and its roadmap in `docs/COMPATIBILITY_ROADMAP.md`. `../dbt-main` is a read-only workspace declaring 2.0.11 but without Git metadata and divergent from the official tree. For P28.02 only, an isolated official dbt OSS 2.0.11 executable is configured for differential tests; identity, hashes and limits are in `docs/REFERENCE_ENVIRONMENT.md`. No local v1 source is available. Status definitions: `supported`, `partial`, `unsupported`, `not-tested`.
+Last updated: 14/12/2026. No broad dbt compatibility is claimed. P28.01 audit is recorded in `docs/COMPATIBILITY_AUDIT.md` and its roadmap in `docs/COMPATIBILITY_ROADMAP.md`. `../dbt-main` is a read-only workspace declaring 2.0.11 but without Git metadata and divergent from the official tree. For P28.02 only, an isolated official dbt OSS 2.0.11 executable is configured for differential tests; identity, hashes and limits are in `docs/REFERENCE_ENVIRONMENT.md`. No local v1 source is available. P28-HF.01 found compatibility tests that silently return when reference configuration is absent; until P28-HF.11 removes those false-positive paths, only runs with the required environment configured count as evidence. Status definitions: `supported`, `partial`, `unsupported`, `not-tested`.
 
 | Reference | Adapter | Feature/scenario | DataBuildra state | Compatibility status | Evidence / gap |
 |---|---|---|---|---|---|
@@ -9,8 +9,9 @@ Last updated: 12/12/2026. No broad dbt compatibility is claimed. P28.01 audit is
 | Native | SQL Server | V1 session, TLS, quoting, catalog, staging/swap tables and ephemeral CTE | Source + unit tests | not-tested | Real SQL Server contract suite and DDL validation blocked: no authorized disposable connection/schema. |
 | Native | SQL Server | Source metadata and freshness SLA | Source + unit tests | not-tested | Native UTC evaluator and generated `MAX(loaded_at)` query; no differential fixture or database execution. |
 | Native | Any | Local packages, lockfile and plugin SDK | Source + unit/CLI smoke | not-tested | Native local-only contract; no remote registry, Git source or dbt comparison. |
-| Native | PostgreSQL | Npgsql dialect, session contract and SQL plans | Source + unit tests | not-tested | No disposable PostgreSQL instance; no I/O or physical materialization evidence. |
-| Native | DuckDB | Local dialect, plans and single-writer limit | Source + unit tests | not-tested | Session path/host integration and local database execution remain pending. |
+| Native | PostgreSQL | Session, catálogo, transação, view/table/incremental | Fonte + PostgreSQL 17 descartável | partial | P28.24 validou staging, promoção, upsert e rollback; não há diferencial dbt PostgreSQL nem execução SQL Server autorizada. |
+| dbt v2 observable 2.0.11 | DuckDB | Incremental `delete+insert` com chave | Execução diferencial descartável | partial | Duas cargas reais do dbt OSS foram comparadas a duas cargas do adapter nativo por schema e multiset final. |
+| Native | DuckDB | View/table/incremental | Fonte + fixture física descartável | partial | P28.24 valida append, upsert, delete+insert, schema estrito, chaves nulas/duplicadas/compostas, rollback e full-refresh. |
 | dbt v2 observable 2.0.11 | Any | Parse/compile/run/build | Reference inventory/architecture only | not-tested | P28 read-only audit: missing pinned commit, installed CLI/runtime and differential fixture execution. |
 | dbt v1 | Any | Any | No local reference | not-tested | Source, commit and executable runtime unavailable. |
 
@@ -22,4 +23,106 @@ P28.05 adds a configured dbt OSS 2.0.11 compile comparison for lexical comment/w
 
 P28.11 adds a configured dbt OSS 2.0.11 compile comparison for `trim`, `lower`, `upper`, `range` and `join`. The published `filter_semantics.sql` fixture has matching normalized SQL from the native parser, bytecode compiler and VM. Collection filters (`map`, `select`, `reject`) are native tested only; they remain outside the differential claim until a matching reference fixture is added.
 
-P28.12 adds configured dbt OSS 2.0.11 compile comparisons for macro arguments/defaults, local scope, finite recursion and `call`/`caller`. The four published macro fixtures have matching normalized SQL. Unknown named arguments are observed as accepted with an undefined missing parameter; recursion limit and duplicate/excessive arguments are native negative coverage only. Imports, inheritance and template loaders remain `not-tested` until P28.13.
+P28.12 adds configured dbt OSS 2.0.11 compile comparisons for macro arguments/defaults, local scope, finite recursion and `call`/`caller`. The four published macro fixtures have matching normalized SQL. Unknown named arguments are observed as accepted with an undefined missing parameter; recursion limit and duplicate/excessive arguments are native negative coverage only.
+
+P28.13 has native composition coverage for allowlisted loaders, includes, block inheritance, direct and nested imports, per-module alias isolation, cycles and traversal rejection. A real dbt OSS 2.0.11 probe on 13/12/2026 rejected both `macros/...` and `models/...` as importable SQL templates, so this CLI cannot provide a valid differential import/extends fixture. This capability is explicitly `not-tested` differentially rather than claimed compatible; the experimental fixture was removed.
+
+P28.15 adds a configured differential harness against upstream MiniJinja CLI 2.5.0 for supported generic output, numeric values, loop scope, macros/defaults, filters and strict undefined failures. The exact matrix, reference hash, command and benchmark environment are in `docs/JINJA_COMPATIBILITY.md`. Boolean display differs between the upstream CLI (`true`) and the separately validated dbt OSS fixture (`True`); DataBuildra retains the dbt-observed presentation and does not claim upstream display equivalence for that case.
+
+P28.18 adds a read-only declarative dbt-project importer. It imports selected profile target metadata without credentials, project paths, scalar vars, tags, hierarchical resource configuration, schema/property sources, models and generic test declarations. A synthetic project fixture proves the source tree SHA-256 remains unchanged. This is import metadata support, not yet execution compatibility: packages, macro execution, seed/snapshot runtime and compiler integration remain pending in P28.19–P28.26.
+
+P28.19 adds native dbt-layer macro namespaces, adapter-specific dispatch, typed macro returns and explicit log/error callbacks. These are native contracts; package dispatch has no dbt CLI differential claim because the configured fixture has no package fixture. Compiler/CLI routing remains P28.20.
+
+P28.21 adds a native physical DuckDB fixture for runtime `is_incremental()`: first load, existing table, existing view, full-refresh and offline compilation are distinct cases. The fixture also executes a real `run_query` and `{% statement %}` against the disposable file database. This is native runtime evidence only, not a dbt differential claim and not completion of P28.22/P28.23.
+
+P28.23 adds physical session evidence for PostgreSQL 17 and DuckDB: parameterized commands, catalog, transaction commit/rollback, disposal and view materialization. The test database is disposable and the PostgreSQL suite requires an explicitly configured disposable connection; it is not a production profile. Table promotion and incremental strategies are deliberately deferred to P28.24.
+
+P28.24 adds transactional staging/promotion for PostgreSQL and DuckDB, explicit catalog column mapping, strict schema changes and physical incremental strategies. A configured dbt OSS 2.0.11 DuckDB project ran a real `delete+insert` incremental model twice; its resulting schema and multiset equal the native adapter result. This is a narrow DuckDB scenario, not broad adapter parity.
+
+P28.25 adds native deterministic model selection and execution scheduling. It is covered by graph, planner, runtime and external CLI tests; it has no dbt differential claim because the configured reference fixture does not expose equivalent selector/executor artifacts.
+
+P28.26 adds native physical seed inference/replacement, check and timestamp SCD2 histories and UTC freshness reads for DuckDB and PostgreSQL. The CLI loads seeds using the selected profile schema, executes declared snapshots and evaluates configured source freshness. These are native, disposable-database contracts, not a dbt differential parity claim; SQL Server lacks a disposable physical validation in this stage.
+
+P28.27 adds native hooks, quality execution and a heterogeneous build DAG. The CLI build plan has deterministic seed, snapshot, model and test action nodes; model tests block dependent models on error, while warning semantics remain non-blocking. DuckDB and PostgreSQL physically validate parametrized failure-row materialization in `databuildra_quality`; build coverage is native only and does not claim dbt parity.
+
+P28.28 adds a deliberately narrow dbt manifest v12 reader and native SQLite state/defer flow. Unsupported artifact schemas are rejected; native v1 artifacts remain distinct from dbt artifacts. `state:modified` and `--defer-state-version` are covered by external CLI fixtures, but this is native state compatibility only, not a claim of full dbt artifact import/export parity.
+
+P28.29 adds a dbt OSS 2.0.11 DuckDB differential fixture with two `table` models linked by `ref`. It compares the manifest DAG/configuration and the isolated materialized aggregate schema/multiset. This revealed and fixed adapter-aware relation quoting in offline compilation. Seeds, snapshots, generic/singular tests and failure recovery remain untested differentially and are not claimed equivalent.
+
+The P28.29 seed fixture runs the same CSV through `dbt seed` and the native DuckDB loader, comparing schema and row multiset. It found and corrected 32-bit integer inference; snapshots, dbt tests and recovery behavior remain untested differentially.
+
+The P28.29 snapshot fixture compares two check-strategy versions of one key in isolated DuckDB databases. It normalizes the distinct internal validity-column names and verifies the observable key, checksum and active-version multiset. Generic/singular dbt tests and recovery behavior remain untested differentially.
+
+The P28.29 negative-quality fixture compares a `not_null` failure and subsequent repair in dbt DuckDB and the native DuckDB quality adapter. The audited differential scope is dbt OSS 2.0.11 with DuckDB only; PostgreSQL and SQL Server are explicitly not executed and are not counted as equivalent.
+
+P28.30 re-ran the complete Release gate after the final compatibility and
+benchmark changes: 302 tests passed (189 engine, 9 differential, 75 Jinja, 14
+Jinja compatibility and 15 dbt-layer). Benchmark baselines cover Jinja parse,
+bytecode compile/render/cache plus SQL compilation, DAG ordering, in-memory
+execution and composition, with managed allocations recorded in
+`docs/RELEASE_AUDIT_P28.md`. This validates the stated scope only; it does not
+expand differential equivalence beyond dbt OSS 2.0.11 with DuckDB.
+
+P28-HF.02 adds a real CLI-to-CLI import scenario for dbt OSS 2.0.11 with
+DuckDB. An isolated dbt project containing a source, table model and
+`not_null`/`unique` tests executed `parse`, `compile`, `run` and `test` through
+both CLIs against separate database files. Its source inputs were hash-checked
+before and after. DAG, tests, schema and row multiset matched. The only SQL
+normalization removes the reference DuckDB file catalog (for example,
+`"reference".`), which is an isolated-environment qualifier; the test asserts
+that qualifier before comparing the remaining SQL. This is one supported
+import scenario, not broad dbt-project parity.
+
+P28-HF.03 carries imported scalar `vars`, allowlisted environment variables
+and local project macros into `ModelCompiler`. A project macro plus `var()` was
+executed differentially by both CLIs in the isolated DuckDB fixture. Local
+packages remain a DataBuildra-only safety contract: they are allowlisted,
+path-validated, read without creating a lockfile, importable by namespace and
+callable through adapter dispatch. No dbt package parity is claimed because
+the fixed official fixture has no authorized package source.
+
+P28-HF.04 adds an isolated dbt OSS 2.0.11 DuckDB CLI-to-CLI fixture for
+project/path materialization, schema, alias, cross-model `ref()` and `this`.
+The fixture runs `parse`, `compile` and `run` on both CLIs, compares normalized
+compiled SQL and materialized schema/rows, and preserves input hashes. Inline
+configuration precedence is covered by native compiler tests only: the fixed
+official 2.0.11 executable rejects `{% config(...) %}` as `dbt1502 unknown
+statement config`, so no differential claim is made for that syntax. Explicit
+model `database` configuration is unsupported and rejected because the native
+relation contract has no catalog component.
+
+P28-HF.07 adds native declarative `depends_on` edges from models and snapshots
+to seeds/snapshots. They are validated by physical DuckDB CLI builds,
+dependency-closed selection, failure propagation and timeout cancellation.
+This is a native contract, not dbt OSS compatibility: the fixed official
+2.0.11 fixture has no equivalent declared-resource dependency scenario, so no
+differential parity is claimed.
+
+P28-HF.08 integrates the fixed dbt OSS v12 manifest reader into CLI defer.
+Only model relations that fit the native two-part schema/name contract are
+accepted; catalog-qualified relations and all other dbt artifact families are
+rejected or explicitly unsupported. Native v1 manifest, run-results, catalog,
+sources/freshness and lineage artifacts remain versioned native formats, not
+dbt exports. This is safe interoperability delimitation, not broad artifact
+compatibility.
+
+P28-HF.09 makes seed, snapshot and freshness host routing capability-based.
+DuckDB and PostgreSQL implement all three contracts; SQL Server implements seed
+and freshness but explicitly does not advertise snapshot execution. Factories
+outside the built-in set can be registered without CLI type branches. This is
+native extension compatibility, not dbt adapter parity.
+
+P28-HF.10 bounds the native Jinja sandbox for source, instructions, recursion,
+template composition, output, collection materialization and wall-clock time.
+The dbt-compatible subset remains limited to documented behavior; host callbacks
+are trusted extension points and must cooperatively honor cancellation.
+
+P28-HF.11 removes silent-success paths from configured differential tests.
+dbt OSS and MiniJinja reference configuration is now mandatory for those
+suites; a missing reference is an infrastructure failure and cannot be counted
+as compatibility evidence.
+
+P28-HF.12 re-ran the configured final gate: 321 tests executed with no ignored
+tests. This confirms the documented narrow scope only—dbt OSS 2.0.11 with
+DuckDB for differential evidence, native physical contracts for PostgreSQL,
+and no declared dbt equivalence for SQL Server.

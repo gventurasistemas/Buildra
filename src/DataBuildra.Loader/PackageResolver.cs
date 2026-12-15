@@ -20,10 +20,14 @@ public static class PackageResolver
     private static readonly JsonSerializerOptions LockJsonOptions = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     public static PackageLock ResolveAndWriteLock(string projectRoot)
+        => WriteLock(Path.GetFullPath(projectRoot), Resolve(projectRoot));
+
+    /// <summary>Resolves local packages without writing to the caller's project.</summary>
+    public static PackageLock Resolve(string projectRoot)
     {
         var root = Path.GetFullPath(projectRoot);
         var configPath = Path.Combine(root, "packages.yml");
-        if (!File.Exists(configPath)) return WriteLock(root, new PackageLock(1, []));
+        if (!File.Exists(configPath)) return new PackageLock(1, []);
 
         var config = ReadYaml(configPath);
         var allowlist = config.Allowlist.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -57,7 +61,7 @@ public static class PackageResolver
         if (resolved.Values.Select(package => package.Namespace).Distinct(StringComparer.OrdinalIgnoreCase).Count() != resolved.Count)
             throw new BuildException("Package namespaces must be unique.");
         ValidateDependencies(manifests);
-        return WriteLock(root, new PackageLock(1, resolved.Values.OrderBy(package => package.Name, StringComparer.Ordinal).ToArray()));
+        return new PackageLock(1, resolved.Values.OrderBy(package => package.Name, StringComparer.Ordinal).ToArray());
     }
 
     private static PackageConfig ReadYaml(string path)

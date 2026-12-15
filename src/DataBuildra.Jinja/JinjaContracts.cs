@@ -48,18 +48,22 @@ public sealed record JinjaExecutionLimits
         int maxCallDepth = 64,
         int maxTemplateDepth = 32,
         int maxOutputCharacters = 4_000_000,
-        int maxSourceCharacters = 2_000_000)
+        int maxSourceCharacters = 2_000_000,
+        TimeSpan maxExecutionTime = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxInstructions, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxCallDepth, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxTemplateDepth, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxOutputCharacters, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSourceCharacters, 1);
+        if (maxExecutionTime == default) maxExecutionTime = TimeSpan.FromSeconds(30);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxExecutionTime, TimeSpan.Zero);
         MaxInstructions = maxInstructions;
         MaxCallDepth = maxCallDepth;
         MaxTemplateDepth = maxTemplateDepth;
         MaxOutputCharacters = maxOutputCharacters;
         MaxSourceCharacters = maxSourceCharacters;
+        MaxExecutionTime = maxExecutionTime;
     }
 
     public int MaxInstructions { get; }
@@ -67,6 +71,7 @@ public sealed record JinjaExecutionLimits
     public int MaxTemplateDepth { get; }
     public int MaxOutputCharacters { get; }
     public int MaxSourceCharacters { get; }
+    public TimeSpan MaxExecutionTime { get; }
 }
 
 /// <summary>Construction options for an isolated generic Jinja environment.</summary>

@@ -5,6 +5,15 @@ using System.Text;
 namespace DataBuildra.Core;
 
 public enum SnapshotDeletePolicy { Ignore, Invalidate, Tombstone }
+public enum SnapshotStrategy { Check, Timestamp }
+public sealed record SnapshotDefinition(string Name, Relation Relation, string SourceSql, string UniqueKey, string ChangeColumn, SnapshotStrategy Strategy, SnapshotDeletePolicy DeletePolicy, IReadOnlyList<string>? BuildDependencies = null)
+{
+    public string Name { get; } = Identifier.Require(Name);
+    public Relation Relation { get; } = Relation ?? throw new ArgumentNullException(nameof(Relation));
+    public string SourceSql { get; } = string.IsNullOrWhiteSpace(SourceSql) ? throw new BuildException("Snapshot source_sql is required.") : SourceSql;
+    public string UniqueKey { get; } = Identifier.Require(UniqueKey);
+    public string ChangeColumn { get; } = Identifier.Require(ChangeColumn);
+}
 public sealed record SnapshotRow(
     string Key,
     string Checksum,

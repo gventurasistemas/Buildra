@@ -13,22 +13,35 @@ public enum JinjaValueKind
     Text,
     List,
     Map,
-    HostObject
+    HostObject,
+    Callable
 }
 
 public interface IJinjaObject
 {
     bool TryGetMember(string name, out JinjaValue value);
 }
+public interface IJinjaCallable
+{
+    JinjaValue Invoke(IReadOnlyList<JinjaValue> arguments, IReadOnlyList<string?> names);
+}
 
 public sealed class JinjaValueException : InvalidOperationException
 {
-    public JinjaValueException(string message) : base(message) { }
+    public JinjaValueException(string message, string code = "JINJA4004") : base(message) { Code = code; }
+    public string Code { get; }
+}
+
+/// <summary>Internal control flow used by trusted host bindings to finish the active macro with a typed value.</summary>
+public sealed class JinjaReturnException(JinjaValue value) : Exception
+{
+    public JinjaValue Value { get; } = value ?? throw new ArgumentNullException(nameof(value));
 }
 
 /// <summary>Immutable, sandboxed runtime value; arbitrary CLR objects are never implicitly exposed.</summary>
 public sealed class JinjaValue
 {
+    public const int MaximumCollectionItems = 100_000;
     private readonly object? value;
     private JinjaValue(JinjaValueKind kind, object? value = null) { Kind = kind; this.value = value; }
     public static JinjaValue Undefined { get; } = new(JinjaValueKind.Undefined);
@@ -41,6 +54,7 @@ public sealed class JinjaValue
     public ImmutableArray<JinjaValue> List => Require<ImmutableArray<JinjaValue>>(JinjaValueKind.List);
     public ImmutableDictionary<string, JinjaValue> Map => Require<ImmutableDictionary<string, JinjaValue>>(JinjaValueKind.Map);
     public IJinjaObject HostObject => Require<IJinjaObject>(JinjaValueKind.HostObject);
+    public IJinjaCallable Callable => Require<IJinjaCallable>(JinjaValueKind.Callable);
     public bool Truthy => Kind switch
     {
         JinjaValueKind.Undefined or JinjaValueKind.None => false,
@@ -57,9 +71,25 @@ public sealed class JinjaValue
     public static JinjaValue From(long value) => new(JinjaValueKind.Integral, value);
     public static JinjaValue From(double value) => double.IsFinite(value) ? new(JinjaValueKind.FloatingPoint, value) : throw new JinjaValueException("Non-finite floating-point values are not supported.");
     public static JinjaValue From(string value) => new(JinjaValueKind.Text, value ?? throw new ArgumentNullException(nameof(value)));
-    public static JinjaValue From(IEnumerable<JinjaValue> values) => new(JinjaValueKind.List, values?.ToImmutableArray() ?? throw new ArgumentNullException(nameof(values)));
-    public static JinjaValue From(IReadOnlyDictionary<string, JinjaValue> values) => new(JinjaValueKind.Map, values?.ToImmutableDictionary(StringComparer.Ordinal) ?? throw new ArgumentNullException(nameof(values)));
+    public static JinjaValue From(IEnumerable<JinjaValue> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var materialized = ImmutableArray.CreateBuilder<JinjaValue>();
+        foreach (var value in values)
+        {
+            if (materialized.Count >= MaximumCollectionItems) throw new JinjaValueException($"Collection exceeds the maximum of {MaximumCollectionItems} items.");
+            materialized.Add(value ?? throw new JinjaValueException("Collections cannot contain null values."));
+        }
+        return new(JinjaValueKind.List, materialized.ToImmutable());
+    }
+    public static JinjaValue From(IReadOnlyDictionary<string, JinjaValue> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Count > MaximumCollectionItems) throw new JinjaValueException($"Collection exceeds the maximum of {MaximumCollectionItems} items.");
+        return new(JinjaValueKind.Map, values.ToImmutableDictionary(StringComparer.Ordinal));
+    }
     public static JinjaValue FromObject(IJinjaObject value) => new(JinjaValueKind.HostObject, value ?? throw new ArgumentNullException(nameof(value)));
+    public static JinjaValue FromCallable(IJinjaCallable value) => new(JinjaValueKind.Callable, value ?? throw new ArgumentNullException(nameof(value)));
     public static JinjaValue FromObject(object value) => value is IJinjaObject safe ? FromObject(safe) : throw new JinjaValueException("Only explicitly authorized IJinjaObject values can enter the Jinja runtime.");
 
     public bool ValueEquals(JinjaValue other)

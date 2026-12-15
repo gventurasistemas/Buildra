@@ -7,6 +7,31 @@ namespace DataBuildra.Tests;
 
 public sealed class ArtifactTests
 {
+    [Fact]
+    public void ImportsOnlySupportedDbtManifestRelations()
+    {
+        const string json = """{"metadata":{"dbt_schema_version":"https://schemas.getdbt.com/dbt/manifest/v12.json"},"nodes":{"model.demo.orders":{"unique_id":"model.demo.orders","relation_name":"\"analytics\".\"orders\""}}}""";
+        var manifest = DbtArtifactImport.ReadManifest(json);
+        Assert.Equal(DbtArtifactImport.SupportedManifestSchema, manifest.SchemaVersion);
+        Assert.Equal("\"analytics\".\"orders\"", manifest.Relations["model.demo.orders"]);
+    }
+
+    [Fact]
+    public void RejectsUnsupportedOrIncompleteDbtManifest()
+    {
+        Assert.Throws<BuildException>(() => DbtArtifactImport.ReadManifest("""{"metadata":{"dbt_schema_version":"https://schemas.getdbt.com/dbt/manifest/v11.json"},"nodes":{}}"""));
+        Assert.Throws<BuildException>(() => DbtArtifactImport.ReadManifest("""{"metadata":{"dbt_schema_version":"https://schemas.getdbt.com/dbt/manifest/v12.json"},"nodes":{"x":{}}}"""));
+        Assert.Throws<BuildException>(() => DbtArtifactImport.ReadManifest("{"));
+    }
+    [Fact]
+    public void DeferredDbtRelationsRequireNativeTwoPartRelations()
+    {
+        const string supported = """{"metadata":{"dbt_schema_version":"https://schemas.getdbt.com/dbt/manifest/v12.json"},"nodes":{"model.demo.orders":{"unique_id":"model.demo.orders","relation_name":"\"analytics\".\"orders\""}}}""";
+        var relations = DbtArtifactImport.ReadDeferredModelRelations(supported);
+        Assert.Equal(new Relation("analytics", "orders"), relations["orders"]);
+        const string catalog = """{"metadata":{"dbt_schema_version":"https://schemas.getdbt.com/dbt/manifest/v12.json"},"nodes":{"model.demo.orders":{"unique_id":"model.demo.orders","relation_name":"\"database\".\"analytics\".\"orders\""}}}""";
+        Assert.Throws<BuildException>(() => DbtArtifactImport.ReadDeferredModelRelations(catalog));
+    }
     [Theory]
     [InlineData("manifest.valid.json", ArtifactSchemas.ManifestFileName)]
     [InlineData("run_results.valid.json", ArtifactSchemas.RunResultsFileName)]

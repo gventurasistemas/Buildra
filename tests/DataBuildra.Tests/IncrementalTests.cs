@@ -19,10 +19,13 @@ public sealed class IncrementalTests
 
         Assert.Contains("sp_getapplock", sql, StringComparison.Ordinal);
         Assert.Contains("SELECT * INTO [analytics].[orders__inc_", sql, StringComparison.Ordinal);
-        Assert.Contains("INSERT INTO [analytics].[orders] SELECT *", sql, StringComparison.Ordinal);
+        Assert.Contains("DECLARE @columns nvarchar(max)", sql, StringComparison.Ordinal);
+        Assert.Contains("DECLARE @insert_sql", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("INSERT INTO [analytics].[orders] SELECT *", sql, StringComparison.Ordinal);
         Assert.Contains("ROLLBACK TRANSACTION", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("MERGE", sql, StringComparison.OrdinalIgnoreCase);
-        if (strategy != IncrementalStrategy.Append) Assert.Contains("DELETE [target]", sql, StringComparison.Ordinal);
+        if (strategy == IncrementalStrategy.DeleteInsert) Assert.Contains("DELETE [target]", sql, StringComparison.Ordinal);
+        if (strategy == IncrementalStrategy.Upsert) Assert.Contains("@update_sql", sql, StringComparison.Ordinal);
     }
 
     [Fact]
