@@ -1,5 +1,6 @@
 using DataBuildra.Jinja;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Xunit;
 
 namespace DataBuildra.Jinja.CompatibilityTests;
@@ -22,11 +23,7 @@ public sealed class JinjaContractCompatibilityTests
     {
         var executable = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_EXECUTABLE");
         var fixture = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_FIXTURE");
-        if (string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(fixture))
-        {
-            Assert.True(string.IsNullOrWhiteSpace(executable) && string.IsNullOrWhiteSpace(fixture), "The dbt reference executable and fixture must be configured together.");
-            return;
-        }
+        RequireConfiguredReference(executable, fixture);
 
         const string template = "select 1 {# ignored lexical comment #} as id";
         var lexicalProjection = string.Concat(JinjaLexer.Tokenize(new JinjaTemplateSource("whitespace_comment.sql", template)).Tokens
@@ -69,7 +66,7 @@ public sealed class JinjaContractCompatibilityTests
     {
         var executable = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_EXECUTABLE");
         var fixture = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_FIXTURE");
-        if (string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(fixture)) return;
+        RequireConfiguredReference(executable, fixture);
         var target = Path.Combine(fixture, "target-p28-07");
         var startInfo = new ProcessStartInfo(executable) { RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in new[] { "compile", "--project-dir", fixture, "--profiles-dir", fixture, "--target", Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_TARGET") ?? "dev", "--target-path", target, "--no-send-anonymous-usage-stats", "--log-level", "error", "--select", "value_semantics" }) startInfo.ArgumentList.Add(argument);
@@ -87,7 +84,7 @@ public sealed class JinjaContractCompatibilityTests
     {
         var executable = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_EXECUTABLE");
         var fixture = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_FIXTURE");
-        if (string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(fixture)) return;
+        RequireConfiguredReference(executable, fixture);
         var target = Path.Combine(fixture, "target-p28-10");
         var info = new ProcessStartInfo(executable) { RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in new[] { "compile", "--project-dir", fixture, "--profiles-dir", fixture, "--target", Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_TARGET") ?? "dev", "--target-path", target, "--no-send-anonymous-usage-stats", "--log-level", "error", "--select", "flow_semantics" }) info.ArgumentList.Add(argument);
@@ -105,7 +102,7 @@ public sealed class JinjaContractCompatibilityTests
     {
         var executable = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_EXECUTABLE");
         var fixture = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_FIXTURE");
-        if (string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(fixture)) return;
+        RequireConfiguredReference(executable, fixture);
 
         var target = Path.Combine(fixture, "target-p28-11");
         var info = new ProcessStartInfo(executable) { RedirectStandardError = true, UseShellExecute = false };
@@ -124,7 +121,7 @@ public sealed class JinjaContractCompatibilityTests
     {
         var executable = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_EXECUTABLE");
         var fixture = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_FIXTURE");
-        if (string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(fixture)) return;
+        RequireConfiguredReference(executable, fixture);
 
         var target = Path.Combine(fixture, "target-p28-12");
         var info = new ProcessStartInfo(executable) { RedirectStandardError = true, UseShellExecute = false };
@@ -142,7 +139,7 @@ public sealed class JinjaContractCompatibilityTests
     public async Task ConfiguredDbtReferenceAgreesOnMacroScopeAndFiniteRecursionAsync()
     {
         var executable = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_EXECUTABLE"); var fixture = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_FIXTURE");
-        if (string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(fixture)) return;
+        RequireConfiguredReference(executable, fixture);
         var target = Path.Combine(fixture, "target-p28-12-scope"); var info = new ProcessStartInfo(executable) { RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in new[] { "compile", "--project-dir", fixture, "--profiles-dir", fixture, "--target", Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_TARGET") ?? "dev", "--target-path", target, "--no-send-anonymous-usage-stats", "--log-level", "error", "--select", "macro_scope", "macro_recursion" }) info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ?? throw new InvalidOperationException("Unable to start the configured dbt executable."); var error = await process.StandardError.ReadToEndAsync(CancellationToken.None); await process.WaitForExitAsync(CancellationToken.None); Assert.True(process.ExitCode == 0, error);
@@ -160,7 +157,7 @@ public sealed class JinjaContractCompatibilityTests
     public async Task ConfiguredDbtReferenceAndNativeBothTreatUnknownMacroArgumentsAsUndefinedAsync()
     {
         var executable = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_EXECUTABLE"); var fixture = Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_FIXTURE");
-        if (string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(fixture)) return;
+        RequireConfiguredReference(executable, fixture);
         var target = Path.Combine(fixture, "target-p28-12-invalid"); var info = new ProcessStartInfo(executable) { RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in new[] { "compile", "--project-dir", fixture, "--profiles-dir", fixture, "--target", Environment.GetEnvironmentVariable("DATABUILDRA_DBT_REFERENCE_TARGET") ?? "dev", "--target-path", target, "--no-send-anonymous-usage-stats", "--log-level", "error", "--select", "macro_invalid" }) info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ?? throw new InvalidOperationException("Unable to start the configured dbt executable."); var error = await process.StandardError.ReadToEndAsync(CancellationToken.None); await process.WaitForExitAsync(CancellationToken.None); Assert.True(process.ExitCode == 0, error);
@@ -169,6 +166,11 @@ public sealed class JinjaContractCompatibilityTests
         Assert.Empty(native.Diagnostics);
         var reference = await File.ReadAllTextAsync(Path.Combine(target, "compiled", "dbt_v2_0_11_minimal", "models", "macro_invalid.sql"), CancellationToken.None);
         Assert.Equal(Normalize(reference), Normalize(native.Output));
+    }
+
+    private static void RequireConfiguredReference([NotNull] string? executable, [NotNull] string? fixture)
+    {
+        if (string.IsNullOrWhiteSpace(executable) || string.IsNullOrWhiteSpace(fixture)) throw new InvalidOperationException("The fixed dbt reference executable and fixture are required for differential tests.");
     }
 
     private static string Normalize(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();

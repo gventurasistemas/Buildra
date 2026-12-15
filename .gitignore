@@ -5,6 +5,7 @@
 .idea/
 TestResults/
 artifacts/
+BenchmarkDotNet.Artifacts/
 .env
 .env.*
 !.env.example

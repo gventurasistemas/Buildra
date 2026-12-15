@@ -72,6 +72,16 @@ public sealed class JinjaBuiltinTests
     }
 
     [Fact]
+    public async Task RejectsRangeThatExceedsTheSandboxCollectionLimitAsync()
+    {
+        var parsed = JinjaParser.Parse(new JinjaTemplateSource("range-limit.sql", $"{{{{ range({JinjaValue.MaximumCollectionItems + 1}) }}}}"));
+        var result = await JinjaVirtualMachine.ExecuteAsync(JinjaBytecodeCompiler.Compile(parsed.Template));
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "JINJA4004");
+    }
+
+    [Fact]
     public async Task RendersCollectionFiltersAndCustomImmutableRegistryThroughVmAsync()
     {
         var values = JinjaValue.From(new JinjaValue[]

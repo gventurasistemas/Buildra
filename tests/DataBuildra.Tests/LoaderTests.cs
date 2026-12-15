@@ -1,4 +1,5 @@
 using DataBuildra.Core;
+using DataBuildra.Advanced;
 using DataBuildra.Loader;
 using DataBuildra.Sdk;
 using Xunit;
@@ -38,6 +39,104 @@ public sealed class LoaderTests
 
         Assert.Equal("[model_schema].[orders]", model.Relation.Sql);
         Assert.Equal(Materialization.View, model.Materialization);
+    }
+
+    [Fact]
+    public void LoadsDeclarativeVersionedContractsAndRejectsUnknownLatest()
+    {
+        const string yaml = """
+            name: sales
+            config_version: 1
+            profile: warehouse
+            contracts:
+              orders:
+                enforced: true
+                latest: "2"
+                versions:
+                  - version: "1"
+                    columns: [{name: id, data_type: bigint, nullable: false}]
+                  - version: "2"
+                    columns: [{name: id, data_type: bigint, nullable: false}, {name: status, data_type: varchar(20), nullable: true}]
+            """;
+        using var fixture = new ProjectFixture(yaml, "staging", "orders", "SELECT 1");
+        var definitions = ProjectLoader.LoadAdvancedDefinitions(fixture.Root);
+        var contract = definitions.Contracts["orders"];
+        Assert.Equal("2", contract.LatestVersion);
+        Assert.Equal(2, contract.Versions.Count);
+        Assert.Equal("status", contract.Versions[1].Contract.Columns[1].Name);
+
+        File.WriteAllText(Path.Combine(fixture.Root, "databuildra.yml"), yaml.Replace("latest: \"2\"", "latest: \"3\"", StringComparison.Ordinal));
+        Assert.Throws<BuildException>(() => ProjectLoader.LoadAdvancedDefinitions(fixture.Root));
+    }
+
+    [Fact]
+    public void LoadsDeclarativeAccessGroupsAndRejectsUnknownLevel()
+    {
+        const string yaml = """
+            name: sales
+            config_version: 1
+            profile: warehouse
+            access:
+              orders: {level: private, group: finance}
+            """;
+        using var fixture = new ProjectFixture(yaml, "staging", "orders", "SELECT 1");
+        var definitions = ProjectLoader.LoadAdvancedDefinitions(fixture.Root);
+        Assert.Equal(ResourceAccess.Private, definitions.Access["orders"].Access);
+        Assert.Equal("finance", definitions.Access["orders"].Group);
+
+        File.WriteAllText(Path.Combine(fixture.Root, "databuildra.yml"), yaml.Replace("private", "restricted", StringComparison.Ordinal));
+        Assert.Throws<BuildException>(() => ProjectLoader.LoadAdvancedDefinitions(fixture.Root));
+    }
+
+    [Fact]
+    public void LoadsDeclarativeExposuresAndRejectsUnknownDependency()
+    {
+        const string yaml = """
+            name: sales
+            config_version: 1
+            profile: warehouse
+            exposures:
+              dashboard: {kind: dashboard, owner_name: Analytics, owner_email: analytics@example.test, url: https://example.test/dashboard, depends_on: [orders]}
+            """;
+        using var fixture = new ProjectFixture(yaml, "staging", "orders", "SELECT 1");
+        var exposure = ProjectLoader.LoadAdvancedDefinitions(fixture.Root).Exposures["dashboard"];
+        Assert.Equal(ExposureKind.Dashboard, exposure.Kind);
+        Assert.Equal("Analytics", exposure.Owner.Name);
+        Assert.Single(exposure.DependsOn);
+
+        File.WriteAllText(Path.Combine(fixture.Root, "databuildra.yml"), yaml.Replace("orders]", "missing]", StringComparison.Ordinal));
+        Assert.Throws<BuildException>(() => ProjectLoader.LoadAdvancedDefinitions(fixture.Root));
+    }
+
+    [Fact]
+    public void LoadsDeclarativeMetricsAndRejectsUnknownModel()
+    {
+        const string yaml = """
+            name: sales
+            config_version: 1
+            profile: warehouse
+            metrics:
+              revenue: {model: orders, measure: amount}
+            """;
+        using var fixture = new ProjectFixture(yaml, "staging", "orders", "SELECT 1");
+        var metric = ProjectLoader.LoadAdvancedDefinitions(fixture.Root).Metrics["revenue"];
+        Assert.Equal("orders", metric.Model);
+        Assert.Equal("amount", metric.Measure);
+
+        File.WriteAllText(Path.Combine(fixture.Root, "databuildra.yml"), yaml.Replace("orders", "missing", StringComparison.Ordinal));
+        Assert.Throws<BuildException>(() => ProjectLoader.LoadAdvancedDefinitions(fixture.Root));
+    }
+
+    [Fact]
+    public void LoadsGlobalHooksWithoutReadingSecrets()
+    {
+        const string yaml = "name: sales\nconfig_version: 1\nprofile: warehouse\non_run_start: ['CREATE SCHEMA IF NOT EXISTS audit']\non_run_end: ['INSERT INTO audit.events VALUES (1)']\n";
+        using var fixture = new ProjectFixture(yaml, "staging", "orders", "SELECT 1");
+
+        var project = ProjectLoader.Load(fixture.Root);
+
+        Assert.Equal("CREATE SCHEMA IF NOT EXISTS audit", Assert.Single(project.OnRunStart!));
+        Assert.Equal("INSERT INTO audit.events VALUES (1)", Assert.Single(project.OnRunEnd!));
     }
 
     [Theory]

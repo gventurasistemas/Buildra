@@ -45,7 +45,7 @@ public sealed record DbtJinjaResolvedConfig(
         ArgumentNullException.ThrowIfNull(model);
         var relation = new Relation(Schema, Alias);
         var incremental = Materialization == Materialization.Incremental ? new IncrementalConfig(UniqueKey, IncrementalStrategy) : null;
-        return model with { Relation = relation, Materialization = Materialization, Incremental = incremental, Tags = Tags };
+        return model with { Relation = relation, Materialization = Materialization, Incremental = incremental, Tags = Tags, PreHooks = PreHooks, PostHooks = PostHooks };
     }
 }
 

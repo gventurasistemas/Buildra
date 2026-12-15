@@ -107,8 +107,9 @@ public sealed class ReferenceRunner(ReferenceRunnerOptions? options) : ICompatib
         var models = manifest.RootElement.GetProperty("nodes").EnumerateObject().Select(property => property.Value)
             .Where(value => value.GetProperty("unique_id").GetString()?.StartsWith("model.", StringComparison.Ordinal) == true)
             .ToArray();
-        var canonical = models.FirstOrDefault(value => string.Equals(value.GetProperty("name").GetString(), "simple_model", StringComparison.Ordinal));
-        var node = canonical.ValueKind == JsonValueKind.Undefined ? models.Single() : canonical;
+        var node = models.Length == 1
+            ? models[0]
+            : throw new InvalidDataException("Differential fixture must select exactly one dbt model.");
         var sql = node.GetProperty("compiled_code").GetString() ?? throw new InvalidDataException("Reference manifest lacks compiled_code.");
         var relation = node.GetProperty("relation_name").GetString() ?? throw new InvalidDataException("Reference manifest lacks relation_name.");
         var data = await ReadDuckDbAsync(options!.DatabasePath, $"SELECT * FROM {relation}", cancellationToken);

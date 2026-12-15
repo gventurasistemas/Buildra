@@ -15,7 +15,6 @@ public sealed class MiniJinjaDifferentialTests
     public async Task ConfiguredMiniJinjaMatchesNativeOutputForSupportedFeatureAsync(string template, string expected)
     {
         var reference = await RenderReferenceAsync(template);
-        if (reference is null) return;
 
         var native = await RenderNativeAsync(template);
 
@@ -29,7 +28,6 @@ public sealed class MiniJinjaDifferentialTests
     public async Task ConfiguredMiniJinjaAndNativeRejectStrictUndefinedNamesAsync()
     {
         var reference = await RenderReferenceAsync("{{ missing }}", strict: true);
-        if (reference is null) return;
 
         var native = await RenderNativeAsync("{{ missing }}");
 
@@ -45,10 +43,10 @@ public sealed class MiniJinjaDifferentialTests
         return await JinjaVirtualMachine.ExecuteAsync(JinjaBytecodeCompiler.Compile(parsed.Template));
     }
 
-    private static async Task<ReferenceResult?> RenderReferenceAsync(string template, bool strict = false)
+    private static async Task<ReferenceResult> RenderReferenceAsync(string template, bool strict = false)
     {
         var executable = Environment.GetEnvironmentVariable("DATABUILDRA_MINIJINJA_REFERENCE_EXECUTABLE");
-        if (string.IsNullOrWhiteSpace(executable)) return null;
+        if (string.IsNullOrWhiteSpace(executable)) throw new InvalidOperationException("DATABUILDRA_MINIJINJA_REFERENCE_EXECUTABLE is required for differential tests.");
         var start = new ProcessStartInfo(executable)
         {
             RedirectStandardOutput = true,

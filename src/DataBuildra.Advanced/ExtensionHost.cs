@@ -106,7 +106,14 @@ public static class ExtensionProcessRunner
             process.StandardInput.Close();
             var outputTask = ReadBoundedAsync(process.StandardOutput, definition.MaximumOutputBytes, timeout.Token);
             var errorTask = ReadBoundedAsync(process.StandardError, definition.MaximumOutputBytes, timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
+            var exitTask = process.WaitForExitAsync(timeout.Token);
+            var pending = new List<Task> { outputTask, errorTask, exitTask };
+            while (pending.Count > 0)
+            {
+                var completed = await Task.WhenAny(pending);
+                await completed;
+                pending.Remove(completed);
+            }
             var output = await outputTask;
             var error = await errorTask;
             if (process.ExitCode != 0) return new ExtensionResponse(false, process.Id, ImmutableDictionary<string, JsonElement>.Empty, string.IsNullOrWhiteSpace(error) ? "Extension process failed." : error);

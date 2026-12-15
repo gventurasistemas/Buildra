@@ -59,6 +59,16 @@ public sealed class EngineTests
         Assert.Equal(NodeStatus.Failed,result[0].Status);
         Assert.Equal(NodeStatus.Skipped,result[1].Status);
     }
+    [Fact] public async Task HooksRunAroundSuccessfulMaterialization()
+    { var adapter=new FakeAdapter();var model=M("a") with { PreHooks=["pre"], PostHooks=["post"]};var result=Assert.Single(await new ExecutionEngine(adapter).RunAsync(C(model),true,false,default));Assert.Equal(NodeStatus.Success,result.Status);Assert.Equal(["pre","a","post"],adapter.Executed); }
+    [Fact] public async Task GlobalHooksRunOnceAroundThePlan()
+    { var adapter=new FakeAdapter();var result=await new ExecutionEngine(adapter).RunAsync(C(M("a"),M("b")),new ExecutionOptions(true,false,onRunStart:["start"],onRunEnd:["end"]),default);Assert.All(result,node=>Assert.Equal(NodeStatus.Success,node.Status));Assert.Equal(["start","a","b","end"],adapter.Executed); }
+    [Fact] public async Task PostHookDoesNotRunAfterQualityFailure()
+    { var adapter=new FakeAdapter { Violations=1 };var model=M("a","SELECT 1 AS id",new DataTest("id","not_null")) with { PreHooks=["pre"], PostHooks=["post"]};var result=Assert.Single(await new ExecutionEngine(adapter).RunAsync(C(model),true,true,default));Assert.Equal(NodeStatus.Failed,result.Status);Assert.Equal(["pre","a"],adapter.Executed); }
+    [Fact] public async Task BuildActionPlanBlocksOnlyDescendants()
+    { var executed=new List<string>();var plan=new[]{new BuildActionNode("seed:orders",[],_=>throw new BuildException("seed failed")),new BuildActionNode("model:orders",["seed:orders"],_=>{executed.Add("model");return Task.CompletedTask;}),new BuildActionNode("snapshot:orders",[],_=>{executed.Add("snapshot");return Task.CompletedTask;})};var results=await BuildActionEngine.RunAsync(plan,2,false,default);Assert.Equal(NodeStatus.Failed,results.Single(result=>result.Name=="seed:orders").Status);Assert.Equal(NodeStatus.Skipped,results.Single(result=>result.Name=="model:orders").Status);Assert.Equal(NodeStatus.Success,results.Single(result=>result.Name=="snapshot:orders").Status);Assert.Equal(["snapshot"],executed); }
+    [Fact] public async Task BuildActionTimeoutFailsAndBlocksDescendants()
+    { var plan=new[]{new BuildActionNode("seed:orders",[],token=>Task.Delay(Timeout.InfiniteTimeSpan,token)),new BuildActionNode("model:orders",["seed:orders"],_=>Task.CompletedTask)};var results=await BuildActionEngine.RunAsync(plan,1,false,default,TimeSpan.FromMilliseconds(25));Assert.Equal(NodeStatus.Failed,results.Single(result=>result.Name=="seed:orders").Status);Assert.Equal(NodeStatus.Skipped,results.Single(result=>result.Name=="model:orders").Status); }
     [Fact] public async Task CancellationPreventsDispatch()
     {
         var adapter = new FakeAdapter(); using var cts = new CancellationTokenSource(); cts.Cancel();
@@ -77,11 +87,12 @@ public sealed class EngineTests
         }
         finally { root.Delete(true); }
     }
-    private sealed class FakeAdapter : IDatabaseAdapter
+    private sealed class FakeAdapter : IDatabaseAdapter, IHookExecutor
     {
         public string? Fail {get;init;} public long Violations {get;init;} public List<string> Executed {get;} = [];
         public Task CheckConnectionAsync(CancellationToken ct) => Task.CompletedTask;
         public Task MaterializeAsync(CompiledModel model,CancellationToken ct) { Executed.Add(model.Model.Name); if(model.Model.Name==Fail) throw new BuildException("Fake failure"); return Task.CompletedTask; }
         public Task<long> CountFailuresAsync(Model model,DataTest test,CancellationToken ct) => Task.FromResult(Violations);
+        public Task ExecuteHookAsync(string sql,CancellationToken ct) { Executed.Add(sql); return Task.CompletedTask; }
     }
 }

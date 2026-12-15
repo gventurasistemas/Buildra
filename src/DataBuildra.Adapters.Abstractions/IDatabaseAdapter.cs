@@ -14,5 +14,25 @@ public interface ITransientErrorClassifier
 
 public interface IQualityFailureStore
 {
-    Task StoreFailureCountAsync(Model model, DataTest test, long failures, CancellationToken cancellationToken);
+    Task StoreFailuresAsync(Model model, DataTest test, CancellationToken cancellationToken);
+}
+
+public interface IHookExecutor
+{
+    Task ExecuteHookAsync(string sql, CancellationToken cancellationToken);
+}
+
+public interface ISeedAdapter
+{
+    Task ReplaceSeedAsync(SeedDocument seed, string schema, CancellationToken cancellationToken);
+}
+
+public interface ISnapshotAdapter
+{
+    Task ApplySnapshotAsync(string schema, string table, string sourceSql, string uniqueKey, string changeColumn, SnapshotDeletePolicy deletionPolicy, SnapshotStrategy strategy, CancellationToken cancellationToken);
+}
+
+public interface IFreshnessAdapter
+{
+    Task<DateTimeOffset?> GetFreshnessAsync(SourceDefinition source, CancellationToken cancellationToken);
 }

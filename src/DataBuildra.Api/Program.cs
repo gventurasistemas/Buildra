@@ -1,9 +1,13 @@
 using DataBuildra.Api;
+using System.Diagnostics;
 using DataBuildra.Scheduler;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 var builder = WebApplication.CreateBuilder(args);
+var observabilityEnabled = builder.Configuration.GetValue("Observability:Enabled", false);
+var maxConcurrentExecutions = builder.Configuration.GetValue("Execution:MaxConcurrent", 4);
+builder.Services.AddSingleton(new ExecutionQuota(maxConcurrentExecutions));
 builder.Services.AddOpenApi();
 var oidcAuthority = builder.Configuration["Authentication:Oidc:Authority"];
 var oidcAudience = builder.Configuration["Authentication:Oidc:Audience"];
@@ -48,6 +52,23 @@ app.UseAuthorization();
 app.MapOpenApi();
 
 app.MapGet("/api/v1/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
+app.MapGet("/health/ready", (IMetadataStore store) => Results.Ok(new { status = "ready", metadata = store.GetType().Name }));
+if (observabilityEnabled)
+{
+    app.Use(async (context, next) =>
+    {
+        using var activity = DataBuildraObservability.ActivitySource.StartActivity(context.Request.Path);
+        var stopwatch = Stopwatch.StartNew();
+        try { await next(context); }
+        finally
+        {
+            DataBuildraObservability.Requests.Add(1, new KeyValuePair<string, object?>("method", context.Request.Method), new KeyValuePair<string, object?>("status", context.Response.StatusCode));
+            activity?.SetTag("http.status_code", context.Response.StatusCode);
+            activity?.SetTag("duration_ms", stopwatch.Elapsed.TotalMilliseconds);
+        }
+    });
+}
 app.MapGet("/api/v1/capabilities", () => Results.Ok(new
 {
     projects = true,

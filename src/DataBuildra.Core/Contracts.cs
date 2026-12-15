@@ -256,5 +256,9 @@ public sealed record ExecutionPlan(ImmutableArray<CompiledNode> Nodes, AdapterCa
     public ImmutableArray<string> AppliedSelectors { get; init; } = ImmutableArray<string>.Empty;
 }
 public sealed record ArtifactDocument(string Name, string Json);
-public sealed record StateSnapshot(string Version, ImmutableArray<NodeId> Nodes, ImmutableDictionary<string, string>? Hashes = null);
+public sealed record StateRelation(string Schema, string Name)
+{
+    public Relation ToRelation() => new(Identifier.Require(Schema), Identifier.Require(Name));
+}
+public sealed record StateSnapshot(string Version, ImmutableArray<NodeId> Nodes, ImmutableDictionary<string, string>? Hashes = null, ImmutableDictionary<string, StateRelation>? Relations = null);
 public sealed record RunResult(Guid RunId, ImmutableArray<NodeResult> Nodes, bool IsCancelled);

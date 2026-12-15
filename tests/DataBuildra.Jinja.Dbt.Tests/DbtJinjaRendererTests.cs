@@ -99,6 +99,28 @@ public sealed class DbtJinjaRendererTests
     }
 
     [Fact]
+    public void ResolvesProjectAndInlineRelationsBeforeRenderingCrossModelReferences()
+    {
+        var baseModel = new Model("base", "models/base.sql", new Relation("analytics", "base"), Materialization.View, "select 1 as id", []);
+        var consumer = new Model("consumer", "models/consumer.sql", new Relation("analytics", "consumer"), Materialization.View,
+            "{% config(alias='consumer_current') %}select '{{ this }}' as self_relation from {{ ref('base') }}", []);
+        var project = new Project("demo", ".", "dev", [baseModel, consumer], new Dictionary<string, Relation>());
+        var options = new DbtJinjaCompilationOptions(modelConfigurationLayers: new Dictionary<string, IReadOnlyList<DbtJinjaConfigLayer>>
+        {
+            ["base"] = [new DbtJinjaConfigLayer(Materialization.Table, Schema: "mart", Alias: "base_current")],
+            ["consumer"] = [new DbtJinjaConfigLayer(Materialization.Table, Schema: "mart")]
+        });
+
+        var compiled = ModelCompiler.Compile(project, adapterName: "duckdb", compilation: options).ToDictionary(model => model.Model.Name, StringComparer.Ordinal);
+
+        Assert.Equal(new Relation("mart", "base_current"), compiled["base"].Model.Relation);
+        Assert.Equal(new Relation("mart", "consumer_current"), compiled["consumer"].Model.Relation);
+        Assert.Contains("\"mart\".\"base_current\"", compiled["consumer"].Sql, StringComparison.Ordinal);
+        Assert.Contains("\"mart\".\"consumer_current\"", compiled["consumer"].Sql, StringComparison.Ordinal);
+        Assert.Equal(Materialization.Table, compiled["consumer"].Model.Materialization);
+    }
+
+    [Fact]
     public async Task ImportsNamespacedPackageMacrosThroughTheDbtLayerAsync()
     {
         var registry = new DbtMacroRegistry(

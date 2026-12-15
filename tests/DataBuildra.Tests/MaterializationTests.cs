@@ -23,6 +23,22 @@ public sealed class MaterializationTests
         Assert.DoesNotContain("FROM [analytics].[base]", output.Sql, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("duckdb", "WITH \"base\" AS", "FROM \"base\"")]
+    [InlineData("postgres", "WITH \"base\" AS", "FROM \"base\"")]
+    [InlineData("sqlserver", "WITH [base] AS", "FROM [base]")]
+    public void CompilesEphemeralCtesWithTheSelectedDialect(string adapter, string cte, string reference)
+    {
+        var ephemeral = Model("base", Materialization.Ephemeral, "WITH source AS (SELECT 'it''s; safe' AS marker) SELECT marker FROM source");
+        var consumer = Model("consumer", Materialization.View, "SELECT marker FROM {{ ref('base') }}");
+
+        var output = ModelCompiler.Compile(Project(ephemeral, consumer), adapterName: adapter).Single(node => node.Model.Name == "consumer");
+
+        Assert.StartsWith(cte, output.Sql, StringComparison.Ordinal);
+        Assert.Contains(reference, output.Sql, StringComparison.Ordinal);
+        Assert.Contains("'it''s; safe'", output.Sql, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void DetectsEphemeralCyclesBeforeRenderingCte()
     {
@@ -54,6 +70,16 @@ public sealed class MaterializationTests
         var error = Assert.Throws<BuildException>(() => ModelCompiler.Compile(Project(model)));
 
         Assert.Contains("Multiple statements", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PermitsSemicolonsInsideLineAndBlockComments()
+    {
+        var model = Model("commented", Materialization.View, "SELECT 1 AS id -- ; ignored\n/* ; ignored */");
+
+        var compiled = Assert.Single(ModelCompiler.Compile(Project(model)));
+
+        Assert.Contains("/* ; ignored */", compiled.Sql, StringComparison.Ordinal);
     }
 
     [Fact]

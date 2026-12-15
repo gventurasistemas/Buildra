@@ -14,8 +14,9 @@ public sealed class DuckDbDialect : IAdapterDialect
 }
 
 /// <summary>Local, file-backed DuckDB adapter. Its connection string is supplied by the host, never inferred.</summary>
-public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter
+public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter, IQualityFailureStore, IHookExecutor, ISeedAdapter, ISnapshotAdapter, IFreshnessAdapter
 {
+    Task ISnapshotAdapter.ApplySnapshotAsync(string schema, string table, string sourceSql, string uniqueKey, string changeColumn, SnapshotDeletePolicy deletionPolicy, SnapshotStrategy strategy, CancellationToken cancellationToken) => ApplySnapshotAsync(schema, table, sourceSql, uniqueKey, changeColumn, deletionPolicy, cancellationToken, strategy);
     private readonly string connectionString;
 
     public DuckDbAdapter(string connectionString)
@@ -56,9 +57,43 @@ public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter
     {
         await TransactionalMaterialization.MaterializeAsync(this, model, cancellationToken);
     }
+    public async Task ExecuteHookAsync(string sql, CancellationToken cancellationToken)
+    { await using var session = await OpenSessionAsync(cancellationToken); await session.ExecuteAsync(Command(sql), cancellationToken); }
 
-    public Task<long> CountFailuresAsync(Model model, DataTest test, CancellationToken cancellationToken) =>
-        throw new BuildException("DuckDB data-quality execution is scheduled for P28.27.");
+    public async Task<long> CountFailuresAsync(Model model, DataTest test, CancellationToken cancellationToken)
+    {
+        var failures = FailureRows(model, test);
+        await using var session = await OpenSessionAsync(cancellationToken);
+        var row = AssertSingle(await session.QueryAsync(new AdapterCommand($"SELECT COUNT(*) AS failures FROM ({failures.Sql}) AS failures", failures.Parameters), cancellationToken));
+        return Convert.ToInt64(row.Values["failures"], System.Globalization.CultureInfo.InvariantCulture);
+    }
+    public async Task StoreFailuresAsync(Model model, DataTest test, CancellationToken cancellationToken)
+    {
+        var failures = FailureRows(model, test);
+        var table = FailureTable(model, test);
+        await using var session = await OpenSessionAsync(cancellationToken);
+        await session.ExecuteAsync(Command("CREATE SCHEMA IF NOT EXISTS databuildra_quality"), cancellationToken);
+        await session.ExecuteAsync(new AdapterCommand($"CREATE OR REPLACE TABLE {table} AS {failures.Sql}", failures.Parameters), cancellationToken);
+    }
+
+    private (string Sql, ImmutableArray<AdapterParameter> Parameters) FailureRows(Model model, DataTest test)
+    {
+        if (test.Kind == "singular") return (test.Sql ?? throw new BuildException("Singular data test SQL is required."), []);
+        var column = Dialect.QuoteIdentifier(test.Column ?? throw new BuildException("Data test column is required."));
+        var relation = Dialect.RenderRelation(new AdapterRelation(model.Relation.Schema, model.Relation.Name));
+        var sql = test.Kind switch
+        {
+            "not_null" => $"SELECT * FROM {relation} WHERE {column} IS NULL",
+            "unique" => $"SELECT source.* FROM {relation} AS source INNER JOIN (SELECT {column} FROM {relation} WHERE {column} IS NOT NULL GROUP BY {column} HAVING COUNT(*) > 1) AS duplicates ON source.{column} = duplicates.{column}",
+            "accepted_values" => $"SELECT * FROM {relation} WHERE {column} IS NOT NULL AND {column} NOT IN ({string.Join(", ", test.AcceptedValues!.Select((_, index) => $"$value{index}"))})",
+            "relationships" => $"SELECT child.* FROM {relation} AS child WHERE child.{column} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {Dialect.QuoteIdentifier(test.RelatedModel!)} AS parent WHERE parent.{Dialect.QuoteIdentifier(test.RelatedColumn!)} = child.{column})",
+            _ => throw new BuildException("Unsupported data test.")
+        };
+        var parameters = test.Kind == "accepted_values" ? test.AcceptedValues!.Select((value, index) => new AdapterParameter($"value{index}", value)).ToImmutableArray() : [];
+        return (sql, parameters);
+    }
+
+    private string FailureTable(Model model, DataTest test) => $"{Dialect.QuoteIdentifier("databuildra_quality")}.{Dialect.QuoteIdentifier(Identifier.Require(model.Name) + "__" + Identifier.Require(test.Kind))}";
 
     public async Task<DateTimeOffset?> GetFreshnessAsync(SourceDefinition source, CancellationToken cancellationToken)
     {
@@ -145,10 +180,12 @@ public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter
     public static string RenderSnapshot(string table) => $"BEGIN TRANSACTION; UPDATE \"{Identifier.Require(table)}\" SET valid_to_utc=current_timestamp; COMMIT;";
 
     private static AdapterCommand Command(string sql) => new(sql, ImmutableArray<AdapterParameter>.Empty);
+    private static AdapterRow AssertSingle(ImmutableArray<AdapterRow> rows) => rows.Length == 1 ? rows[0] : throw new BuildException("Quality query did not return exactly one count.");
     private static string InferType(IEnumerable<string> values)
     {
         var materialized = values.Where(value => !string.IsNullOrEmpty(value)).ToArray();
         if (materialized.Length == 0) return "VARCHAR";
+        if (materialized.All(value => int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _))) return "INTEGER";
         if (materialized.All(value => long.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _))) return "BIGINT";
         if (materialized.All(value => double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))) return "DOUBLE";
         if (materialized.All(value => bool.TryParse(value, out _))) return "BOOLEAN";

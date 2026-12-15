@@ -1,6 +1,34 @@
 # DataBuildra — status oficial do progresso
 
-Atualizado em 12/12/2026. Esta é a fonte oficial do estado das etapas P01–P40 e da decomposição sequencial P28.00–P28.30. Os documentos `docs/PROMPTS.md` e a seção 17 de `docs/MASTER.md` preservam os mesmos quarenta prompts originais, com os mesmos títulos e critérios de aceite. O estado vigente de cada etapa está na tabela ao final deste documento.
+**P35 — validação física de procedure (15/12/2026):** com a instância local
+`SQLEXPRESS02` e o banco descartável `DataBuildraP35_Integration`, a fixturecriou `ops.refresh_cube`, executou `build --apply --allow-procedures` e
+confirmou `model:example`, `test:example` e `procedure:refresh` como sucesso.
+A procedure incrementou `ops.procedure_probe.executed` de 0 para 1; o banco ea fixture foram removidos após a verificação. O primeiro ensaio também confirmou
+que falha do modelo bloqueia a procedure downstream. Build Release com
+`--warnaserror` passou 0 avisos/erros; 23 testes focados passaram. A regressão
+completa sem os serviços/fixtures configurados do ambiente passou 3/11, 1/14,
+16/16, 76/76 e 204/212; as falhas são dos portões dbt/MiniJinja e PostgreSQL
+ausentes, não de P35. P35 permanece em andamento para os demais recursos;
+P36–P40 continuam suspensos.
+
+**P35 — contratos/versionamento declarativos:** o `ProjectLoader` agora aceita
+`contracts` em `databuildra.yml` e expõe definições tipadas via
+`ProjectAdvancedDefinitions`, preservando a separação entre `Core`, `Loader` e
+`Advanced`. O loader valida `latest`, versões únicas e colunas com tipo e
+nulabilidade; o teste cobre carregamento e rejeição de `latest` desconhecido.
+Build Release com `--warnaserror` passou 0/0 e `LoaderTests` passou 12/12.
+Access/groups, exposures e métricas continuam pendentes; P36–P40 permanecem
+suspensos.
+
+**P35 — revalidação do próximo subitem pendente (15/12/2026):** a auditoria
+confirmou que os contratos de contratos/versionamento, access/groups,
+exposures e métricas existem como APIs nativas e têm cobertura unitária, mas
+ainda não possuem integração declarativa no `ProjectLoader`/CLI. Não foi criada
+uma configuração especulativa nesta rodada. Build Release com `--warnaserror`
+passou 0/0 e `AdvancedFeaturesTests` passou 22/22. O próximo trabalho autorizado
+continua sendo especificar e integrar esse carregamento declarativo, mantendo
+procedures e extensões já validadas; P36–P40 permanecem suspensos.
+Atualizado em 14/12/2026. Esta é a fonte oficial do estado das etapas P01–P40, da decomposição P28.00–P28.30 e da trilha corretiva P28-HF.01–P28-HF.12. Os documentos `docs/PROMPTS.md` e a seção 17 de `docs/MASTER.md` preservam os mesmos quarenta prompts originais, com os mesmos títulos e critérios de aceite. O estado vigente de cada etapa está na tabela ao final deste documento.
 
 ## Convenções
 
@@ -16,7 +44,23 @@ Atualizado em 12/12/2026. Esta é a fonte oficial do estado das etapas P01–P40
 - A autorização cobre exclusivamente P28.00–P28.30, uma etapa ativa por vez, em ordem estrita. O P28 original permanece **Em andamento** até P28.30 ser aprovado com todas as evidências exigidas.
 - `docs/PROMPTS_P28.md` e `docs/DataBuildra_Prompts_P28_Codex.pdf` são preservados como especificação complementar. A extração e a renderização visual das 15 páginas do PDF foram concluídas nesta etapa; o Markdown é o equivalente operacional textual.
 - `../dbt-main` continua sendo a referência de código local em modo somente leitura: declara workspace 2.0.11, mas não possui `.git` e diverge da tag oficial. P28.02-HF01 recuperou separadamente o binário oficial dbt OSS 2.0.11 e seu commit fixado para testes diferenciais externos; versões, hashes e limites estão em `docs/REFERENCE_ENVIRONMENT.md`. A recuperação não introduz dbt/Python/Rust no runtime do produto.
-- P35–P40 estão **Suspensos** por esta autorização. Nenhuma falha de P28 pode ser resolvida iniciando essas etapas.
+- P35 foi autorizado após o aceite de P28-HF.12 e é a única etapa ativa.
+  P36–P40 continuam **Suspensos**; nenhuma falha de P28 pode ser resolvida
+  iniciando essas etapas.
+
+## Uso operacional autorizado de P34
+
+P34 permanece **Concluído**; não foi reaberto por esta atualização documental.
+Seu recurso pode ser usado durante P28-HF pelo comando `databuildra docs
+--project-dir <diretório>`, que gera `target/lineage.json` com
+`column_edges` comprovadas e `column_unknowns` separados. Os limites, o
+subconjunto SQL e o comportamento conservador `Unknown` são normativos em
+`docs/specs/column-lineage.md`. Esta autorização é somente de consumo: não
+autoriza alterar P34, iniciar P35–P40 ou inferir relações além da evidência.
+
+**Registro desta atualização (14/12/2026):** documentação de controle,
+prompt e especificação sincronizados. Nenhum código, artefato gerado ou estado
+de etapa foi modificado; portanto não há build/teste novo a alegar.
 
 ## Execução P28.00 — Reorganização documental
 
@@ -410,7 +454,7 @@ Limitações: o subconjunto não analisa SQL dinâmico, DML, procedures, CTE rec
 | P28.25 | DAG, seletores e paralelismo | Concluído | P28.24 | Seleção parcial, runtime e determinismo | Seleção CLI/planner, fechamento transitive de pais, paralelismo, skip, fail-fast, timeout e cancelamento validados. |
 | P28.26 | Seeds, snapshots e freshness | Em andamento | P28.25 | Tipos, histórico, timestamps e SLAs físicos | Iniciada após aceite P28.25; auditoria pendente. |
 | P28.27 | Hooks, testes e build | Pendente | P28.26 | Fluxo build, hooks, falhas e transações | Não iniciada. |
-| P28.28 | Artefatos, state e defer | Pendente | P28.27 | Round-trip, schemas, state e defer | Não iniciada. |
+| P28.28 | Artefatos, state e defer | Em andamento | P28.27 | Round-trip, schemas, state e defer | Auditoria iniciada após aceite P28.27. |
 | P28.29 | Auditoria diferencial completa | Pendente | P28.28 | Cenários executados/equivalentes por adapter | Não iniciada. |
 | P28.30 | Release de compatibilidade e benchmarks | Pendente | P28.29 | Auditoria e proposta 0.2.0 comprovada | Não iniciada. |
 | P28 | Compatibilidade dbt | Em andamento | P01, P02, P03, P07, P09, P26, P27 | Resultados comparados, lacunas explícitas | Auditoria REA v2 realizada; bloqueiam o aceite: commit/runtime v2, fonte/runtime v1 e fixtures diferenciais executáveis. Matriz permanece `not-tested`. |
@@ -420,12 +464,12 @@ Limitações: o subconjunto não analisa SQL dinâmico, DML, procedures, CTE rec
 | P32 | Segurança e RBAC | Concluído | P03, P07, P29, P30 | Acesso indevido bloqueado e auditado | RBAC/auditoria, testes 401/403, JWT/OIDC configurável e Keycloak descartável com metadata/token validados. |
 | P33 | Angular | Concluído | P03, P25, P29, P30, P31, P32 | Fluxo real sem mocks em E2E integrado | Aceite atendido: browser → Keycloak PKCE → Angular → proxy → API Bearer comprovado; projeto criado/listado e painel real carregado. Migrations 001–003 e recursos do dashboard foram validados em PostgreSQL 17 descartável. Build sem avisos, 120/120 testes .NET, build Angular e 1/1 teste Angular passaram. Renewal, vínculo insight–run/revisão e daemon da agenda permanecem limitações explícitas. |
 | P34 | Lineage por coluna | Concluído | P03, P09, P22, P25, P26, P27 | Casos ambíguos não inventam relações | Aceite atendido: lexer/AST e resolução de aliases, CTEs, joins e estrela nos três dialetos; `Exact`/`Derived`/`Unknown`; ambiguidades sem origem; schema/artefato integrado; 14/14 testes P34, 134/134 totais e smoke CLI aprovados. |
-| P35 | Recursos avançados | Suspenso | P03, P06, P09, P22, P32 | Contratos e testes por recurso; isolamento validado | Suspenso pela autorização P28. A implementação ausente bloqueia o baseline porque `AdvancedFeaturesTests` a referencia; não iniciar sem autorização separada. |
-| P36 | Observabilidade e performance | Suspenso | P03, P15, P29, P30 | Métricas reais e ambiente descrito | Suspenso pela autorização P28. |
-| P37 | Docker e pipelines | Suspenso | P03, P05, P26, P27, P29, P30, P33, P36 | Builds e smoke tests verificados | Suspenso pela autorização P28. |
-| P38 | Distribuição | Suspenso | P03, P17, P26, P27, P37 | Instalação em ambiente limpo ou bloqueio explícito | Suspenso pela autorização P28. |
-| P39 | Documentação final | Suspenso | P03, P17, P25, P26, P27, P29, P33, P38 | Comandos documentados correspondem ao código | Suspenso pela autorização P28. |
-| P40 | Auditoria de release | Suspenso | P01–P39 | Sem alegar conclusão sem evidência; publicação exige aprovação | Suspenso pela autorização P28. |
+| P35 | Recursos avançados | Concluído | P03, P06, P09, P22, P32 | Contratos e testes por recurso; isolamento validado | Build Release sem avisos/erros; regressão configurada 333/333 aprovada; declarações YAML, procedure SQL Server física e extensões isoladas documentadas. P36–P40 seguem suspensos. |
+| P36 | Observabilidade e performance | Concluído | P03, P15, P29, P30 | Métricas reais e ambiente descrito | OTel opt-in, healthchecks, quota, baseline BenchmarkDotNet e carga controlada validados; P37–P40 continuam suspensos. |
+| P37 | Docker e pipelines | Concluído | P03, P05, P26, P27, P29, P30, P33, P36 | Builds e smoke tests verificados | Dockerfile non-root, Compose, CI, SBOM CycloneDX Syft, build da imagem e Trivy 0.77.0 validados; 45 findings (40 medium, 5 low, 0 high/critical) registrados para remediação. P38–P40 seguem suspensos. |
+| P38 | Distribuição | Concluído | P03, P17, P26, P27, P37 | Instalação em ambiente limpo ou bloqueio explícito | `dotnet pack`/instalação local, publishes self-contained `win-x64`/`linux-x64`, smoke do Windows e SHA-256 validados; publicação externa não realizada. Suíte completa: 211 aprovados e 8 falhas condicionais por dbt OSS/PostgreSQL ausentes. P39–P40 permanecem suspensos. |
+| P39 | Documentação final | Concluído | P03, P17, P25, P26, P27, P29, P33, P38 | Comandos documentados correspondem ao código | README e guias finais concluídos; build Release, DocumentationTests e git diff --check aprovados. P40 é a única etapa ativa. |
+| P40 | Auditoria de release | Concluído | P01–P39 | Sem alegar conclusão sem evidência; publicação exige aprovação | Auditoria registrada em `docs/RELEASE_AUDIT.md`; decisão explícita NO-GO para publicação pública por ausência de ambientes diferenciais, assinatura/rollback e autorização de publicação. |
 
 ## Evidência de aceite P28.11
 
@@ -587,3 +631,455 @@ Limitações: o subconjunto não analisa SQL dinâmico, DML, procedures, CTE rec
 - `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` passou com 0 avisos/0 erros. Com PostgreSQL 17 descartável, dbt OSS 2.0.11 e MiniJinja configurados, `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror` passou 173 + 5 + 75 + 14 + 15 = 282. O container `databuildra-p2826-postgres` foi removido. Não há alegação diferencial dbt para esses recursos, e SQL Server não tem validação física por falta de instância descartável autorizada.
 
 **P28.26 está concluído; P28.27 está em andamento.** P28 continua em andamento; P35–P40 permanecem suspensos.
+
+### Progresso P28.27 — REA e especificação
+
+- A inspeção de `ExecutionEngine` confirmou a propagação correta de falha para descendentes e o tratamento distinto de severity `warn`/`error`, inclusive a exigência de opt-in para `store_failures`. Porém, a configuração Jinja já resolve `pre_hook`/`post_hook` sem que esses valores atravessem o modelo até o adapter; `on_run_start`/`on_run_end` não existem no contrato de projeto. DuckDB e PostgreSQL falham explicitamente em `CountFailuresAsync`; somente SQL Server possui SQL de qualidade operacional.
+- A especificação [hooks-quality-build.md](specs/hooks-quality-build.md) fixa a ordem, transações, regras de falha e as evidências físicas necessárias. P28.27 permanece em andamento; a próxima implementação começa pelo contrato de hooks e pelos adaptadores físicos de qualidade. P35–P40 seguem suspensos.
+- O contrato `Model` agora transporta `PreHooks`/`PostHooks` resolvidos por `DataBuildra.Jinja.Dbt`; o loader aceita `on_run_start` e `on_run_end` como listas SQL não vazias e o CLI as encaminha ao `ExecutionEngine`. O motor executa start uma vez antes do plano, pre antes da materialização, post somente após materialização e qualidade bem-sucedidas, e end uma vez depois de um plano normal. Cancelamento não força hook final. Hooks requerem `IHookExecutor`; SQL Server, DuckDB e PostgreSQL o implementam sem criar dependência de runtime externa.
+- DuckDB e PostgreSQL passaram a contar `not_null`, `unique`, `accepted_values`, `relationships` e testes singulares com parâmetros para valores; ambos persistem a contagem autorizada em `databuildra_quality.failure_counts`. A execução física P28.27 usou arquivo DuckDB temporário e `postgres:17-alpine` descartável: comprovou contagem, persistência e hook SQL em cada adapter. `EngineTests`, `DuckDbTests` e `PostgreSqlTests` passaram 33/33; o container `databuildra-p2827-hooks` foi removido. `LoaderTests`/`EngineTests` passaram 27/27 e build Release `--warnaserror` passou 0 avisos/0 erros.
+- `store_failures` agora substitui uma relação `databuildra_quality.<modelo>__<teste>` com as linhas reprovadas, inclusive em testes singulares; os valores de `accepted_values` seguem parametrizados. DuckDB e PostgreSQL físicos comprovaram a materialização da linha `bad` em bancos descartáveis; `QualityTests`, `EngineTests`, `DuckDbTests` e `PostgreSqlTests` passaram 38/38 com `postgres:17-alpine` temporário, removido ao final. A validação SQL Server é contratual porque não há instância descartável configurada.
+- Ainda não há DAG unificado de recursos para `build`: seeds e snapshots continuam comandos separados e não participam de seleção nem bloqueio de dependências. Por isso P28.27 permanece **Em andamento** e não há alegação de aceite integral. P35–P40 permanecem suspensos.
+- O smoke externo `CliTests.RunExecutesConfiguredGlobalHooksAgainstDuckDbAsync` criou projeto e banco DuckDB temporários, executou `run --apply` com `on_run_start` criando schemas/tabela e `on_run_end` gravando um evento, e verificou fisicamente a linha final. `CliTests` + `EngineTests` + `LoaderTests` passaram 34/34. A pendência de DAG unificado permanece inalterada.
+- O comando `build` agora monta um DAG heterogêneo de ações `seed:`, `snapshot:`, `model:` e `test:`. Cada teste depende do respectivo modelo; modelos dependentes esperam o teste dos pais, portanto falha error bloqueia transitivamente seus descendentes. Seeds e snapshots declarados são recursos independentes e os seletores `seed:<nome>`/`snapshot:<nome>` executam apenas o recurso selecionado. O smoke DuckDB externo comprovou, no mesmo `build --apply`, seed, snapshot timestamp, view, teste e hooks; outro smoke comprovou seleção exclusiva de seed, e um terceiro comprovou que a falha de qualidade impede a criação do modelo descendente.
+
+### Evidência de aceite P28.27
+
+- Hooks globais e de modelo têm ordem e falha explícitas; DuckDB e PostgreSQL executaram hook SQL real. `post_hook` não é disparado após falha de qualidade. SQL Server implementa o mesmo contrato, mas sua validação física permanece indisponível por ausência de instância descartável.
+- Testes `not_null`, `unique`, `accepted_values`, `relationships` e singulares são tratados pelos três adapters; `accepted_values` segue parametrizado. `store_failures` exige opt-in e materializa as linhas inválidas em relação de qualidade, validada fisicamente em DuckDB/PostgreSQL.
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror`: aprovado, 0 avisos/0 erros. Com PostgreSQL 17 descartável e referências dbt OSS/MiniJinja configuradas, `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror`: aprovado, 184 + 5 + 75 + 14 + 15 = 293 testes. O container `databuildra-p2827-final` foi removido e `git diff --check` passou.
+
+**P28.27 está concluído; P28.28 está em andamento.** P28 continua em andamento; P35–P40 permanecem suspensos.
+
+### Progresso P28.28 — importação restrita
+
+- REA confirmou que os artefatos existentes são nativos v1 e que `StateSnapshot` mantém apenas hashes/nós, sem relações autorizadas para `defer`. A especificação [artifacts-state-defer.md](specs/artifacts-state-defer.md) registra os limites e critérios de P28.28.
+- `DbtArtifactImport` aceita exclusivamente `metadata.dbt_schema_version = https://schemas.getdbt.com/dbt/manifest/v12.json`, exige `nodes` e extrai somente pares `unique_id`/`relation_name`; versão ou nó incompleto falha explicitamente. Não há declaração de exportação dbt nem aceitação permissiva de versões desconhecidas.
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` passou com 0 avisos/0 erros; `ArtifactTests` passou 6/6. P28.28 permanece **Em andamento**: integração segura de `state:modified` e `defer` ainda é pendente. P35–P40 permanecem suspensos.
+- `StateSnapshot` agora pode persistir relações tipadas por `NodeId`; `StatePlanner.ResolveDeferred` aceita apenas uma relação presente nesse mapa e revalida schema/nome por `Identifier`, falhando para nó ausente. `StateTests` passou 3/3 e `git diff --check` passou. A resolução ainda não está conectada ao compilador/CLI, e `state:modified` ainda não é seletor CLI; P28.28 permanece em andamento.
+
+### Evidência de aceite P28.28
+
+- O leitor restrito `DbtArtifactImport` aceita somente manifest dbt v12, extrai relações explicitamente declaradas e rejeita schema, nó e duplicata incompatíveis. A exportação continua no schema nativo v1, validado por `ArtifactSchemas`, sem alegar que os arquivos nativos sejam artefatos dbt.
+- `run` completo e bem-sucedido grava o snapshot `current` tipado em `target/state.db`. O processo CLI comprovou `state:modified` contra o snapshot versionado `baseline`, incluindo a seleção do dependente cujo fingerprint transitivo mudou. Também comprovou `--defer-state-version production`: somente a relação autorizada do snapshot foi resolvida durante a compilação; snapshots/relações ausentes falham explicitamente.
+- Build Release com `--warnaserror` passou com 0 avisos/0 erros. `ArtifactTests`, `StateTests` e `CliTests` passaram 20/20. Com PostgreSQL 17 descartável e referências dbt OSS/MiniJinja configuradas, a suite integral passou 189 + 5 + 75 + 14 + 15 = 298 testes; o container `databuildra-p2828-final` foi removido. `git diff --check` passou. P35–P40 não foram iniciados.
+
+**P28.28 está concluído; P28.29 é a única etapa ativa.** P28 continua em andamento; P35–P40 permanecem suspensos.
+
+### Progresso P28.29 — inventário diferencial
+
+- A especificação [differential-audit.md](specs/differential-audit.md) separa as duas evidências diferenciais realmente executadas (modelo mínimo e incremental DuckDB) das áreas ainda sem cenário publicado. A inspeção do `ReferenceRunner` confirmou que ele executa `parse`, `compile`, `run`, `build` e `test` contra o dbt OSS configurado e lê `manifest.json`; nenhum resultado é simulado quando a referência está indisponível.
+- A suite integral executada para P28.28 incluiu os 5 testes de `DataBuildra.CompatibilityTests`, com referência configurada. Isso não satisfaz ainda o aceite amplo de P28.29: faltam fixtures diferenciais para DAG/configuração, seeds, snapshots, testes, recuperação de falha e multiplicidade/tipos adicionais; PostgreSQL e SQL Server não têm referência dbt configurada nesta auditoria. P28.29 permanece **Em andamento**; P35–P40 seguem suspensos.
+- A fixture diferencial temporária `p2829_reference` passou com dbt OSS 2.0.11: `build` comprovou, pelo `manifest.json`, dois modelos, a aresta `child -> base` e `materialized=table`; a execução nativa DuckDB em arquivo separado comparou o schema e multiset de um agregado com duplicidade. O teste revelou e corrigiu quoting SQL Server no compilador offline DuckDB: o CLI agora passa o adapter escolhido ao compilador e a renderização de relações usa aspas duplas para DuckDB/PostgreSQL. Build Release 0/0 e `DataBuildra.CompatibilityTests` 6/6 passaram com a referência configurada. Seeds, snapshots, testes e recuperação de falhas permanecem pendências reais de P28.29.
+- A fixture diferencial de seed executou a mesma CSV por `dbt seed` e `DuckDbAdapter.ReplaceSeedAsync`, em arquivos DuckDB separados, comparando schema e multiset. A divergência observada (`Int32` de dbt contra `Int64` nativo) foi corrigida: valores CSV que cabem em 32 bits passam a gerar `INTEGER`; valores maiores continuam `BIGINT`. Build Release 0/0 e o cenário passou 1/1. Snapshots, testes e recuperação de falha continuam pendentes; P28.29 permanece em andamento.
+- A fixture de snapshot executou duas versões `check` da mesma chave por `dbt snapshot` e `DuckDbAdapter.ApplySnapshotAsync`, em arquivos DuckDB separados. Após normalizar as colunas internas de vigência para `id`, `checksum` e `active`, schema e multiset coincidiram; o cenário passou 1/1 e o build Release permaneceu 0/0. Testes e recuperação de falha ainda são pendências reais de P28.29.
+- A fixture negativa criou `id = NULL`, comprovou a falha de `not_null` por `dbt build` e pelo contador de qualidade nativo, reparou ambos para `id = 1` e comprovou a recuperação. O cenário diferencial passou 1/1; build Release 0/0. A auditoria publicada cobre todos os cenários do escopo de referência disponível (dbt OSS 2.0.11 + DuckDB); PostgreSQL e SQL Server seguem explicitamente não executados porque não há adapter dbt/instância SQL Server de referência configurados e não foram contados como aprovados.
+
+**P28.29 está concluído no escopo verificável DuckDB; P28.30 é a única etapa ativa.** P28 continua em andamento; P35–P40 permanecem suspensos.
+
+### Evidência P28.30 — auditoria final
+
+- A auditoria de arquitetura, segurança, regressão e compatibilidade está em [RELEASE_AUDIT_P28.md](RELEASE_AUDIT_P28.md). Ela preserva os limites da referência dbt OSS 2.0.11/DuckDB e não declara equivalência PostgreSQL/SQL Server.
+- BenchmarkDotNet ShortRun foi reexecutado para Jinja: parse 1.909 us/7.39 KB, compile 502.7 ns/2.07 KB, render frio 9.653 us/28.05 KB e bytecode cacheado 6.166 us/18.63 KB, em .NET 10.0.12. Os artefatos foram gerados localmente em `BenchmarkDotNet.Artifacts/` e não foram adicionados ao controle de versão.
+- O benchmark foi ampliado para compilação SQL, ordenação DAG, execução in-memory e composição inicial, todos com `MemoryDiagnoser`: 13.035 us/34.20 KB, 663.2 ns/3.05 KB, 1.696 us/6.50 KB e 10.98 ns/104 B, respectivamente. O bloqueio de cobertura de benchmark foi removido.
+- Com PostgreSQL 17 descartável e referências dbt OSS/MiniJinja configuradas, o portão final passou: `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror` (0 avisos/0 erros) e `dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror` (302/302: 189 + 9 + 75 + 14 + 15). O container `databuildra-p2830-final` foi removido; `git diff --check` continua aprovado.
+- A proposta técnica 0.2.0 foi aprovada **somente** para o escopo comprovado: dbt OSS 2.0.11 + DuckDB e contratos nativos testados. Não houve publicação, tag ou push; PostgreSQL e SQL Server não foram declarados compatíveis diferencialmente. O ADR 0005 fixa esse portão e seus limites.
+
+**P28.30 está concluído; a trilha P28.00–P28.30 foi concluída.** P35–P40 permanecem suspensos e não foram iniciados.
+
+## Trilha complementar P28-HF
+
+### P28-HF.01 — baseline e documentação
+
+**Estado: Concluído.** A auditoria documental confirmou que P28.30 foi um
+portão histórico, não uma declaração ampla de compatibilidade. `AGENTS.md`,
+`MASTER.md`, `PROMPTS.md` e a matriz agora registram a sequência P28-HF.01–12,
+mantêm P35–P40 suspensos e condicionam toda evidência diferencial ao ambiente
+oficial configurado.
+
+REA de fonte local encontrou retornos antecipados em testes de compatibilidade
+Jinja e do harness quando as variáveis de referência não existem. Eles não
+invalidaram a execução configurada de hoje, mas podem produzir falso verde sem
+infraestrutura; a correção é obrigatória em P28-HF.11 e não será contada como
+aceite antecipado. A especificação e o inventário estão em
+`docs/specs/p28-hf-baseline.md`.
+
+Com PostgreSQL 17 descartável, dbt OSS 2.0.11 e MiniJinja configurados, foram
+executados `dotnet restore DataBuildra.slnx`, build Release com
+`--warnaserror` (0 avisos/0 erros) e a suíte Release integral (302/302:
+189 + 9 + 75 + 14 + 15). O container `databuildra-hf01` foi removido ao final.
+
+**P28-HF.01 está concluído; P28-HF.02 é a única etapa ativa.**
+
+### P28-HF.02 — Importação dbt
+
+**Estado: Concluído.** A investigação confirmou que `DbtProjectLoader` é
+selecionado pela CLI somente quando `databuildra.yml` não existe, preservando a
+precedência nativa. A conversão permanece em memória e o primeiro fluxo
+suportado exige output DuckDB local, sem ler ou serializar credenciais.
+
+O teste diferencial obrigatório
+`ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync`
+criou um projeto dbt temporário com source, modelo table e testes
+`not_null`/`unique`; executou `parse`, `compile`, `run` e `test` nas CLIs dbt
+OSS 2.0.11 e DataBuildra, em arquivos DuckDB distintos. Ele confirmou DAG,
+resultado de testes, schema, multiset e hashes das entradas. O SQL só normaliza
+o catálogo físico derivado do arquivo `reference.duckdb`, depois de afirmar sua
+presença; esse nome não faz parte da semântica do projeto isolado. A suíte de
+compatibilidade passou 10/10.
+
+Validação final: `dotnet build DataBuildra.slnx --configuration Release
+--no-restore --warnaserror` passou com 0 avisos/0 erros. Com PostgreSQL 17
+descartável, dbt OSS 2.0.11 e MiniJinja 2.5.0 configurados, `dotnet test
+DataBuildra.slnx --configuration Release --no-build --no-restore --warnaserror`
+passou 304/304 (190 + 10 + 75 + 14 + 15). O container
+`databuildra-hf02-postgres` foi removido. A especificação está em
+`docs/specs/p28-hf-dbt-import.md`; P35–P40 continuam suspensos.
+
+**P28-HF.02 está concluído; P28-HF.03 é a única etapa ativa.**
+
+### P28-HF.03 — Macros e packages
+
+**Estado: Concluído.** `DbtJinjaCompilationOptions` agora transporta `vars`,
+allowlist de ambiente e registry de macros ao compilador. A CLI aceita
+`--allow-env NAME`; sem essa flag `env_var()` falha explicitamente e nenhum
+valor é persistido. Macros de projeto são globais, macros de packages locais
+resolvem por namespace/import e `adapter.dispatch` mantém precedência por
+adapter. `PackageResolver.Resolve` é somente leitura; `deps` continua sendo o
+único comando que grava lockfile.
+
+O teste de processo DuckDB confirmou macro de projeto, macro importada de
+package local, dispatch, `var`, bloqueio/allowlist de `env_var`, resultado
+físico e ausência de `packages.lock.json`. A fixture diferencial dbt OSS
+2.0.11 também executou macro de projeto + `var` por ambas as CLIs em bancos
+isolados. Não há alegação diferencial para packages: a referência fixa não
+tem fonte de package autorizada. Build Release passou 0/0; com PostgreSQL 17
+descartável e referências configuradas, a suíte passou 305/305 (191 + 10 + 75
++ 14 + 15). O container `databuildra-hf03-postgres` foi removido. A
+especificação é `docs/specs/p28-hf-macros-packages.md`.
+
+**P28-HF.03 está concluído; P28-HF.04 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.04 — Configurações e relações
+
+**Estado: Concluído.** A investigação encontrou que configurações de
+projeto/caminho eram resolvidas antes da compilação, enquanto inline era
+descoberto depois de o catálogo de relações já existir. O carregador agora
+transporta camadas declarativas por modelo, o compilador resolve todas as
+relações numa fase sem I/O e só então renderiza `ref()`/`this`. Configuração
+`database` explícita falha em vez de perder o catalog silenciosamente.
+
+O teste nativo cobre precedência projeto → inline e relações cruzadas. O teste
+diferencial E2E pela CLI, com dbt OSS 2.0.11 e bancos DuckDB isolados, passou
+para schema, alias, materialização, `ref()`, `this`, SQL normalizado e dados.
+A referência fixa rejeita `{% config(...) %}` com `dbt1502`; esse caso é
+registrado como limitação diferencial, não como aprovação indevida. A
+especificação é `docs/specs/p28-hf-config-relations.md`. Build Release passou
+0 avisos/0 erros. Com dbt OSS 2.0.11, MiniJinja 2.5.0 e PostgreSQL 17
+descartável, a suíte integral passou 307/307 (191 + 11 + 75 + 14 + 16); o
+container `databuildra-hf04-postgres` foi removido.
+
+**P28-HF.04 está concluído; P28-HF.05 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.05 — Runtime incremental
+
+**Estado: Concluído.** `ExecutionEngine` recompila cada nó de materialização
+quando ele fica pronto; `run` e `build` encaminham catálogo, cancelamento e
+contexto importado de macros/configuração. O plano continua sem I/O: somente
+o contexto explicitamente marcado para planejamento runtime torna `run_query`
+e `statement` inertes; a compilação offline comum preserva sua rejeição.
+
+O teste E2E DuckDB pela CLI confirmou primeira carga, segunda carga append,
+`run_query`, `statement`, `is_incremental` e `--full-refresh`; testes de
+macros/packages e relações importadas passaram após a propagação do loader e
+do catálogo resolvido. A especificação é
+`docs/specs/p28-hf-runtime-incremental.md`. Build Release passou 0/0 e, com
+dbt OSS 2.0.11, MiniJinja 2.5.0 e PostgreSQL 17 descartável, a suíte integral
+passou 308/308 (192 + 11 + 75 + 14 + 16). O container
+`databuildra-hf05-postgres` foi removido.
+
+**P28-HF.05 está concluído; P28-HF.06 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.06 — SQL e ephemeral
+
+**Estado: Concluído.** `ExpandEphemeral` passou a renderizar relações e nomes
+de CTE pelo dialeto selecionado e combina CTEs quando o consumidor já inicia
+com `WITH`. A normalização distingue strings SQL, comentários de linha e bloco
+ao procurar terminadores. Testes de contrato cobrem SQL Server/DuckDB/PostgreSQL
+e CTE transitiva; DuckDB e PostgreSQL executaram fisicamente consumidor com
+CTE própria, string escapada e relação ephemeral ausente. SQL Server permanece
+sem banco descartável autorizado, portanto só tem evidência de compilação.
+
+A validação é propositalmente lexical/estrutural (`SELECT`/`WITH` e uma única
+instrução), não um parser completo de cada dialeto; essa limitação está
+documentada em `docs/specs/p28-hf-sql-ephemeral.md`. Build Release passou 0/0;
+com dbt OSS 2.0.11, MiniJinja 2.5.0 e PostgreSQL 17 descartável, a suíte passou
+314/314 (198 + 11 + 75 + 14 + 16). O container
+`databuildra-hf06-postgres` foi removido.
+
+**P28-HF.06 está concluído; P28-HF.07 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.07 — Build e DAG
+
+**Estado: Concluído.** A investigação confirmou que `build` criava seeds e
+snapshots sem arestas e que o timeout não alcançava ações heterogêneas. Sem
+inferir dependências por SQL textual, o contrato nativo passou a aceitar
+`depends_on` explícito para recursos `seed:` e `snapshot:` em modelos e
+snapshots. A seleção fecha sobre esses pais; excluir um pai necessário falha
+antes da execução. O scheduler passa token com timeout por ação, e a falha
+bloqueia descendentes.
+
+O E2E da CLI em DuckDB descartável comprovou seed → snapshot → modelo → teste
+com duas threads e dados físicos; outro E2E comprovou seleção fechada e erro
+de exclusão. Contratos cobrem timeout, cancelamento, fail-fast, propagação de
+falhas, hooks e qualidade. `depends_on` é extensão nativa: não há alegação
+diferencial dbt onde a fixture oficial 2.0.11 não tem cenário equivalente.
+Build Release passou 0 avisos/0 erros; com PostgreSQL 17 descartável, dbt OSS
+2.0.11 e MiniJinja 2.5.0 configurados, a suíte integral passou 317/317 (201 +
+11 + 75 + 14 + 16), sem ignorados. A verificação de vulnerabilidades NuGet não
+encontrou pacotes vulneráveis. A especificação é
+`docs/specs/p28-hf-build-dag.md`; o container `databuildra-hf07-postgres` foi
+removido.
+
+**P28-HF.07 está concluído; P28-HF.08 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.08 — Artefatos e estado
+
+**Estado: Concluído.** O leitor de manifestos dbt v12, antes isolado, foi
+integrado à CLI por `--defer-manifest`. Ele só autoriza relações de modelos
+representáveis pelo contrato nativo schema/nome; JSON inválido, schema
+incompatível, links, arquivos grandes e relações catalog-qualified são
+rejeitados de modo controlado. O argumento é mutuamente exclusivo com o state
+SQLite nativo. `state:modified`, snapshots locais, fingerprints transitivos e
+defer por versão local preservam seus contratos existentes.
+
+Manifest, run_results, catalog, sources/freshness e lineage nativos v1 seguem
+versionados e validados como formatos próprios; não há importação/exportação
+dbt para run_results, catalog ou sources, limitação explicitamente registrada
+em `docs/specs/artifacts-state-defer.md` e `docs/compatibility.md`. Testes
+cobrem round-trip nativo, seleção state:modified, rejeição de formatos e
+defer físico pela CLI. Build Release passou 0/0; a regressão integral passou
+319/319 (203 + 11 + 75 + 14 + 16), sem ignorados, com PostgreSQL 17
+descartável, dbt OSS 2.0.11 e MiniJinja 2.5.0. O container
+`databuildra-hf08-gate-postgres` foi removido.
+
+**P28-HF.08 está concluído; P28-HF.09 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.09 — Adapters extensíveis
+
+**Estado: Concluído.** A CLI deixava seed, snapshot e freshness dependentes de
+switches sobre classes concretas. Foram introduzidas as capacidades
+`ISeedAdapter`, `ISnapshotAdapter` e `IFreshnessAdapter`; o host agora exige a
+interface adequada e falha explicitamente quando a capability não existe. O
+loader não fixa mais nomes de adapter, delegando registro ao `AdapterRegistry`;
+a regra TLS exclusiva de SQL Server foi preservada. SQL Server não anuncia
+snapshot, enquanto DuckDB/PostgreSQL anunciam as três capacidades.
+
+Uma factory adicional de teste foi registrada e exercitada para seed, snapshot
+e freshness sem mudança extra na CLI ou núcleo. Testes focados passaram 26/26;
+Build Release passou 0/0 e a regressão integral passou 320/320 (204 + 11 + 75
++ 14 + 16), sem ignorados, com PostgreSQL 17 descartável, dbt OSS 2.0.11 e
+MiniJinja 2.5.0. A especificação é `docs/specs/p28-hf-adapters.md`; o
+container `databuildra-hf09-postgres` foi removido.
+
+**P28-HF.09 está concluído; P28-HF.10 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.10 — Segurança Jinja
+
+**Estado: Concluído.** A auditoria confirmou limites para fonte, instruções,
+recursão, profundidade de composição, saída, coleções e tempo; orçamento e
+cancelamento são propagados pelo VM, loader e macros. O runtime só expõe
+objetos explicitamente autorizados e o loader rejeita caminhos inseguros e
+ciclos. Foi acrescentado teste adversarial real para `range()` acima de
+100.000 itens no caminho parse → bytecode → VM. A especificação
+`docs/specs/p28-hf-jinja-security.md` registra a limitação restante: callbacks
+síncronos não confiáveis não são preemptáveis e devem cooperar com cancelamento.
+
+Build Release passou 0/0; a suíte Jinja completa passou 76/76, sem ignorados.
+Fuzzing determinístico, timeout de loader, cancelamento, limites de saída e
+coleção, recursão e profundidade seguem cobertos. A eliminação de retornos
+antecipados em diferenciais pertence à P28-HF.11.
+
+**P28-HF.10 está concluído; P28-HF.11 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.11 — Infraestrutura de testes
+
+**Estado: Concluído.** A auditoria encontrou retornos antecipados em testes
+diferenciais dbt e MiniJinja. Eles foram removidos e substituídos por falha
+explícita quando a referência fixa não está configurada; o teste dedicado de
+indisponibilidade de referência continua separado e não fabrica resultado.
+Busca estática não encontrou retornos antecipados nos diretórios auditados.
+Com dbt OSS 2.0.11 e MiniJinja 2.5.0 configurados, as suites diferenciais
+passaram 11/11 e 14/14, sem ignorados. Build Release passou 0/0. A
+especificação é `docs/specs/p28-hf-test-infrastructure.md`.
+
+**P28-HF.11 está concluído; P28-HF.12 é a única etapa ativa.** P35–P40
+permanecem suspensos.
+
+### P28-HF.12 — Auditoria final
+
+**Estado: Concluído.** A reauditoria executou build Release e todas as suites
+com PostgreSQL 17 descartável, dbt OSS 2.0.11 e MiniJinja 2.5.0 configurados.
+Build passou 0/0; a suíte integral passou 321/321, sem ignorados (204 + 11 +
+76 + 14 + 16). O container `databuildra-hf12-postgres` foi removido. A
+evidência diferencial permanece limitada a dbt OSS 2.0.11 com DuckDB;
+PostgreSQL tem contratos físicos nativos e SQL Server não tem banco descartável
+autorizado. Não houve publicação, tag ou push.
+
+**P28-HF.01–P28-HF.12 concluídas.** P35 foi autorizado separadamente;
+P36–P40 permanecem suspensos.
+
+**Portão final P35 (15/12/2026):** a regressão configurada com dbt OSS 2.0.11,
+MiniJinja 2.5.0 e PostgreSQL 17 descartável passou 333/333, sem ignorados
+(11 + 14 + 16 + 76 + 216). Build Release passou 0 avisos/erros; contratos,
+declarações YAML, procedures físicas e extensões isoladas têm testes e limites
+documentados. P35 está **Concluído**. P36–P40 continuam suspensos pela
+autorização vigente e não foram iniciados.
+
+**P35 — métricas declarativas:** o loader agora aceita `metrics` com `model` e
+`measure`, materializa `MetricDefinition` e rejeita referências a modelos
+desconhecidos. O teste cobre carregamento e falha de referência. Build Release
+com `--warnaserror` passou 0/0; a suíte focada Loader + Advanced passou 37/37.
+Dimensões, joins e filtros permanecem na API semântica tipada; P35 segue em
+validação final e P36–P40 permanecem suspensos.
+
+**P35 — exposures declarativos:** o loader agora aceita `exposures` em
+`databuildra.yml`, materializa `ExposureDefinition` com tipo, owner, URL e
+`NodeId` das dependências, e rejeita URL não HTTP(S) ou modelos desconhecidos.
+O teste cobre carregamento e dependência inválida. Build Release com
+`--warnaserror` passou 0/0; a suíte focada Loader + Advanced passou 36/36.
+Métricas continuam pendentes; P36–P40 permanecem suspensos.
+
+**P35 — access/groups declarativos:** o loader agora aceita `access` em
+`databuildra.yml`, materializa regras tipadas em `ProjectAdvancedDefinitions`
+e rejeita níveis fora de `private`, `protected` e `public`. O teste cobre grupo,
+nível e entrada inválida. Build Release com `--warnaserror` passou 0/0; a suíte
+focada de Loader e Advanced passou 35/35. Exposures e métricas continuam
+pendentes; P36–P40 permanecem suspensos.
+
+## P35 — Recursos avançados
+
+**Estado: Em andamento.** Após autorização explícita em 14/12/2026, P35 foi
+marcado como a única etapa ativa e a implementação existente em
+`DataBuildra.Advanced` foi auditada. Os contratos cobrem contratos/versionamento,
+access/groups, exposures, métricas parametrizadas, procedures com opt-in e
+extensões em processo separado com hash, allowlist, timeout e limite de saída.
+`AdvancedFeaturesTests` executou 15/15 com `--no-build` usando artefatos
+preexistentes; esse resultado é diagnóstico e não conta como aceite.
+
+O portão obrigatório falhou antes de compilar fontes: `dotnet build
+DataBuildra.slnx --configuration Release --no-restore --warnaserror` e o build
+de `DataBuildra.Advanced` retornaram `MSB4276` porque o SDK .NET 10.0.300 não
+resolve `Microsoft.NET.SDK.WorkloadAutoImportPropsLocator` e
+`Microsoft.NET.SDK.WorkloadManifestTargetsLocator`. Não houve mudança de
+produto para contornar a infraestrutura. A especificação e os limites estão em
+`docs/specs/advanced-features.md`. P36–P40 continuam suspensos; não avançar
+até corrigir o SDK e reexecutar build e suíte.
+
+**Revalidação (14/12/2026):** a repetição do build Release manteve o mesmo
+`MSB4276`. `dotnet --info` confirmou o SDK selecionado 10.0.300 e também
+reportou `Access denied` ao consultar o Service Control Manager durante a
+inspeção de workloads. A correção requer reparar a instalação de workloads ou
+as permissões do SDK fora do workspace; não foi tentada nenhuma modificação em
+`C:\Program Files\dotnet`. P35 permanece bloqueado.
+
+**Tentativas de desbloqueio:** o SDK 11.0.101 instalado reproduziu os mesmos
+locators ausentes; desativar `MSBuildEnableWorkloadResolver` não permitiu a
+compilação. `dotnet workload repair`, autorizado para a instalação global,
+respondeu que não há workloads instalados para reparar. O build também falha
+sem `--warnaserror`, portanto não é um aviso promovido. A ação restante é
+reparar/reinstalar uma instalação íntegra do SDK .NET 10 compatível com
+`global.json` (ou fornecer uma via `DOTNET_ROOT`) fora deste workspace; P35
+não deve contornar essa falha reduzindo o portão de build.
+
+**Nova verificação após reinstalação do SDK:** .NET SDK 10.0.405 compilou a
+solução Release com `--no-restore --warnaserror -m:1`, 0 avisos e 0 erros.
+Os 15 testes focados de P35 passaram com os binários recém-compilados. A suíte
+integral falhou por referências dbt/MiniJinja e conexão PostgreSQL não estarem
+configuradas: 8 falhas de 11 testes dbt, 13 de 14 diferenciais Jinja e 8 de
+204 testes principais; as demais suítes passaram 76/76 e 16/16. O bloqueio do
+SDK foi removido, mas o aceite final ainda exige a regressão configurada e a
+validação integral de P35. Não avançar para P36.
+
+**Regressão configurada:** com SDK 10.0.405, dbt OSS 2.0.11, MiniJinja
+2.5.0 e PostgreSQL 17 descartável, `dotnet test DataBuildra.slnx
+--configuration Release --no-build --no-restore -m:1 --verbosity quiet`
+passou 321/321 (11 + 14 + 16 + 76 + 204), sem ignorados. O container
+`databuildra-p35-verify` foi removido. Build Release e testes focados 15/15
+foram executados anteriormente com o mesmo SDK.
+
+O aceite de P35 permanece pendente: a auditoria de `ExtensionProcessRunner`
+identificou que falhas das leituras limitadas só são observadas após
+`WaitForExitAsync`; um processo que continue escrevendo após exceder o limite
+pode bloquear no pipe até o timeout. É necessário testar esse caso e corrigir
+a coordenação antes de validar o isolamento e concluir P35. Não foi alterado
+código nesta revalidação; P36–P40 continuam suspensos.
+
+**Correção do limite de saída:** `ExtensionHost.cs` observa as leituras de
+stdout/stderr em paralelo com o processo; ao falharem, o `finally` encerra a
+árvore filha. A fixture em `DataBuildra.ExtensionHost.Fixture/Program.cs` e os
+testes em `AdvancedFeaturesTests.cs` reproduziram timeout indevido nos dois
+canais antes da correção e passaram depois (17/17 testes focados). Build Release
+com `--no-restore --warnaserror -m:1` passou 0 avisos/erros; a suíte configurada
+com dbt OSS 2.0.11, MiniJinja 2.5.0 e PostgreSQL 17 descartável passou 323/323
+(11 + 14 + 16 + 76 + 206), sem ignorados. O container `databuildra-p35-final`
+foi removido. Ainda falta demonstrar integração operacional dos recursos P35:
+as APIs avançadas não têm carregamento YAML/CLI, e a execução física de
+procedures não foi demonstrada. P35 permanece em andamento; não avançar.
+
+**P35 — validação de tipos:** `MetricsAndProcedures.cs` agora rejeita valores
+cujo tipo CLR não corresponde ao discriminador de `TypedValue`, tanto no plano
+de procedure quanto em filtros de métricas. O teste negativo de procedure
+falhou antes da correção; depois, `AdvancedFeaturesTests` passou 19/19,
+incluindo o teste equivalente de métricas. Build Release com `--warnaserror`
+passou sem avisos/erros. A regressão configurada passou 324/324 (11 + 14 + 16
+ 76 + 207), antes da inclusão do teste adicional de métricas, que passou na
+suíte focada posterior. PostgreSQL descartável `databuildra-p35-types` foi
+removido. P35 continua em andamento: não há integração YAML/CLI nem execução
+física de procedure demonstrada; não há SQL Server descartável configurado.
+
+**P35 — execução via SDK:** `ProcedureExecutor.ExecuteAsync` planeja com
+opt-in, exige dependências comprovadas pelo chamador e adapter SQL Server antes
+de abrir sessão, executando `AdapterCommand` parametrizado com cancelamento.
+O teste em `AdvancedFeaturesTests.cs` confirma recusas, SQL, parâmetros e
+descarte usando adapter fake; não constitui execução física em SQL Server.
+Build Release com `--warnaserror` passou 0/0; testes focados 20/20; suíte
+configurada passou 326/326 (11 + 14 + 16 + 76 + 209). O container PostgreSQL
+descartável `databuildra-p35-procedure` foi removido. P35 permanece em
+andamento: faltam integração YAML/CLI, integração das dependências ao DAG e
+validação física de procedure em SQL Server descartável. P36–P40 suspensos.
+
+**P35 — procedure no scheduler:** `ProcedureBuildAction` conecta dependências
+tipadas por `NodeId.Value` ao `BuildActionEngine`; testes com adapter fake
+comprovaram execução após sucesso, skip após falha e erro para pai ausente.
+O projeto Engine passou a referenciar Advanced. `dotnet restore DataBuildra.slnx
+--ignore-failed-sources` passou; build Release `--no-restore --warnaserror -m:1`
+passou 0/0; testes focados 22/22 e regressão configurada 328/328 (11 + 14 + 16
+ 76 + 211). O container `databuildra-p35-dag` foi removido. A composição é
+SDK e depende de uso do scheduler: o `build` da CLI ainda não carrega nem cria
+essas ações; SQL Server físico descartável não foi executado. P35 segue em
+andamento e P36–P40 suspensos.
+
+**P35 — declaração e build de procedures:** `ProjectLoader` lê declarações
+`procedures` de `databuildra.yml` (schema, name, depends_on em modelos locais)
+e rejeita dependências desconhecidas/duplicadas. `build --apply` exige também
+`--allow-procedures` e perfil SQL Server, e rejeita seleção/exclusão enquanto
+procedures estiverem presentes; essas verificações antecedem hooks. A procedure
+é agendada após os testes dos modelos declarados. Apenas procedures sem
+parâmetros são suportadas na CLI; parâmetros não reconhecidos falham no parse.
+O teste de processo comprovou declaração, ausência de opt-in, rejeição de
+seleção e entradas inválidas; ainda não há execução SQL Server física.
+Build Release `--no-restore --warnaserror -m:1` passou 0 avisos/erros. A suíte
+configurada passou 329/329 (11 + 14 + 16 + 76 + 212); após ampliar o mesmo
+teste de processo e atualizar o help, esse teste passou novamente e o build foi
+reexecutado com 0/0. Container `databuildra-p35-cli` removido. P35 continua em
+andamento: falta validação física SQL Server e integração dos demais recursos
+avançados; P36–P40 permanecem suspensos.

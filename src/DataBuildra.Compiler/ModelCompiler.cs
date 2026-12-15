@@ -215,37 +215,60 @@ public static class NativeTemplateRenderer
 
 public static class ModelCompiler
 {
-    public static IReadOnlyList<CompiledModel> Compile(Project project)
+    public static IReadOnlyList<CompiledModel> Compile(Project project, IReadOnlyDictionary<string, Relation>? deferredRelations = null, string adapterName = "sqlserver", DbtJinjaCompilationOptions? compilation = null, bool allowRuntimePlanning = false)
     {
-        var models = project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
-        var rendered = project.Models.ToDictionary(model => model.Name, model =>
+        var discoveryRelations = project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
+        if (deferredRelations is not null)
+            foreach (var (name, relation) in deferredRelations)
+                if (!discoveryRelations.TryAdd(name, relation)) throw new BuildException($"Deferred relation conflicts with local model: {name}.");
+        var resolvedModels = project.Models.Select(model =>
         {
-            var context = new DbtJinjaContext(DbtJinjaPhase.Compile, model.Relation, new DbtJinjaTarget(project.Profile, "sqlserver"), models, project.Sources);
-            var result = DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, context).GetAwaiter().GetResult();
+            var context = new DbtJinjaContext(DbtJinjaPhase.Compile, model.Relation, new DbtJinjaTarget(project.Profile, adapterName), discoveryRelations, project.Sources,
+                compilation?.Variables, compilation?.AllowedEnvironmentVariables, compilation?.Environment, relation => RenderRelation(relation, adapterName), configurationLayers: LayersFor(model, compilation), macros: compilation?.Macros, discoverConfiguration: true);
+            var result = DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, context, loader: compilation?.Macros.CreateLoader()).GetAwaiter().GetResult();
+            if (!result.Render.Success) throw new BuildException(result.Render.Diagnostics.First(diagnostic => diagnostic.Severity == JinjaDiagnosticSeverity.Error).Message);
+            return result.Configuration?.Apply(model) ?? model;
+        }).ToArray();
+        var localModels = resolvedModels.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
+        var models = new Dictionary<string, Relation>(localModels, StringComparer.OrdinalIgnoreCase);
+        if (deferredRelations is not null)
+            foreach (var (name, relation) in deferredRelations)
+                if (!models.TryAdd(name, relation)) throw new BuildException($"Deferred relation conflicts with local model: {name}.");
+        var rendered = resolvedModels.ToDictionary(model => model.Name, model =>
+        {
+            var context = new DbtJinjaContext(DbtJinjaPhase.Compile, model.Relation, new DbtJinjaTarget(project.Profile, adapterName), models, project.Sources,
+                compilation?.Variables, compilation?.AllowedEnvironmentVariables, compilation?.Environment, relation => RenderRelation(relation, adapterName), configurationLayers: LayersFor(model, compilation), macros: compilation?.Macros, allowRuntimePlanning: allowRuntimePlanning);
+            var result = DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, context, loader: compilation?.Macros.CreateLoader()).GetAwaiter().GetResult();
             if (!result.Render.Success) throw new BuildException(result.Render.Diagnostics.First(diagnostic => diagnostic.Severity == JinjaDiagnosticSeverity.Error).Message);
             var effectiveModel = result.Configuration?.Apply(model) ?? model;
             var sql = NormalizeSelectSql(result.Render.Output, effectiveModel.Name);
             return new CompiledModel(effectiveModel, sql, result.ModelDependencies);
         }, StringComparer.OrdinalIgnoreCase);
-        return project.Models.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase))).ToArray();
+        return resolvedModels.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase), adapterName)).ToArray();
     }
 
+    private static ImmutableArray<DbtJinjaConfigLayer> LayersFor(Model model, DbtJinjaCompilationOptions? compilation) =>
+        compilation is not null && compilation.ModelConfigurationLayers.TryGetValue(model.Name, out var layers) ? layers : [];
+
     /// <summary>Renders models with an open adapter session so dbt runtime functions observe the actual catalog.</summary>
-    public static async Task<IReadOnlyList<CompiledModel>> CompileRuntimeAsync(Project project, IDataBuildraAdapter adapter, string targetName, bool fullRefresh = false, CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<CompiledModel>> CompileRuntimeAsync(Project project, IDataBuildraAdapter adapter, string targetName, bool fullRefresh = false, IReadOnlySet<string>? selectedModels = null, DbtJinjaCompilationOptions? compilation = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(adapter);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetName);
         await using var session = await adapter.OpenSessionAsync(cancellationToken);
-        var models = project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
+        var models = compilation is null
+            ? project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase)
+            : Compile(project, adapterName: adapter.Name, compilation: compilation).ToDictionary(model => model.Model.Name, model => model.Model.Relation, StringComparer.OrdinalIgnoreCase);
         var rendered = new Dictionary<string, CompiledModel>(StringComparer.OrdinalIgnoreCase);
+        var selected = project.Models.Where(model => selectedModels is null || selectedModels.Contains(model.Name)).ToArray();
 
-        foreach (var original in project.Models)
+        foreach (var original in selected)
         {
             cancellationToken.ThrowIfCancellationRequested();
             // Resolve inline configuration offline first: it must influence is_incremental(), but must not query the database.
-            var discovery = new DbtJinjaContext(DbtJinjaPhase.Compile, original.Relation, new DbtJinjaTarget(targetName, adapter.Name), models, project.Sources, discoverConfiguration: true);
-            var discovered = await DbtJinjaRenderer.RenderAsync(original.Sql, original.Path, discovery, cancellationToken: cancellationToken);
+            var discovery = new DbtJinjaContext(DbtJinjaPhase.Compile, original.Relation, new DbtJinjaTarget(targetName, adapter.Name), models, project.Sources, compilation?.Variables, compilation?.AllowedEnvironmentVariables, compilation?.Environment, relation => RenderRelation(relation, adapter.Name), configurationLayers: LayersFor(original, compilation), macros: compilation?.Macros, discoverConfiguration: true);
+            var discovered = await DbtJinjaRenderer.RenderAsync(original.Sql, original.Path, discovery, loader: compilation?.Macros.CreateLoader(), cancellationToken: cancellationToken);
             EnsureSuccess(discovered);
             var model = discovered.Configuration?.Apply(original) ?? original;
             var relation = await session.GetRelationAsync(new AdapterRelation(model.Relation.Schema, model.Relation.Name), cancellationToken);
@@ -257,17 +280,18 @@ public static class ModelCompiler
                 new DbtJinjaTarget(targetName, adapter.Name),
                 models,
                 project.Sources,
+                compilation?.Variables, compilation?.AllowedEnvironmentVariables, compilation?.Environment, renderRelation: relation => RenderRelation(relation, adapter.Name), configurationLayers: LayersFor(model, compilation), macros: compilation?.Macros,
                 currentMaterialization: model.Materialization,
                 currentRelationExists: existsAsTable,
                 fullRefresh: refresh,
                 runQuery: (sql, token) => QueryAsJinjaValueAsync(session, sql, token));
-            var result = await DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, runtime, cancellationToken: cancellationToken);
+            var result = await DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, runtime, loader: compilation?.Macros.CreateLoader(), cancellationToken: cancellationToken);
             EnsureSuccess(result);
             var effectiveModel = result.Configuration?.Apply(model) ?? model;
             rendered.Add(effectiveModel.Name, new CompiledModel(effectiveModel, NormalizeSelectSql(result.Render.Output, effectiveModel.Name), result.ModelDependencies));
         }
 
-        return project.Models.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase))).ToArray();
+        return selected.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase), adapter.Name)).ToArray();
     }
 
     private static void EnsureSuccess(DbtJinjaRenderResult result)
@@ -314,35 +338,47 @@ public static class ModelCompiler
         return value;
     }
 
+    private static string RenderRelation(Relation relation, string adapterName) => string.Equals(adapterName, "sqlserver", StringComparison.OrdinalIgnoreCase)
+        ? relation.Sql
+        : $"\"{Identifier.Require(relation.Schema)}\".\"{Identifier.Require(relation.Name)}\"";
+
     private static bool ContainsStatementTerminator(string sql)
     {
         var quote = '\0';
+        var lineComment = false;
+        var blockComment = false;
         for (var index = 0; index < sql.Length; index++)
         {
             var current = sql[index];
-            if (quote != '\0') { if (current == quote && (index == 0 || sql[index - 1] != '\\')) quote = '\0'; continue; }
+            if (lineComment) { if (current is '\r' or '\n') lineComment = false; continue; }
+            if (blockComment) { if (current == '*' && index + 1 < sql.Length && sql[index + 1] == '/') { blockComment = false; index++; } continue; }
+            if (quote != '\0') { if (current == quote && (index + 1 >= sql.Length || sql[index + 1] != quote)) quote = '\0'; else if (current == quote) index++; continue; }
+            if (current == '-' && index + 1 < sql.Length && sql[index + 1] == '-') { lineComment = true; index++; continue; }
+            if (current == '/' && index + 1 < sql.Length && sql[index + 1] == '*') { blockComment = true; index++; continue; }
             if (current is '\'' or '"') { quote = current; continue; }
             if (current == ';') return true;
         }
         return false;
     }
 
-    private static CompiledModel ExpandEphemeral(CompiledModel node, Dictionary<string, CompiledModel> nodes, ISet<string> active)
+    private static CompiledModel ExpandEphemeral(CompiledModel node, Dictionary<string, CompiledModel> nodes, ISet<string> active, string adapterName)
     {
         var ctes = new List<(string Name, string Sql)>();
         foreach (var dependency in node.Dependencies)
-            Visit(dependency, nodes, active, ctes);
+            Visit(dependency, nodes, active, ctes, adapterName);
         if (ctes.Count == 0)
             return node;
 
         var sql = node.Sql;
         foreach (var cte in ctes)
-            sql = sql.Replace(nodes[cte.Name].Model.Relation.Sql, Identifier.Quote(cte.Name), StringComparison.OrdinalIgnoreCase);
-        var prefix = string.Join(",\n", ctes.Select(cte => $"{Identifier.Quote(cte.Name)} AS (\n{cte.Sql}\n)"));
-        return node with { Sql = $"WITH {prefix}\n{sql}" };
+            sql = sql.Replace(RenderRelation(nodes[cte.Name].Model.Relation, adapterName), QuoteCte(cte.Name, adapterName), StringComparison.OrdinalIgnoreCase);
+        var prefix = string.Join(",\n", ctes.Select(cte => $"{QuoteCte(cte.Name, adapterName)} AS (\n{cte.Sql}\n)"));
+        var body = sql.StartsWith("WITH", StringComparison.OrdinalIgnoreCase) ? sql[4..].TrimStart() : sql;
+        var separator = sql.StartsWith("WITH", StringComparison.OrdinalIgnoreCase) ? ",\n" : "\n";
+        return node with { Sql = $"WITH {prefix}{separator}{body}" };
     }
 
-    private static void Visit(string name, Dictionary<string, CompiledModel> nodes, ISet<string> active, ICollection<(string Name, string Sql)> ctes)
+    private static void Visit(string name, Dictionary<string, CompiledModel> nodes, ISet<string> active, ICollection<(string Name, string Sql)> ctes, string adapterName)
     {
         if (!nodes.TryGetValue(name, out var dependency) || dependency.Model.Materialization != Materialization.Ephemeral)
             return;
@@ -352,11 +388,12 @@ public static class ModelCompiler
             throw new BuildException($"Ephemeral dependency cycle: {name}");
 
         foreach (var parent in dependency.Dependencies)
-            Visit(parent, nodes, active, ctes);
+            Visit(parent, nodes, active, ctes, adapterName);
         var sql = dependency.Sql;
         foreach (var cte in ctes)
-            sql = sql.Replace(nodes[cte.Name].Model.Relation.Sql, Identifier.Quote(cte.Name), StringComparison.OrdinalIgnoreCase);
+            sql = sql.Replace(RenderRelation(nodes[cte.Name].Model.Relation, adapterName), QuoteCte(cte.Name, adapterName), StringComparison.OrdinalIgnoreCase);
         ctes.Add((name, sql));
         active.Remove(name);
     }
+    private static string QuoteCte(string name, string adapterName) => string.Equals(adapterName, "sqlserver", StringComparison.OrdinalIgnoreCase) ? Identifier.Quote(name) : $"\"{Identifier.Require(name)}\"";
 }

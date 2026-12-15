@@ -95,7 +95,11 @@ public static class JinjaVirtualMachine
                     case JinjaOpCode.StoreName: values[i.Name ?? throw new InvalidOperationException()] = Pop(); break;
                     case JinjaOpCode.Pop: Pop(); break;
                     case JinjaOpCode.CallFilter: Call(i, registry.InvokeFilter, includeTarget: true); break;
-                    case JinjaOpCode.CallFunction: if (i.Name is not null && (macros.ContainsKey(i.Name) || macroResolution.ContainsKey(i.Name))) CallMacro(i); else CallFunction(i); break;
+                    case JinjaOpCode.CallFunction:
+                        if (i.Name is not null && (macros.ContainsKey(i.Name) || macroResolution.ContainsKey(i.Name))) CallMacro(i);
+                        else if (i.Name is not null && values.TryGetValue(i.Name, out var globalCallable) && globalCallable.Kind == JinjaValueKind.Callable) CallGlobalCallable(i, globalCallable);
+                        else CallFunction(i);
+                        break;
                     case JinjaOpCode.CallMacro: CallMacro(i); break;
                     case JinjaOpCode.CallCaller: if (i.Operand != 0 || !values.TryGetValue("caller", out var caller)) throw new JinjaValueException("caller is only available without arguments inside a call block."); else stack.Push(caller); break;
                     case JinjaOpCode.CallValue: CallValue(i); break;
@@ -140,6 +144,7 @@ public static class JinjaVirtualMachine
         };
         void Call(JinjaInstruction instruction, Func<string, IReadOnlyList<JinjaValue>, JinjaValue> callable, bool includeTarget) { var args = new List<JinjaValue>(); for (var index = 0; index < instruction.Operand; index++) args.Add(Pop()); args.Reverse(); if (includeTarget) args.Insert(0, Pop()); stack.Push(callable(instruction.Name ?? throw new InvalidOperationException(), args)); }
         void CallFunction(JinjaInstruction instruction) { var args = new List<JinjaValue>(); for (var index = 0; index < instruction.Operand; index++) args.Add(Pop()); args.Reverse(); stack.Push(registry.InvokeFunction(instruction.Name ?? throw new InvalidOperationException(), args, instruction.ArgumentNames.IsDefault ? [] : instruction.ArgumentNames)); }
+        void CallGlobalCallable(JinjaInstruction instruction, JinjaValue callable) { var args = new List<JinjaValue>(); for (var index = 0; index < instruction.Operand; index++) args.Add(Pop()); args.Reverse(); stack.Push(callable.Callable.Invoke(args, instruction.ArgumentNames.IsDefault ? [] : instruction.ArgumentNames)); }
         void CallValue(JinjaInstruction instruction) { var args = new List<JinjaValue>(); for (var index = 0; index < instruction.Operand; index++) args.Add(Pop()); args.Reverse(); var callable = Pop(); if (callable.Kind != JinjaValueKind.Callable) throw new JinjaValueException("Jinja value is not callable."); stack.Push(callable.Callable.Invoke(args, instruction.ArgumentNames.IsDefault ? [] : instruction.ArgumentNames)); }
         void CallMacro(JinjaInstruction instruction)
         {

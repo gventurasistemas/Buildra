@@ -8,6 +8,7 @@
     <ProjectReference Include="../../src/DataBuildra.Core/DataBuildra.Core.csproj" />
     <ProjectReference Include="../../src/DataBuildra.Adapters.Abstractions/DataBuildra.Adapters.Abstractions.csproj" />
     <ProjectReference Include="../../src/DataBuildra.Adapters.DuckDb/DataBuildra.Adapters.DuckDb.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Cli/DataBuildra.Cli.csproj" />
     <PackageReference Include="DuckDB.NET.Data.Full" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

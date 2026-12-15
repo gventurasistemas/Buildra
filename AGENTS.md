@@ -18,7 +18,43 @@ Motor ELT SQL-first desenvolvido nativamente em C#/.NET 10, multiplataforma, ext
 - A autorização vigente abrange exclusivamente P28.00 a P28.30, em ordem estrita e com somente uma etapa ativa. Após o aceite documentado de uma etapa, a seguinte pode iniciar automaticamente, sem nova confirmação.
 - Antes de iniciar cada etapa, releia este arquivo, `docs/MASTER.md` e `docs/status.md`. Marque a etapa como **Em andamento**, especifique o trabalho e mantenha o P28 original em andamento até P28.30 ser comprovadamente concluída.
 - Se o build, os testes, a referência executável, credenciais ou outra dependência obrigatória falharem, corrija o que estiver no escopo da etapa atual. Quando a correção exigir iniciar uma etapa suspensa ou estiver fora do escopo, registre **Bloqueado** em `docs/status.md` e interrompa a trilha.
-- P35–P40 estão suspensos nesta autorização e não podem ser iniciados nem usados para contornar falhas da trilha P28. O diretório `../dbt-main` permanece referência exclusivamente de leitura.
+- P35–P40 ficaram suspensos durante a trilha P28; após a autorização explícita registrada em 15/12/2026, P39–P40 estão liberados em ordem estrita, com somente uma etapa ativa. O diretório `../dbt-main` permanece referência exclusivamente de leitura.
+
+## Autorização sequencial P28-HF
+
+- Após a conclusão registrada de P28.00–P28.30, a autorização vigente também
+  abrange P28-HF.01 a P28-HF.12, em ordem estrita e com somente uma etapa HF
+  ativa. Cada etapa deve investigar, especificar, testar e documentar antes da
+  seguinte; não reescreva funcionalidades corretas.
+- A auditoria HF substitui qualquer alegação de aceite P28 que sua evidência
+  refute. Testes diferenciais precisam usar as referências oficiais fixadas em
+  `docs/REFERENCE_ENVIRONMENT.md`; `../dbt-main` é somente leitura.
+- P35–P40 continuam suspensos. Não publicar, criar tag, fazer push, adicionar
+  dependência Python/Rust/dbt de runtime, ocultar retornos antecipados de testes
+  diferenciais ou contar verificações não executadas como aprovadas.
+
+## Autorização sequencial P35–P40
+
+- P35, P36, P37, P38 e P39 foram concluídos com aceite registrado. A autorização
+  explícita de 15/12/2026 liberou P40 — Auditoria de release; P40 foi concluído
+  com decisão NO-GO documentada e não há outra etapa autorizada automaticamente.
+- A autorização não permite publicação,
+  push, tag, telemetria externa padrão, dependência Python/Rust/dbt de runtime
+  ou execução em ambiente de produção.
+
+## Uso operacional de P34 — Lineage por coluna
+
+- P34 está **Concluído** e pode ser usado pelo comando existente `databuildra docs`
+  para produzir `target/lineage.json` com `column_edges` e `column_unknowns`.
+  Esse uso é permitido durante a trilha P28-HF e não reabre P34 nem cria uma
+  segunda etapa ativa.
+- A autorização de consumo não amplia o escopo de P34: a análise continua
+  offline, limitada ao subconjunto especificado em `docs/specs/column-lineage.md`.
+  Situações ambíguas ou fora desse subconjunto devem permanecer `Unknown`, sem
+  arestas de origem inventadas.
+- Alterar a implementação, o contrato público ou os limites de P34 requer uma
+  etapa P34 explicitamente autorizada e seu aceite próprio. P35–P40 permanecem
+  suspensos.
 
 ### Exceção temporária P28.00-HF01 — baseline recovery
 

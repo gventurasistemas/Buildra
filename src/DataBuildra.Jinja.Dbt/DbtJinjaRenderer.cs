@@ -11,6 +11,27 @@ public sealed record DbtJinjaTarget(string Name, string Adapter)
     public string Adapter { get; } = Identifier.Require(Adapter);
 }
 
+/// <summary>Immutable host-supplied inputs that may cross into an imported dbt template.</summary>
+public sealed class DbtJinjaCompilationOptions
+{
+    public DbtJinjaCompilationOptions(IReadOnlyDictionary<string, string>? variables = null, IReadOnlySet<string>? allowedEnvironmentVariables = null, Func<string, string?>? environment = null, DbtMacroRegistry? macros = null, IReadOnlyDictionary<string, IReadOnlyList<DbtJinjaConfigLayer>>? modelConfigurationLayers = null)
+    {
+        Variables = (variables ?? new Dictionary<string, string>(StringComparer.Ordinal)).ToImmutableDictionary(StringComparer.Ordinal);
+        AllowedEnvironmentVariables = (allowedEnvironmentVariables ?? new HashSet<string>(StringComparer.Ordinal)).ToImmutableHashSet(StringComparer.Ordinal);
+        Environment = environment ?? System.Environment.GetEnvironmentVariable;
+        Macros = macros ?? DbtMacroRegistry.Empty;
+        ModelConfigurationLayers = (modelConfigurationLayers ?? new Dictionary<string, IReadOnlyList<DbtJinjaConfigLayer>>(StringComparer.Ordinal))
+            .ToImmutableDictionary(pair => Identifier.Require(pair.Key), pair => pair.Value.ToImmutableArray(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    public ImmutableDictionary<string, string> Variables { get; }
+    public ImmutableHashSet<string> AllowedEnvironmentVariables { get; }
+    public Func<string, string?> Environment { get; }
+    public DbtMacroRegistry Macros { get; }
+    /// <summary>Declarative project/path configuration layers, indexed by model name.</summary>
+    public ImmutableDictionary<string, ImmutableArray<DbtJinjaConfigLayer>> ModelConfigurationLayers { get; }
+}
+
 public sealed class DbtJinjaContext
 {
     public DbtJinjaContext(
@@ -30,7 +51,8 @@ public sealed class DbtJinjaContext
         bool currentRelationExists = false,
         bool fullRefresh = false,
         Func<string, CancellationToken, Task<JinjaValue>>? runQuery = null,
-        bool discoverConfiguration = false)
+        bool discoverConfiguration = false,
+        bool allowRuntimePlanning = false)
     {
         CurrentRelation = currentRelation ?? throw new ArgumentNullException(nameof(currentRelation));
         Target = target ?? throw new ArgumentNullException(nameof(target));
@@ -49,6 +71,7 @@ public sealed class DbtJinjaContext
         FullRefresh = fullRefresh;
         RunQuery = runQuery;
         DiscoverConfiguration = discoverConfiguration;
+        AllowRuntimePlanning = allowRuntimePlanning;
     }
 
     public DbtJinjaPhase Phase { get; }
@@ -69,6 +92,7 @@ public sealed class DbtJinjaContext
     public Func<string, CancellationToken, Task<JinjaValue>>? RunQuery { get; }
     /// <summary>Internal first pass used only to resolve inline configuration before runtime rendering.</summary>
     public bool DiscoverConfiguration { get; }
+    public bool AllowRuntimePlanning { get; }
 
     private static ImmutableDictionary<string, TValue> Copy<TValue>(IReadOnlyDictionary<string, TValue> values) =>
         values?.ToImmutableDictionary(StringComparer.Ordinal) ?? throw new ArgumentNullException(nameof(values));
@@ -121,10 +145,17 @@ public static class DbtJinjaRenderer
             ["raise_compiler_error"] = JinjaValue.FromCallable(new ExceptionCallable(false, context)),
             ["warn"] = JinjaValue.FromCallable(new ExceptionCallable(true, context))
         });
+        foreach (var macro in (context.Macros ?? DbtMacroRegistry.Empty).Templates.Where(static macro => string.Equals(macro.Package, "project", StringComparison.OrdinalIgnoreCase)))
+            globals.TryAdd(macro.Name, JinjaValue.FromCallable((context.Macros ?? DbtMacroRegistry.Empty).CreateCallable(macro, context, limits, cancellationToken)));
+        foreach (var package in (context.Macros ?? DbtMacroRegistry.Empty).Templates.Where(static macro => !string.Equals(macro.Package, "project", StringComparison.OrdinalIgnoreCase)).GroupBy(static macro => macro.Package, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!IsTemplateIdentifier(package.Key)) continue;
+            globals.TryAdd(package.Key, JinjaValue.From(package.ToDictionary(macro => macro.Name, macro => JinjaValue.FromCallable((context.Macros ?? DbtMacroRegistry.Empty).CreateCallable(macro, context, limits, cancellationToken)), StringComparer.Ordinal)));
+        }
         var bytecode = JinjaBytecodeCompiler.Compile(parsed.Template);
         JinjaStatementExecutor statementExecutor = async (_, body, variables, token) =>
         {
-            if (context.DiscoverConfiguration) return;
+            if (context.DiscoverConfiguration || context.AllowRuntimePlanning) return;
             if (context.Phase != DbtJinjaPhase.Execute) throw new JinjaValueException("statement is only available during execution.");
             if (context.RunQuery is null) throw new JinjaValueException("No query executor is configured for this execution.");
             var statement = await JinjaVirtualMachine.ExecuteAsync(JinjaBytecodeCompiler.Compile(new JinjaTemplate(body)), variables, limits, builtins, cancellationToken: token);
@@ -199,7 +230,7 @@ public static class DbtJinjaRenderer
     private static JinjaValue RunQuery(IReadOnlyList<JinjaValue> arguments, DbtJinjaContext context, CancellationToken cancellationToken)
     {
         if (arguments.Count != 1 || arguments[0].Kind != JinjaValueKind.Text) throw new JinjaValueException("run_query requires exactly one SQL text argument.");
-        if (context.DiscoverConfiguration) return JinjaValue.None;
+        if (context.DiscoverConfiguration || context.AllowRuntimePlanning) return JinjaValue.None;
         if (context.Phase != DbtJinjaPhase.Execute) throw new JinjaValueException("run_query is only available during execution.");
         if (context.RunQuery is null) throw new JinjaValueException("No query executor is configured for this execution.");
         return context.RunQuery(arguments[0].Text, cancellationToken).GetAwaiter().GetResult();
@@ -249,4 +280,5 @@ public static class DbtJinjaRenderer
         return Text(arguments[0]);
     }
     private static string Text(JinjaValue value) => value.Kind == JinjaValueKind.Text ? value.Text : throw new JinjaValueException("Expected text argument.");
+    private static bool IsTemplateIdentifier(string value) => value.Length > 0 && (char.IsLetter(value[0]) || value[0] == '_') && value.All(character => char.IsLetterOrDigit(character) || character == '_');
 }

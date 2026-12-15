@@ -19,6 +19,7 @@ public sealed class DbtMacroRegistry
 {
     public static DbtMacroRegistry Empty { get; } = new([]);
     private readonly ImmutableDictionary<(string Package, string Name, string? Adapter), DbtMacroTemplate> templates;
+    public IEnumerable<DbtMacroTemplate> Templates => templates.Values;
 
     public DbtMacroRegistry(IEnumerable<DbtMacroTemplate> templates)
     {
@@ -36,6 +37,8 @@ public sealed class DbtMacroRegistry
     public JinjaInMemoryTemplateLoader CreateLoader() => new(templates.Values.Select(template => new JinjaTemplateSource(template.TemplateName, template.Content)));
 
     public IJinjaCallable CreateDispatcher(DbtJinjaContext context, JinjaExecutionLimits? limits, CancellationToken cancellationToken) => new Dispatcher(this, context, limits, cancellationToken);
+
+    public IJinjaCallable CreateCallable(DbtMacroTemplate template, DbtJinjaContext context, JinjaExecutionLimits? limits, CancellationToken cancellationToken) => new MacroCall(this, template, context, limits, cancellationToken);
 
     private sealed class Dispatcher(DbtMacroRegistry registry, DbtJinjaContext context, JinjaExecutionLimits? limits, CancellationToken cancellationToken) : IJinjaCallable
     {

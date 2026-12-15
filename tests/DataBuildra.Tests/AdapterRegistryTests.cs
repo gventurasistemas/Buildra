@@ -21,4 +21,43 @@ public sealed class AdapterRegistryTests
         Assert.Throws<BuildException>(() => registry.Create("unknown", new AdapterFactoryOptions("x", 30)));
         Assert.Throws<BuildException>(() => new AdapterRegistry([new DuckDbAdapterFactory(), new DuckDbAdapterFactory()]));
     }
+
+    [Fact]
+    public async Task ResolvesAnAdditionalResourceCapableAdapterWithoutHostTypeBranches()
+    {
+        var registry = new AdapterRegistry([new TestAdapterFactory()]);
+        var adapter = registry.Create("testadapter", new AdapterFactoryOptions("test", 30));
+
+        var seed = Assert.IsAssignableFrom<ISeedAdapter>(adapter);
+        var snapshot = Assert.IsAssignableFrom<ISnapshotAdapter>(adapter);
+        var freshness = Assert.IsAssignableFrom<IFreshnessAdapter>(adapter);
+        await seed.ReplaceSeedAsync(new SeedDocument("orders", ["id"], [["1"]], "hash"), "analytics", default);
+        await snapshot.ApplySnapshotAsync("snap", "history", "SELECT 1", "id", "checksum", SnapshotDeletePolicy.Ignore, SnapshotStrategy.Check, default);
+        Assert.Null(await freshness.GetFreshnessAsync(new SourceDefinition("raw.orders", new Relation("raw", "orders"), new FreshnessPolicy("loaded_at", TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2))), default));
+    }
+
+    private sealed class TestAdapterFactory : IAdapterFactory
+    {
+        public string Name => "testadapter";
+        public IDataBuildraAdapter Create(AdapterFactoryOptions options) => new TestAdapter();
+    }
+
+    private sealed class TestAdapter : IDataBuildraAdapter, ISeedAdapter, ISnapshotAdapter, IFreshnessAdapter
+    {
+        public string Name => "testadapter";
+        public Version ContractVersion => AdapterContract.Version;
+        public AdapterCapabilities Capabilities { get; } = new(true, true, true, true, true, true, true, true);
+        public IAdapterDialect Dialect { get; } = new TestDialect();
+        public ValueTask<IAdapterSession> OpenSessionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task ReplaceSeedAsync(SeedDocument seed, string schema, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task ApplySnapshotAsync(string schema, string table, string sourceSql, string uniqueKey, string changeColumn, SnapshotDeletePolicy deletionPolicy, SnapshotStrategy strategy, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<DateTimeOffset?> GetFreshnessAsync(SourceDefinition source, CancellationToken cancellationToken) => Task.FromResult<DateTimeOffset?>(null);
+    }
+
+    private sealed class TestDialect : IAdapterDialect
+    {
+        public string Name => "testadapter";
+        public string QuoteIdentifier(string identifier) => $"[{Identifier.Require(identifier)}]";
+        public string RenderRelation(AdapterRelation relation) => $"{QuoteIdentifier(relation.Schema)}.{QuoteIdentifier(relation.Name)}";
+    }
 }

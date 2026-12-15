@@ -2,6 +2,11 @@
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/DataBuildra.Jinja/DataBuildra.Jinja.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Core/DataBuildra.Core.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Compiler/DataBuildra.Compiler.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Graph/DataBuildra.Graph.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Engine/DataBuildra.Engine.csproj" />
+    <ProjectReference Include="../../src/DataBuildra.Adapters.Abstractions/DataBuildra.Adapters.Abstractions.csproj" />
   <PackageReference Include="BenchmarkDotNet" />
   </ItemGroup>
 </Project>

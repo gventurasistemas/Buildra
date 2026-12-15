@@ -6,6 +6,7 @@ using DataBuildra.Adapters.SqlServer;
 using DataBuildra.Advanced;
 using DataBuildra.Core;
 using DataBuildra.ExtensionHost.Fixture;
+using DataBuildra.Engine;
 using Xunit;
 
 namespace DataBuildra.Tests;
@@ -150,6 +151,83 @@ public sealed class AdvancedFeaturesTests
     }
 
     [Fact]
+    public void ProcedurePlannerRejectsForgedTypedValues()
+    {
+        var definition = new ProcedureDefinition(new AdapterRelation("ops", "refresh_cube"), [],
+            [new ProcedureParameterDefinition("force", TypedValueKind.Boolean, true)]);
+        var arguments = ImmutableDictionary<string, TypedValue>.Empty.Add("force", new TypedValue(TypedValueKind.Boolean, "not a boolean"));
+        Assert.Throws<BuildException>(() => ProcedurePlanner.Plan(definition, arguments, new AdvancedExecutionPolicy(true, false)));
+    }
+
+    [Fact]
+    public async Task ProcedureExecutorRequiresPolicyDependenciesAndSqlServerBeforeOpeningSession()
+    {
+        var dependency = new NodeId("sales", NodeKind.Model, "orders");
+        var definition = new ProcedureDefinition(new AdapterRelation("ops", "refresh_cube"), [dependency],
+            [new ProcedureParameterDefinition("force", TypedValueKind.Boolean, true)]);
+        var arguments = ImmutableDictionary<string, TypedValue>.Empty.Add("force", TypedValue.Boolean(true));
+        var adapter = new ProcedureTestAdapter("sqlserver");
+        await Assert.ThrowsAsync<BuildException>(() => ProcedureExecutor.ExecuteAsync(adapter, definition, arguments, AdvancedExecutionPolicy.DenyAll, [dependency], CancellationToken.None));
+        await Assert.ThrowsAsync<BuildException>(() => ProcedureExecutor.ExecuteAsync(adapter, definition, arguments, new AdvancedExecutionPolicy(true, false), [], CancellationToken.None));
+        var other = new ProcedureTestAdapter("postgres");
+        await Assert.ThrowsAsync<BuildException>(() => ProcedureExecutor.ExecuteAsync(other, definition, arguments, new AdvancedExecutionPolicy(true, false), [dependency], CancellationToken.None));
+        Assert.Equal(0, adapter.OpenCount);
+        Assert.Equal(0, other.OpenCount);
+        var result = await ProcedureExecutor.ExecuteAsync(adapter, definition, arguments, new AdvancedExecutionPolicy(true, false), [dependency], CancellationToken.None);
+        Assert.Equal(1, result.AffectedRows);
+        Assert.Equal("EXEC [ops].[refresh_cube] @force = @p0", adapter.Command!.Sql);
+        Assert.Equal(true, Assert.Single(adapter.Command.Parameters).Value);
+        Assert.True(adapter.Disposed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcedureBuildActionFollowsDependencyOutcome(bool failParent)
+    {
+        var parent = new NodeId("sales", NodeKind.Model, "orders");
+        var adapter = new ProcedureTestAdapter("sqlserver");
+        var definition = new ProcedureDefinition(new AdapterRelation("ops", "refresh_cube"), [parent], []);
+        var procedure = ProcedureBuildAction.Create("procedure:refresh", adapter, definition,
+            ImmutableDictionary<string, TypedValue>.Empty, new AdvancedExecutionPolicy(true, false));
+        var actions = new[]
+        {
+            new BuildActionNode(parent.Value, [], _ => failParent ? Task.FromException(new BuildException("failed")) : Task.CompletedTask),
+            procedure
+        };
+        var results = await BuildActionEngine.RunAsync(actions, 2, false, CancellationToken.None);
+        Assert.Equal(failParent ? NodeStatus.Skipped : NodeStatus.Success, results.Single(x => x.Name == procedure.Name).Status);
+        Assert.Equal(failParent ? 0 : 1, adapter.OpenCount);
+        await Assert.ThrowsAsync<BuildException>(() => BuildActionEngine.RunAsync([procedure], 1, false, CancellationToken.None));
+    }
+
+    private sealed class ProcedureTestAdapter(string name) : IDataBuildraAdapter, IAdapterSession
+    {
+        public string Name => name;
+        public Version ContractVersion => AdapterContract.Version;
+        public AdapterCapabilities Capabilities => AdapterCapabilities.None;
+        public IAdapterDialect Dialect => new SqlServerDialect();
+        public int OpenCount { get; private set; }
+        public bool Disposed { get; private set; }
+        public AdapterCommand? Command { get; private set; }
+        public ValueTask<IAdapterSession> OpenSessionAsync(CancellationToken cancellationToken) { cancellationToken.ThrowIfCancellationRequested(); OpenCount++; return ValueTask.FromResult<IAdapterSession>(this); }
+        public ValueTask<AdapterCommandResult> ExecuteAsync(AdapterCommand command, CancellationToken cancellationToken) { cancellationToken.ThrowIfCancellationRequested(); Command = command; return ValueTask.FromResult(new AdapterCommandResult(1)); }
+        public ValueTask<ImmutableArray<AdapterRow>> QueryAsync(AdapterCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<CatalogRelation?> GetRelationAsync(AdapterRelation relation, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<IAdapterTransaction> BeginTransactionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
+    }
+
+    [Fact]
+    public void MetricCompilerRejectsForgedTypedValues()
+    {
+        var query = new MetricQuery("revenue", [],
+            [new MetricFilter("status", MetricFilterOperator.Equal, new TypedValue(TypedValueKind.Boolean, "not a boolean"))]);
+        Assert.Throws<BuildException>(() => MetricSqlCompiler.Compile(
+            SalesSemanticModel(JoinCardinality.ManyToOne), new MetricDefinition("revenue", "orders", "amount"), query, new SqlServerDialect()));
+    }
+
+    [Fact]
     public async Task ExtensionRunsOutOfProcessWithHashAndEnvironmentAllowlist()
     {
         var fixture = typeof(ExtensionHostMarker).Assembly.Location;
@@ -203,6 +281,23 @@ public sealed class AdvancedFeaturesTests
         var slow = new ExtensionDefinition("slow", AdvancedContract.Version, dotnet, [fixture], Path.GetDirectoryName(fixture)!, TimeSpan.FromMilliseconds(200), 4096, []);
         var error = await Assert.ThrowsAsync<TimeoutException>(() => ExtensionProcessRunner.RunAsync(slow, new ExtensionRequest("sleep", parameters, []), policy, CancellationToken.None));
         Assert.Contains("timed out", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("flood_stdout")]
+    [InlineData("flood_stderr")]
+    public async Task ExtensionOutputLimitStopsFloodWithoutWaitingForTimeout(string operation)
+    {
+        var fixture = typeof(ExtensionHostMarker).Assembly.Location;
+        var dotnet = DotNetHostPath();
+        var root = Path.GetDirectoryName(fixture)!;
+        var definition = new ExtensionDefinition("flood", AdvancedContract.Version, dotnet, [fixture], root, TimeSpan.FromSeconds(6), 4096, []);
+        var policy = ExtensionExecutionPolicy.Create(true, [(dotnet, Sha256(dotnet))], root, new Dictionary<string, string>());
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var error = await Assert.ThrowsAsync<BuildException>(() => ExtensionProcessRunner.RunAsync(
+            definition, new ExtensionRequest(operation, ImmutableDictionary<string, TypedValue>.Empty, []), policy, CancellationToken.None));
+        Assert.Contains("output exceeds", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), "Output limit must terminate the process before its timeout.");
     }
 
     private static SemanticModelDefinition SalesSemanticModel(JoinCardinality cardinality) => new(

@@ -6,7 +6,7 @@ namespace DataBuildra.Core;
 
 public enum SnapshotDeletePolicy { Ignore, Invalidate, Tombstone }
 public enum SnapshotStrategy { Check, Timestamp }
-public sealed record SnapshotDefinition(string Name, Relation Relation, string SourceSql, string UniqueKey, string ChangeColumn, SnapshotStrategy Strategy, SnapshotDeletePolicy DeletePolicy)
+public sealed record SnapshotDefinition(string Name, Relation Relation, string SourceSql, string UniqueKey, string ChangeColumn, SnapshotStrategy Strategy, SnapshotDeletePolicy DeletePolicy, IReadOnlyList<string>? BuildDependencies = null)
 {
     public string Name { get; } = Identifier.Require(Name);
     public Relation Relation { get; } = Relation ?? throw new ArgumentNullException(nameof(Relation));
