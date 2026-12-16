@@ -13,7 +13,9 @@ Invoke-WebRequest $DbtUrl -OutFile $dbtArchive; Invoke-WebRequest $MiniJinjaUrl 
 if ((Get-FileHash $dbtArchive).Hash -ne $DbtSha256 -or (Get-FileHash $jinjaArchive).Hash -ne $MiniJinjaSha256) { throw 'Reference asset SHA-256 mismatch.' }
 $bin = Join-Path $root 'bin'; New-Item -ItemType Directory -Force $bin | Out-Null
 tar -xf $dbtArchive -C $bin; tar -xf $jinjaArchive -C $bin
-$dbt = Join-Path $bin 'dbt'; $jinja = Join-Path $bin 'minijinja-cli'
+$dbt = (Get-ChildItem $bin -Recurse -File -Filter 'dbt' | Select-Object -First 1).FullName
+$jinja = (Get-ChildItem $bin -Recurse -File -Filter 'minijinja-cli' | Select-Object -First 1).FullName
+if (-not $dbt -or -not $jinja) { throw 'Reference archives did not contain expected executables.' }
 chmod +x $dbt $jinja
 if ((& $dbt --version | Out-String) -notmatch '2\.0\.11') { throw 'Expected dbt 2.0.11' }
 if ((& $jinja --version | Out-String) -notmatch '2\.5\.0') { throw 'Expected MiniJinja 2.5.0' }
