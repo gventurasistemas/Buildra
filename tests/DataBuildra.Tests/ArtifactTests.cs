@@ -38,9 +38,10 @@ public sealed class ArtifactTests
     [InlineData("run_results.valid.json", ArtifactSchemas.RunResultsFileName)]
     public void PublicFixtureConformsToArtifactContract(string fixture, string artifactName)
     {
-        var resourceName = $"DataBuildra.Tests.Fixtures.Artifacts.{fixture}";
-        using var stream = typeof(ArtifactTests).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Embedded artifact fixture '{resourceName}' is missing.");
+        var resourceName = typeof(ArtifactTests).Assembly.GetManifestResourceNames()
+            .SingleOrDefault(name => name.EndsWith($"Fixtures.Artifacts.{fixture}", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"Embedded artifact fixture '{fixture}' is missing.");
+        using var stream = typeof(ArtifactTests).Assembly.GetManifestResourceStream(resourceName)!;
         using var reader = new StreamReader(stream);
         var content = reader.ReadToEnd();
 
