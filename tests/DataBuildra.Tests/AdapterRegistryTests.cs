@@ -3,6 +3,9 @@ using DataBuildra.Adapters.DuckDb;
 using DataBuildra.Adapters.PostgreSql;
 using DataBuildra.Adapters.SqlServer;
 using DataBuildra.Core;
+using DataBuildra.Sdk;
+using DataBuildra.Cli;
+using AdapterFactory = DataBuildra.Adapters.Abstractions.IAdapterFactory;
 using Xunit;
 
 namespace DataBuildra.Tests;
@@ -36,10 +39,25 @@ public sealed class AdapterRegistryTests
         Assert.Null(await freshness.GetFreshnessAsync(new SourceDefinition("raw.orders", new Relation("raw", "orders"), new FreshnessPolicy("loaded_at", TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2))), default));
     }
 
-    private sealed class TestAdapterFactory : IAdapterFactory
+    [Fact]
+    public void CliHostComposesExplicitPluginAdapterWithoutAutomaticDiscovery()
+    {
+        var registry = PluginHost.CreateAdapterRegistry([new TestPlugin()]);
+
+        Assert.Contains("testadapter", registry.Names);
+        Assert.IsType<TestAdapter>(registry.Create("testadapter", new AdapterFactoryOptions("test", 30)));
+    }
+
+    private sealed class TestAdapterFactory : AdapterFactory
     {
         public string Name => "testadapter";
         public IDataBuildraAdapter Create(AdapterFactoryOptions options) => new TestAdapter();
+    }
+
+    private sealed class TestPlugin : IDataBuildraPlugin
+    {
+        public PluginDescriptor Descriptor { get; } = new("test_plugin", "tests", PluginContract.Version);
+        public void Register(IPluginRegistry registry) => registry.RegisterAdapter("testadapter", new TestAdapterFactory());
     }
 
     private sealed class TestAdapter : IDataBuildraAdapter, ISeedAdapter, ISnapshotAdapter, IFreshnessAdapter

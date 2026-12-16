@@ -62,7 +62,7 @@ public static class DbtProjectImporter
             throw new BuildException($"dbt target '{name}' was not found.");
         var config = Mapping(output, "profiles.yml");
         var type = RequiredScalar(config, "type", "profiles.yml");
-        return new DbtImportedTarget(name, type, OptionalScalar(config, "schema"), OptionalScalar(config, "database"), OptionalScalar(config, "path"));
+        return new DbtImportedTarget(name, type, OptionalScalar(config, "schema"), OptionalScalar(config, "database"), OptionalScalar(config, "path"), ScalarMap(config));
     }
 
     private static IEnumerable<DbtImportedSource> ImportSources(Dictionary<string, YamlNode> document)
@@ -205,7 +205,7 @@ public static class DbtProjectImporter
 }
 
 public sealed record DbtImportedProject(string Root, string Name, string Profile, DbtImportedTarget Target, ImmutableArray<string> ModelPaths, ImmutableArray<string> SeedPaths, ImmutableArray<string> MacroPaths, ImmutableArray<string> SnapshotPaths, ImmutableArray<string> TestPaths, ImmutableDictionary<string, string> Vars, ImmutableArray<string> Tags, ImmutableArray<DbtImportedSource> Sources, ImmutableArray<DbtImportedModel> Models, ImmutableArray<DbtImportedTest> Tests, ImmutableArray<DbtImportedResourceConfig> Configurations, ImmutableArray<string> PropertyFiles);
-public sealed record DbtImportedTarget(string Name, string Type, string? Schema, string? Database, string? Path);
+public sealed record DbtImportedTarget(string Name, string Type, string? Schema, string? Database, string? Path, ImmutableDictionary<string, string> Settings);
 public sealed record DbtImportedSource(string Name, string? Schema, ImmutableArray<string> Tags, ImmutableArray<DbtImportedSourceTable> Tables);
 public sealed record DbtImportedSourceTable(string Name, ImmutableArray<DbtImportedTest> Tests);
 public sealed record DbtImportedModel(string Name, ImmutableArray<string> Tags, ImmutableArray<DbtImportedTest> Tests, ImmutableArray<DbtImportedColumn> Columns);

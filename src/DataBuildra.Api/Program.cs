@@ -1,4 +1,5 @@
 using DataBuildra.Api;
+using DataBuildra.Worker;
 using System.Diagnostics;
 using DataBuildra.Scheduler;
 using Microsoft.AspNetCore.Authentication;
@@ -30,12 +31,15 @@ if (string.IsNullOrWhiteSpace(connectionString))
 {
     builder.Services.AddSingleton<IMetadataStore, InMemoryMetadataStore>();
     builder.Services.AddSingleton<IProjectInsightsStore, InMemoryProjectInsightsStore>();
+    builder.Services.AddSingleton<IRunQueue, InMemoryRunQueue>();
 }
 else
 {
     builder.Services.AddSingleton<IMetadataStore>(_ => new PostgresMetadataStore(connectionString));
     builder.Services.AddSingleton<IProjectInsightsStore>(_ => new PostgresProjectInsightsStore(connectionString));
+    builder.Services.AddSingleton<IRunQueue>(_ => new PostgresRunQueue(connectionString));
 }
+builder.Services.AddSingleton<IRunDispatcher, QueueRunDispatcher>();
 
 var app = builder.Build();
 app.UseAuthentication();
@@ -53,7 +57,11 @@ app.MapOpenApi();
 
 app.MapGet("/api/v1/health", () => Results.Ok(new { status = "ok" }));
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
-app.MapGet("/health/ready", (IMetadataStore store) => Results.Ok(new { status = "ready", metadata = store.GetType().Name }));
+app.MapGet("/health/ready", async (IMetadataStore store, CancellationToken cancellationToken) =>
+{
+    try { return store is PostgresMetadataStore && !await store.CheckHealthAsync(cancellationToken) ? Results.StatusCode(503) : Results.Ok(new { status = "ready", metadata = store.GetType().Name }); }
+    catch (Exception) { return Results.StatusCode(503); }
+});
 if (observabilityEnabled)
 {
     app.Use(async (context, next) =>
@@ -152,7 +160,10 @@ projects.MapGet("/", async (HttpRequest request, IAuditStore audit, IMetadataSto
 {
     if (ApiSecurity.Authorize(request, null, audit, out var principal) is { } denied) return denied;
     var all = await store.ListProjectsAsync(cancellationToken);
-    return Results.Ok(principal!.IsAdministrator ? all : all.Where(x => principal.ProjectIds.Contains(x.Id)));
+    var visible = principal!.IsAdministrator ? all : all.Where(x => principal.ProjectIds.Contains(x.Id));
+    if (!request.Query.ContainsKey("limit") && !request.Query.ContainsKey("cursor")) return Results.Ok(visible);
+    try { var page = ApiPagination.Parse(request); return Results.Ok(ApiPagination.Slice(visible, page.Limit, x => x.CreatedAtUtc, x => x.Id, page.Before, page.BeforeId)); }
+    catch (ArgumentException exception) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cursor"] = [exception.Message] }); }
 });
 projects.MapPost("/", async (HttpRequest httpRequest, IAuditStore audit, CreateProjectRequest request, IMetadataStore store, CancellationToken cancellationToken) =>
 {
@@ -163,11 +174,18 @@ projects.MapPost("/", async (HttpRequest httpRequest, IAuditStore audit, CreateP
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["Informe um nome entre 1 e 120 caracteres."] });
     }
 
-    var project = await store.CreateProjectAsync(name, cancellationToken);
+    string? projectRoot = null;
+    if (!string.IsNullOrWhiteSpace(request.ProjectRoot))
+    {
+        try { projectRoot = ProjectRootPolicy.Validate(request.ProjectRoot); }
+        catch (ArgumentException exception) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["projectRoot"] = [exception.Message] }); }
+    }
+
+    var project = await store.CreateProjectAsync(name, cancellationToken, projectRoot);
     audit.Record(new(httpRequest.Headers["X-DataBuildra-User"].ToString(), "project.created", project.Id, DateTimeOffset.UtcNow)); return Results.Created($"/api/v1/projects/{project.Id}", project);
 });
 
-app.MapPost("/api/v1/runs", async (HttpRequest httpRequest, IAuditStore audit, CreateRunRequest request, IMetadataStore store, CancellationToken cancellationToken) =>
+app.MapPost("/api/v1/runs", async (HttpRequest httpRequest, IAuditStore audit, CreateRunRequest request, IMetadataStore store, IRunDispatcher dispatcher, CancellationToken cancellationToken) =>
 {
     if (ApiSecurity.Authorize(httpRequest, request.ProjectId, audit, out _) is { } denied) return denied;
     if (request.ProjectId == Guid.Empty || string.IsNullOrWhiteSpace(request.IdempotencyKey) || request.IdempotencyKey.Length > 128)
@@ -180,18 +198,25 @@ app.MapPost("/api/v1/runs", async (HttpRequest httpRequest, IAuditStore audit, C
     }
 
     var run = await store.CreateRunAsync(request.ProjectId, request.IdempotencyKey, cancellationToken);
-    return run is null ? Results.NotFound() : Results.Accepted($"/api/v1/runs/{run.Id}", run);
+    if (run is null) return Results.NotFound();
+    var projectRoot = (await store.ListProjectsAsync(cancellationToken)).Single(project => project.Id == request.ProjectId).ProjectRoot;
+    await dispatcher.DispatchAsync(run, projectRoot, cancellationToken);
+    return Results.Accepted($"/api/v1/runs/{run.Id}", run);
 });
 app.MapGet("/api/v1/projects/{projectId:guid}/runs", async (HttpRequest request, IAuditStore audit, Guid projectId, IMetadataStore store, CancellationToken cancellationToken) =>
 {
     if (ApiSecurity.Authorize(request, projectId, audit, out _) is { } denied) return denied;
-    return Results.Ok(await store.ListRunsAsync(projectId, cancellationToken));
+    var all = await store.ListRunsAsync(projectId, cancellationToken);
+    try { var page = ApiPagination.Parse(request); return Results.Ok(ApiPagination.Slice(all, page.Limit, x => x.CreatedAtUtc, x => x.Id, page.Before, page.BeforeId)); }
+    catch (ArgumentException exception) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cursor"] = [exception.Message] }); }
 });
-app.MapPost("/api/v1/runs/{runId:guid}/cancel", async (HttpRequest request, IAuditStore audit, Guid runId, IMetadataStore store, CancellationToken cancellationToken) =>
+app.MapPost("/api/v1/runs/{runId:guid}/cancel", async (HttpRequest request, IAuditStore audit, Guid runId, IMetadataStore store, IRunDispatcher dispatcher, CancellationToken cancellationToken) =>
 {
     var run = await store.GetRunAsync(runId, cancellationToken); if (run is null) return Results.NotFound();
     if (ApiSecurity.Authorize(request, run.ProjectId, audit, out _) is { } denied) return denied;
-    var cancelled = await store.CancelRunAsync(runId, cancellationToken); return cancelled is null ? Results.Conflict() : Results.Ok(cancelled);
+    var cancelled = await store.CancelRunAsync(runId, cancellationToken); if (cancelled is null) return Results.Conflict();
+    await dispatcher.CancelAsync(runId, cancellationToken);
+    return Results.Ok(cancelled);
 });
 
 app.MapGet("/api/v1/runs/{runId:guid}/events", async (HttpRequest request, IAuditStore audit, Guid runId, IMetadataStore store, HttpResponse response, CancellationToken cancellationToken) =>

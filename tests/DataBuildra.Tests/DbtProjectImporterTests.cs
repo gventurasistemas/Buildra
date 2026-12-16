@@ -47,6 +47,46 @@ public sealed class DbtProjectImporterTests
         Assert.Equal("Only scalar dbt vars and test arguments are supported.", error.Message);
     }
 
+    [Fact]
+    public void RejectsDatabasePathInSiblingWithSamePrefix()
+    {
+        using var fixture = new DbtFixture();
+        var sibling = Path.GetFileName(fixture.Root) + "-outside";
+        File.WriteAllText(Path.Combine(fixture.Root, "profiles.yml"),
+            "warehouse:\n  target: dev\n  outputs:\n    dev: { type: duckdb, path: '../" + sibling + "/data.duckdb', schema: analytics }\n");
+        var error = Assert.Throws<BuildException>(() => DbtProjectLoader.Load(fixture.Root));
+        Assert.Equal("dbt DuckDB path escapes the project directory.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("postgres", "postgres", "Host=localhost;Port=1433;Database=warehouse;Username=alice;Password=secret;Search Path=analytics")]
+    [InlineData("sqlserver", "sqlserver", "Server=localhost,1433;Database=warehouse;User ID=alice;Password=secret;Encrypt=True;TrustServerCertificate=False")]
+    public void BuildsExecutableServerProfile(string type, string expectedAdapter, string expectedConnection)
+    {
+        using var fixture = new DbtFixture();
+        File.WriteAllText(Path.Combine(fixture.Root, "profiles.yml"), $"warehouse:\n  target: dev\n  outputs:\n    dev: {{ type: {type}, host: localhost, server: localhost, port: 1433, database: warehouse, dbname: warehouse, user: alice, password: secret, schema: analytics }}\n");
+
+        var loaded = DbtProjectLoader.Load(fixture.Root);
+
+        Assert.Equal(expectedAdapter, loaded.Profile.Adapter);
+        Assert.Equal(expectedConnection, loaded.ConnectionString);
+    }
+
+    [Fact]
+    public void ResolvesAllowedEnvironmentVariablesWithoutLoggingSecrets()
+    {
+        const string variable = "DATABUILDRA_P411_PASSWORD";
+        Environment.SetEnvironmentVariable(variable, "secret");
+        try
+        {
+            using var fixture = new DbtFixture();
+            File.WriteAllText(Path.Combine(fixture.Root, "profiles.yml"), "warehouse:\n  target: dev\n  outputs:\n    dev: { type: postgres, host: localhost, dbname: warehouse, user: alice, password: \"{{ env_var('DATABUILDRA_P411_PASSWORD') }}\", schema: analytics }\n");
+            var loaded = DbtProjectLoader.Load(fixture.Root, allowedEnvironmentVariables: new HashSet<string> { variable });
+            Assert.Contains("Password=secret", loaded.ConnectionString);
+        }
+        finally { Environment.SetEnvironmentVariable(variable, null); }
+    }
+
     private sealed class DbtFixture : IDisposable
     {
         public DbtFixture(string? vars = null)

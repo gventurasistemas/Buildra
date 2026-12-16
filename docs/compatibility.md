@@ -1,5 +1,10 @@
 # Compatibility matrix — pre-alpha
 
+P41 v2 foi autorizada em 15/12/2026. Esta autorização não amplia a
+compatibilidade declarada: a matriz continua exigindo evidência por versão,
+adapter e cenário, e o escopo diferencial comprovado permanece dbt OSS 2.0.11
+com DuckDB conforme as limitações abaixo.
+
 Last updated: 14/12/2026. No broad dbt compatibility is claimed. P28.01 audit is recorded in `docs/COMPATIBILITY_AUDIT.md` and its roadmap in `docs/COMPATIBILITY_ROADMAP.md`. `../dbt-main` is a read-only workspace declaring 2.0.11 but without Git metadata and divergent from the official tree. For P28.02 only, an isolated official dbt OSS 2.0.11 executable is configured for differential tests; identity, hashes and limits are in `docs/REFERENCE_ENVIRONMENT.md`. No local v1 source is available. P28-HF.01 found compatibility tests that silently return when reference configuration is absent; until P28-HF.11 removes those false-positive paths, only runs with the required environment configured count as evidence. Status definitions: `supported`, `partial`, `unsupported`, `not-tested`.
 
 | Reference | Adapter | Feature/scenario | DataBuildra state | Compatibility status | Evidence / gap |

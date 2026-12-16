@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: databuildra
       POSTGRES_PASSWORD: ${DATABUILDRA_POSTGRES_PASSWORD:?set a local development password}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:55432:5432"
     volumes:
       - metadata-data:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +15,65 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      args:
+        TARGET_PROJECT: src/DataBuildra.Api/DataBuildra.Api.csproj
+    environment:
+      DATABUILDRA_API_CONNECTION_STRING: Host=metadata;Database=databuildra;Username=databuildra;Password=${DATABUILDRA_POSTGRES_PASSWORD:?set a local development password}
+    command: ["/app/DataBuildra.Api.dll"]
+    ports:
+      - "127.0.0.1:5080:8080"
+    depends_on:
+      metadata:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      args:
+        TARGET_PROJECT: src/DataBuildra.Worker/DataBuildra.Worker.csproj
+    environment:
+      DATABUILDRA_API_CONNECTION_STRING: Host=metadata;Database=databuildra;Username=databuildra;Password=${DATABUILDRA_POSTGRES_PASSWORD:?set a local development password}
+    command: ["/app/DataBuildra.Worker.dll"]
+    depends_on:
+      metadata:
+        condition: service_healthy
+
+  scheduler:
+    build:
+      context: .
+      args:
+        TARGET_PROJECT: src/DataBuildra.Scheduler/DataBuildra.Scheduler.csproj
+    environment:
+      DATABUILDRA_API_CONNECTION_STRING: Host=metadata;Database=databuildra;Username=databuildra;Password=${DATABUILDRA_POSTGRES_PASSWORD:?set a local development password}
+    command: ["/app/DataBuildra.Scheduler.dll"]
+    depends_on:
+      metadata:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "127.0.0.1:8088:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
 
 volumes:
   metadata-data:

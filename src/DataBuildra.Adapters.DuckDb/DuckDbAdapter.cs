@@ -14,10 +14,11 @@ public sealed class DuckDbDialect : IAdapterDialect
 }
 
 /// <summary>Local, file-backed DuckDB adapter. Its connection string is supplied by the host, never inferred.</summary>
-public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter, IQualityFailureStore, IHookExecutor, ISeedAdapter, ISnapshotAdapter, IFreshnessAdapter
+public sealed class DuckDbAdapter : IDataBuildraAdapter, IAdapterMetrics, IDatabaseAdapter, IQualityFailureStore, IHookExecutor, ISeedAdapter, IStreamingSeedAdapter, ISnapshotAdapter, IFreshnessAdapter
 {
     Task ISnapshotAdapter.ApplySnapshotAsync(string schema, string table, string sourceSql, string uniqueKey, string changeColumn, SnapshotDeletePolicy deletionPolicy, SnapshotStrategy strategy, CancellationToken cancellationToken) => ApplySnapshotAsync(schema, table, sourceSql, uniqueKey, changeColumn, deletionPolicy, cancellationToken, strategy);
     private readonly string connectionString;
+    private readonly AdapterMetrics metrics = new();
 
     public DuckDbAdapter(string connectionString)
     {
@@ -31,6 +32,7 @@ public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter, IQual
     public static int MaxParallelism => 1;
     public AdapterCapabilities Capabilities { get; } = new(true, true, true, false, true, true, true, false);
     public IAdapterDialect Dialect { get; } = new DuckDbDialect();
+    public AdapterMetricsSnapshot Metrics => metrics.Snapshot();
 
     public async ValueTask<IAdapterSession> OpenSessionAsync(CancellationToken cancellationToken)
     {
@@ -39,7 +41,8 @@ public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter, IQual
         try
         {
             await connection.OpenAsync(cancellationToken);
-            return new Session(connection);
+            metrics.SessionOpened();
+            return new InstrumentedAdapterSession(new Session(connection), metrics);
         }
         catch
         {
@@ -160,11 +163,25 @@ public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter, IQual
         {
             await session.ExecuteAsync(Command($"DELETE FROM {target}"), cancellationToken);
             var names = string.Join(", ", columns.Select(Dialect.QuoteIdentifier));
-            var placeholders = string.Join(", ", columns.Select((_, index) => $"$p{index}"));
-            foreach (var row in seed.Rows)
+            const int batchSize = 256;
+            for (var offset = 0; offset < seed.Rows.Count; offset += batchSize)
             {
-                var parameters = row.Select((value, index) => new AdapterParameter($"p{index}", string.IsNullOrEmpty(value) ? null : value)).ToImmutableArray();
-                await session.ExecuteAsync(new AdapterCommand($"INSERT INTO {target} ({names}) VALUES ({placeholders})", parameters), cancellationToken);
+                var rows = seed.Rows.Skip(offset).Take(batchSize).ToArray();
+                var parameters = ImmutableArray.CreateBuilder<AdapterParameter>(rows.Length * columns.Length);
+                var values = new string[rows.Length];
+                for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
+                {
+                    var placeholders = new string[columns.Length];
+                    for (var columnIndex = 0; columnIndex < columns.Length; columnIndex++)
+                    {
+                        var parameterName = $"p{rowIndex}_{columnIndex}";
+                        placeholders[columnIndex] = $"${parameterName}";
+                        parameters.Add(new AdapterParameter(parameterName, string.IsNullOrEmpty(rows[rowIndex][columnIndex]) ? null : rows[rowIndex][columnIndex]));
+                    }
+                    values[rowIndex] = $"({string.Join(", ", placeholders)})";
+                }
+                if (values.Length > 0)
+                    await session.ExecuteAsync(new AdapterCommand($"INSERT INTO {target} ({names}) VALUES {string.Join(", ", values)}", parameters.ToImmutable()), cancellationToken);
             }
             await transaction.CommitAsync(cancellationToken);
         }
@@ -173,6 +190,44 @@ public sealed class DuckDbAdapter : IDataBuildraAdapter, IDatabaseAdapter, IQual
             await transaction.RollbackAsync(cancellationToken);
             throw;
         }
+    }
+
+    public async Task ReplaceSeedAsync(string name, IReadOnlyList<string> headers, IReadOnlyList<string> types, IAsyncEnumerable<IReadOnlyList<string>> rows, string schema, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name); ArgumentNullException.ThrowIfNull(headers); ArgumentNullException.ThrowIfNull(types); ArgumentNullException.ThrowIfNull(rows);
+        schema = Identifier.Require(schema); name = Identifier.Require(name);
+        if (headers.Count == 0 || headers.Count != types.Count || headers.Distinct(StringComparer.OrdinalIgnoreCase).Count() != headers.Count) throw new BuildException("Seed headers and types are invalid.");
+        var columns = headers.Select(Identifier.Require).ToArray();
+        await using var session = await OpenSessionAsync(cancellationToken);
+        var relation = new AdapterRelation(schema, name); var target = Dialect.RenderRelation(relation);
+        await session.ExecuteAsync(Command($"CREATE SCHEMA IF NOT EXISTS {Dialect.QuoteIdentifier(schema)}"), cancellationToken);
+        var existing = await session.GetRelationAsync(relation, cancellationToken);
+        var createTable = existing is null;
+        if (existing is not null && (existing.Kind != CatalogRelationKind.Table || !existing.Columns.Select(column => column.Name).SequenceEqual(columns, StringComparer.OrdinalIgnoreCase))) throw new BuildException("Seed schema differs from the existing target relation.");
+        await using var transaction = await session.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            if (createTable) await session.ExecuteAsync(Command($"CREATE TABLE {target} ({string.Join(", ", columns.Select((column, index) => $"{Dialect.QuoteIdentifier(column)} {types[index]}"))})"), cancellationToken);
+            await session.ExecuteAsync(Command($"DELETE FROM {target}"), cancellationToken);
+            var names = string.Join(", ", columns.Select(Dialect.QuoteIdentifier)); const int batchSize = 256;
+            var batch = new List<IReadOnlyList<string>>(batchSize);
+            await foreach (var row in rows.WithCancellation(cancellationToken))
+            {
+                if (row.Count != columns.Length) throw new BuildException("Seed CSV row has an invalid column count.");
+                batch.Add(row);
+                if (batch.Count == batchSize) { await InsertSeedBatchAsync(session, target, names, batch, cancellationToken); batch.Clear(); }
+            }
+            if (batch.Count > 0) await InsertSeedBatchAsync(session, target, names, batch, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch { await transaction.RollbackAsync(cancellationToken); throw; }
+    }
+
+    private static async Task InsertSeedBatchAsync(IAdapterSession session, string target, string names, List<IReadOnlyList<string>> rows, CancellationToken cancellationToken)
+    {
+        var parameters = ImmutableArray.CreateBuilder<AdapterParameter>(); var values = new string[rows.Count];
+        for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++) { var placeholders = new string[rows[rowIndex].Count]; for (var columnIndex = 0; columnIndex < placeholders.Length; columnIndex++) { var parameter = $"p{rowIndex}_{columnIndex}"; placeholders[columnIndex] = $"${parameter}"; parameters.Add(new AdapterParameter(parameter, string.IsNullOrEmpty(rows[rowIndex][columnIndex]) ? null : rows[rowIndex][columnIndex])); } values[rowIndex] = $"({string.Join(", ", placeholders)})"; }
+        await session.ExecuteAsync(new AdapterCommand($"INSERT INTO {target} ({names}) VALUES {string.Join(", ", values)}", parameters.ToImmutable()), cancellationToken);
     }
 
     public static string RenderTable(string table, string sql) => $"CREATE OR REPLACE TABLE \"{Identifier.Require(table)}\" AS {sql};";

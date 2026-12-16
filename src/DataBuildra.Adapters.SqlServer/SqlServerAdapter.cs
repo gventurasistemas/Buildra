@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 
 namespace DataBuildra.Adapters.SqlServer;
 
-public sealed class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IQualityFailureStore, IHookExecutor, ISeedAdapter, IFreshnessAdapter
+public sealed partial class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IAdapterMetrics, IQualityFailureStore, IHookExecutor, ISeedAdapter, IStreamingSeedAdapter, IFreshnessAdapter
 {
     public async Task ExecuteHookAsync(string sql, CancellationToken cancellationToken)
     {
@@ -54,12 +54,17 @@ public sealed class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IQ
         try
         {
             await using (var create = new SqlCommand($"IF OBJECT_ID(N'{target}', N'U') IS NULL CREATE TABLE {target} ({definitions}); DELETE FROM {target};", connection, transaction) { CommandTimeout = _timeoutSeconds }) await create.ExecuteNonQueryAsync(cancellationToken);
-            foreach (var row in seed.Rows)
+            var table = new System.Data.DataTable();
+            foreach (var header in seed.Headers) table.Columns.Add(header, typeof(string));
+            foreach (var row in seed.Rows) table.Rows.Add(row.Select(value => (object?)value ?? DBNull.Value).ToArray());
+            using var bulk = new SqlBulkCopy(connection, SqlBulkCopyOptions.CheckConstraints, transaction)
             {
-                await using var insert = new SqlCommand($"INSERT INTO {target} ({columns}) VALUES ({string.Join(", ", seed.Headers.Select((_, index) => $"@p{index}"))});", connection, transaction) { CommandTimeout = _timeoutSeconds };
-                for (var index = 0; index < row.Count; index++) insert.Parameters.AddWithValue($"@p{index}", row[index]);
-                await insert.ExecuteNonQueryAsync(cancellationToken);
-            }
+                DestinationTableName = target,
+                BatchSize = 256,
+                BulkCopyTimeout = _timeoutSeconds
+            };
+            foreach (var header in seed.Headers) bulk.ColumnMappings.Add(header, header);
+            await bulk.WriteToServerAsync(table, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
         catch { await transaction.RollbackAsync(cancellationToken); throw; }
@@ -74,6 +79,7 @@ public sealed class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IQ
     }
     private readonly string _connectionString;
     private readonly int _timeoutSeconds;
+    private readonly AdapterMetrics _metrics = new();
 
     public SqlServerAdapter(string connectionString, int timeoutSeconds, bool trustServerCertificate = false)
     {
@@ -86,6 +92,7 @@ public sealed class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IQ
     public Version ContractVersion => AdapterContract.Version;
     public AdapterCapabilities Capabilities { get; } = new(true, true, true, true, false, false, false, true);
     public IAdapterDialect Dialect { get; } = new SqlServerDialect();
+    public AdapterMetricsSnapshot Metrics => _metrics.Snapshot();
 
     public async ValueTask<IAdapterSession> OpenSessionAsync(CancellationToken cancellationToken)
     {
@@ -93,7 +100,8 @@ public sealed class SqlServerAdapter : IDatabaseAdapter, IDataBuildraAdapter, IQ
         try
         {
             await connection.OpenAsync(cancellationToken);
-            return new SqlServerSession(connection, _timeoutSeconds);
+            _metrics.SessionOpened();
+            return new InstrumentedAdapterSession(new SqlServerSession(connection, _timeoutSeconds), _metrics);
         }
         catch
         {
