@@ -11,7 +11,7 @@ publicação, push ou tags. Nenhuma execução remota foi disparada.
 - Workflow manual, sem trigger de push. Gate integral Linux com PostgreSQL 17
   e SQL Server 2022 descartáveis; restore locked, build com warnings como
   erros e validação de cinco TRX, mínimo 402 testes, todos executados/aprovados.
-- Referências externas provisionadas por bundle HTTPS com SHA-256 aprovado,
+- Referências externas oficiais baixadas por HTTPS com SHA-256 fixado,
   checagem de versões dbt 2.0.11/MiniJinja 2.5.0 e fixtures versionadas.
   As fixtures são cenários sintéticos já usados pelo harness local; não foram
   copiadas de `../dbt-main`. Python/Rust/dbt não entram no runtime do produto.
@@ -51,14 +51,10 @@ Diretório: `target/p41-go/` (ignorado pelo Git).
 
 ## Bloqueios externos e retomada
 
-1. Disponibilizar bundle Linux x64 aprovado contendo `dbt` e `minijinja-cli`
-   na raiz, com origem oficial/licenças e SHA-256 verificados. Configurar
-   `P41_LINUX_REFERENCE_BUNDLE_URL` e `P41_LINUX_REFERENCE_BUNDLE_SHA256` como
-   variáveis do repositório. Sem isso o provisionamento falha explicitamente.
-2. Disponibilizar esta revisão no remoto por procedimento autorizado fora
-   desta tarefa; não foi feito push. Executar workflow_dispatch com Actions,
-   OIDC e attestations disponíveis no repositório.
-3. Guardar run URL/commit, TRX, relatórios de instalação Windows/Linux e JSON
+1. Executar esta revisão no remoto com Actions, OIDC e attestations disponíveis
+   no repositório. O workflow baixa os assets oficiais versionados e verifica
+   os dois SHA-256 antes dos diferenciais.
+2. Guardar run URL/commit, TRX, relatórios de instalação Windows/Linux e JSON
    de `gh attestation verify` aprovado. Verificar qualquer falha específica
    dos runners; a configuração remota ainda não foi executada.
 4. Atualizar P41.38/P41.39 e status somente após todas essas evidências.

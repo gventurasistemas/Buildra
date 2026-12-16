@@ -1,11 +1,11 @@
 # P41 — assinatura e gate remoto
 
 Atualização 16/12/2026: `.github/workflows/p41-release-gate.yml` executa por
-disparo manual. Build/gate integral em Ubuntu com PostgreSQL e SQL Server;
-instalação do mesmo pacote em runners independentes Ubuntu/Windows. São
-exigidos bundle Linux de referências aprovado via HTTPS e SHA-256 configurados
-nas variáveis `P41_LINUX_REFERENCE_BUNDLE_URL` e
-`P41_LINUX_REFERENCE_BUNDLE_SHA256`. Fixtures sintéticas ficam em
+disparo manual ou push da branch de validação. Build/gate integral em Ubuntu
+com PostgreSQL e SQL Server; instalação do mesmo pacote em runners
+independentes Ubuntu/Windows. As referências oficiais dbt 2.0.11 e MiniJinja
+2.5.0 são baixadas por HTTPS com SHA-256 fixado no workflow. Fixtures
+sintéticas ficam em
 `tests/Fixtures/dbt-reference`.
 
 Os cinco TRX devem conter pelo menos 402 testes, todos executados/aprovados.

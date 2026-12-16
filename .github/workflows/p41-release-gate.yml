@@ -1,6 +1,8 @@
 name: P41 release gate
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/p41-02-baseline]
 permissions:
   contents: read
 jobs:
@@ -34,10 +36,12 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Provision approved reference binaries and versioned fixtures
         shell: pwsh
-        env:
-          BUNDLE_URL: ${{ vars.P41_LINUX_REFERENCE_BUNDLE_URL }}
-          BUNDLE_SHA256: ${{ vars.P41_LINUX_REFERENCE_BUNDLE_SHA256 }}
-        run: ./scripts/prepare-gate-references.ps1 -BundleUrl $env:BUNDLE_URL -BundleSha256 $env:BUNDLE_SHA256
+        run: >-
+          ./scripts/prepare-gate-references.ps1
+          -DbtUrl https://github.com/dbt-labs/dbt/releases/download/v2.0.11/dbt-core-2.0.11-x86_64-unknown-linux-gnu.tar.gz
+          -DbtSha256 BF468F6F43F6D64EB636C2DD9DEB7D1EB17F7C57A09D509C0836B44C60688B4C
+          -MiniJinjaUrl https://github.com/mitsuhiko/minijinja/releases/download/2.5.0/minijinja-cli-x86_64-unknown-linux-gnu.tar.xz
+          -MiniJinjaSha256 C65F1610F6BCC4C73B5C219505E3FD1D8D074840ACF3D83FADDF18F424E639D3
       - name: Restore build test and package
         shell: pwsh
         run: |

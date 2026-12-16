@@ -1,17 +1,20 @@
-param([Parameter(Mandatory)][string]$BundleUrl, [Parameter(Mandatory)][string]$BundleSha256)
+param(
+  [Parameter(Mandatory)][string]$DbtUrl,
+  [Parameter(Mandatory)][string]$DbtSha256,
+  [Parameter(Mandatory)][string]$MiniJinjaUrl,
+  [Parameter(Mandatory)][string]$MiniJinjaSha256)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-if ($BundleUrl -notmatch '^https://' -or $BundleSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Supply an approved HTTPS reference bundle and SHA-256 for this OS.' }
+foreach ($item in @(@($DbtUrl,$DbtSha256),@($MiniJinjaUrl,$MiniJinjaSha256))) { if ($item[0] -notmatch '^https://' -or $item[1] -notmatch '^[a-fA-F0-9]{64}$') { throw 'Reference URL/hash is not an approved HTTPS/SHA-256 pair.' } }
 $root = Join-Path $env:RUNNER_TEMP 'p41-references'
 New-Item -ItemType Directory -Force $root | Out-Null
-$zip = Join-Path $root 'references.zip'
-Invoke-WebRequest $BundleUrl -OutFile $zip
-if ((Get-FileHash $zip).Hash -ne $BundleSha256) { throw 'Reference bundle SHA-256 mismatch.' }
-Expand-Archive $zip (Join-Path $root 'bin')
-$suffix = if ($IsWindows) { '.exe' } else { '' }
-$dbt = Join-Path $root "bin/dbt$suffix"
-$jinja = Join-Path $root "bin/minijinja-cli$suffix"
-if (-not $IsWindows) { chmod +x $dbt $jinja }
+$dbtArchive = Join-Path $root 'dbt.tar.gz'; $jinjaArchive = Join-Path $root 'minijinja.tar.xz'
+Invoke-WebRequest $DbtUrl -OutFile $dbtArchive; Invoke-WebRequest $MiniJinjaUrl -OutFile $jinjaArchive
+if ((Get-FileHash $dbtArchive).Hash -ne $DbtSha256 -or (Get-FileHash $jinjaArchive).Hash -ne $MiniJinjaSha256) { throw 'Reference asset SHA-256 mismatch.' }
+$bin = Join-Path $root 'bin'; New-Item -ItemType Directory -Force $bin | Out-Null
+tar -xf $dbtArchive -C $bin; tar -xf $jinjaArchive -C $bin
+$dbt = Join-Path $bin 'dbt'; $jinja = Join-Path $bin 'minijinja-cli'
+chmod +x $dbt $jinja
 if ((& $dbt --version | Out-String) -notmatch '2\.0\.11') { throw 'Expected dbt 2.0.11' }
 if ((& $jinja --version | Out-String) -notmatch '2\.5\.0') { throw 'Expected MiniJinja 2.5.0' }
 $fixture = Join-Path $root 'fixture'
