@@ -30,7 +30,7 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <None Update="Fixtures/Artifacts/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures/Artifacts/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/DataBuildra.Api/Migrations/*.sql" Link="Migrations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/DataBuildra.Worker/Migrations/*.sql" Link="Migrations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
