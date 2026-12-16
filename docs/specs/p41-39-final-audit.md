@@ -36,3 +36,11 @@ continuam NO-GO. O stack Docker local deve ser removido antes de qualquer
 ambiente compartilhado. O próximo trabalho autorizado é P42+ somente após
 provisionar assinatura, instalações limpas e repetir P41.38; não há avanço
 automático além de P41.39.
+
+## Complemento autorizado — 16/12/2026
+
+Fechamento técnico solicitado sem publicação/push/tags: workflow ajustado,
+gate local repetido 402/402 e instalação isolada do nupkg no Windows e Linux
+(container) aprovada. **NO-GO mantido**: faltam execução em runners independentes,
+bundle Linux aprovado no remoto e atestação criptográfica verificada.
+Evidências, falhas preliminares e retomada: `docs/specs/p41-go-followup.md`.
