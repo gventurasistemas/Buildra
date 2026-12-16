@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using System.Text.Json;
 using DataBuildra.Adapters.Abstractions;
 using DataBuildra.Adapters.DuckDb;
@@ -7,16 +8,18 @@ using DataBuildra.Adapters.SqlServer;
 using DataBuildra.Advanced;
 using DataBuildra.Artifacts;
 using DataBuildra.Compiler;
+using DataBuildra.Cli;
 using DataBuildra.Core;
 using DataBuildra.Engine;
 using DataBuildra.Graph;
 using DataBuildra.Jinja.Dbt;
 using DataBuildra.Loader;
+using DataBuildra.Sdk;
 using DataBuildra.State;
 
 using var cancellation = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
-var adapters = new AdapterRegistry([new SqlServerAdapterFactory(), new PostgreSqlAdapterFactory(), new DuckDbAdapterFactory()]);
+var adapters = PluginHost.CreateAdapterRegistry();
 try
 {
     var options = CliOptions.Parse(args);
@@ -33,6 +36,7 @@ try
     var dbtProject = !nativeProject && File.Exists(Path.Combine(Path.GetFullPath(options.ProjectDirectory), "dbt_project.yml"))
         ? DbtProjectLoader.Load(options.ProjectDirectory, options.Target, options.AllowedEnvironmentVariables) : null;
     var project = dbtProject?.Project ?? ProjectLoader.Load(options.ProjectDirectory);
+    var advancedDefinitions = nativeProject ? ProjectLoader.LoadAdvancedDefinitions(options.ProjectDirectory) : null;
     if (options.Command == "parse") { Write(options, new { project = project.Name, models = project.Models.Count }); return 0; }
     if (options.Command == "deps")
     {
@@ -44,8 +48,27 @@ try
     {
         var seeds = Path.Combine(project.Root, "seeds");
         if (!Directory.Exists(seeds)) throw new CliArgumentException("Project has no seeds directory.");
+        var files = Directory.EnumerateFiles(seeds, "*.csv", SearchOption.TopDirectoryOnly).ToArray();
+        if (options.Apply)
+        {
+            var streamingProfile = ProjectLoader.LoadProfile(project, options.Target, options.ProfilesDirectory);
+            var streamingConnection = Environment.GetEnvironmentVariable(streamingProfile.ConnectionStringEnv);
+            if (string.IsNullOrWhiteSpace(streamingConnection)) throw new CliArgumentException($"Set environment variable {streamingProfile.ConnectionStringEnv}.");
+            var streamingAdapter = adapters.Create(streamingProfile.Adapter, new AdapterFactoryOptions(streamingConnection, options.TimeoutSeconds ?? streamingProfile.TimeoutSeconds, streamingProfile.TrustCert));
+            if (streamingAdapter is IStreamingSeedAdapter streaming)
+            {
+                var results = new List<object>();
+                foreach (var file in files)
+                {
+                    var analysis = await SeedStreamingRuntime.AnalyzeAsync(project.Root, file, cancellation.Token);
+                    await streaming.ReplaceSeedAsync(analysis.Name, analysis.Headers, analysis.Types, SeedCsv.ReadRowsAsync(project.Root, file, cancellation.Token), streamingProfile.Schema, cancellation.Token);
+                    results.Add(new { analysis.Name, rows = analysis.RowCount, sha256 = analysis.Sha256 });
+                }
+                Write(options, new { status = "loaded", seeds = results }); return 0;
+            }
+        }
         var documents = new List<SeedDocument>();
-        foreach (var file in Directory.EnumerateFiles(seeds, "*.csv", SearchOption.TopDirectoryOnly)) documents.Add(await SeedCsv.ReadAsync(project.Root, file, cancellation.Token));
+        foreach (var file in files) documents.Add(await SeedCsv.ReadAsync(project.Root, file, cancellation.Token));
         if (!options.Apply) { Write(options, new { status = "validated", seeds = documents.Select(seed => new { seed.Name, rows = seed.Rows.Count, sha256 = seed.Sha256 }) }); return 0; }
         var seedProfile = ProjectLoader.LoadProfile(project, options.Target, options.ProfilesDirectory);
         var seedConnection = Environment.GetEnvironmentVariable(seedProfile.ConnectionStringEnv);
@@ -86,11 +109,14 @@ try
 
     var deferredRelations = await StateSelection.ResolveDeferredAsync(project, options, cancellation.Token);
     var compileProfile = dbtProject?.Profile ?? ProjectLoader.LoadProfile(project, options.Target, options.ProfilesDirectory);
-    var compiledModels = ModelCompiler.Compile(project, deferredRelations, compileProfile.Adapter, dbtProject?.Compilation, options.Command is "run" or "build");
+    var compilationSession = new CompilationSession(project, compileProfile.Adapter, deferredRelations, dbtProject?.Compilation, options.Command is "run" or "build", dbtProject?.ConfigurationFingerprint);
+    var compiledModels = compilationSession.Plan;
     // Deferred references are authorized external relations, not nodes to execute in this graph.
     if (deferredRelations.Count != 0)
         compiledModels = compiledModels.Select(model => model with { Dependencies = model.Dependencies.Where(dependency => !deferredRelations.ContainsKey(dependency)).ToArray() }).ToArray();
     var completePlan = DependencyGraph.Sort(compiledModels);
+    if (advancedDefinitions is not null)
+        GovernanceRuntime.ValidateAccess(advancedDefinitions, completePlan, project.Name);
     var modelSelect = options.Command == "build" ? options.Select.Where(selector => !BuildCommand.IsResourceSelector(selector)).ToArray() : options.Select;
     var modelExclude = options.Command == "build" ? options.Exclude.Where(selector => !BuildCommand.IsResourceSelector(selector)).ToArray() : options.Exclude;
     var stateSelection = await StateSelection.ResolveModifiedAsync(project, completePlan, modelSelect, modelExclude, options, cancellation.Token);
@@ -114,8 +140,10 @@ try
     {
         await artifacts.WriteAsync(ArtifactBuilder.Lineage(project, plan), cancellation.Token);
         await artifacts.WriteAsync(ArtifactBuilder.Catalog(project), cancellation.Token);
+        await artifacts.WriteAsync(ArtifactBuilder.Sources(project), cancellation.Token);
         await artifacts.WriteAsync(ArtifactBuilder.Freshness(project), cancellation.Token);
         await artifacts.WriteAsync(ArtifactBuilder.Documentation(project, plan), cancellation.Token);
+        if (advancedDefinitions is not null) await artifacts.WriteAsync(ArtifactBuilder.Governance(JsonSerializer.Serialize(new { schema_version = ArtifactSchemas.Version, contracts = advancedDefinitions.Contracts, access = advancedDefinitions.Access, exposures = advancedDefinitions.Exposures, metrics = advancedDefinitions.Metrics })), cancellation.Token);
         Write(options, new { status = "generated", directory = "target/docs" });
         return 0;
     }
@@ -123,6 +151,7 @@ try
     {
         foreach (var node in plan) await artifacts.WriteAsync(new ArtifactDocument($"compiled/{node.Model.Name}.sql", node.Sql), cancellation.Token);
         await artifacts.WriteAsync(ArtifactBuilder.Manifest(project, plan), cancellation.Token);
+        if (advancedDefinitions is not null) await artifacts.WriteAsync(ArtifactBuilder.Governance(JsonSerializer.Serialize(new { schema_version = ArtifactSchemas.Version, contracts = advancedDefinitions.Contracts, access = advancedDefinitions.Access, exposures = advancedDefinitions.Exposures, metrics = advancedDefinitions.Metrics })), cancellation.Token);
         Write(options, new { status = "compiled", models = plan.Count, directory = "target/compiled" });
         return 0;
     }
@@ -146,15 +175,19 @@ try
     {
         var hooks = project.OnRunStart?.Count > 0 || project.OnRunEnd?.Count > 0 ? executionAdapter as IHookExecutor ?? throw new CliArgumentException($"Adapter '{adapter.Name}' does not support hooks.") : null;
         if (hooks is not null) foreach (var hook in project.OnRunStart!) await hooks.ExecuteHookAsync(hook, cancellation.Token);
-        result = await BuildCommand.RunAsync(project, plan, adapter, executionAdapter, profile.Schema, options, dbtProject?.Compilation, cancellation.Token);
+        result = await BuildCommand.RunAsync(project, plan, adapter, executionAdapter, profile.Schema, options, dbtProject?.Compilation, compilationSession.Plan, cancellation.Token);
         if (hooks is not null) foreach (var hook in project.OnRunEnd!) await hooks.ExecuteHookAsync(hook, cancellation.Token);
+        if (advancedDefinitions is not null)
+            await artifacts.WriteAsync(ArtifactBuilder.Governance(JsonSerializer.Serialize(new { schema_version = ArtifactSchemas.Version, contracts = advancedDefinitions.Contracts, access = advancedDefinitions.Access, exposures = advancedDefinitions.Exposures, metrics = advancedDefinitions.Metrics })), cancellation.Token);
+        if (advancedDefinitions is not null && result.All(static node => node.Status == NodeStatus.Success))
+            await GovernanceRuntime.ValidateContractsAsync(advancedDefinitions, plan, adapter, cancellation.Token);
     }
     else
     {
         Func<CompiledModel, CancellationToken, Task<CompiledModel>>? runtimeCompiler = options.Command == "run"
             ? async (node, token) =>
             {
-                var compiled = (await ModelCompiler.CompileRuntimeAsync(project, adapter, options.Target ?? project.Profile, options.FullRefresh, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { node.Model.Name }, dbtProject?.Compilation, token)).Single();
+                var compiled = (await ModelCompiler.CompileRuntimeAsync(project, adapter, options.Target ?? project.Profile, options.FullRefresh, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { node.Model.Name }, dbtProject?.Compilation, compilationSession.Plan, token)).Single();
                 return node.Model.Incremental?.FullRefresh == true
                     ? compiled with { Model = compiled.Model with { Incremental = (compiled.Model.Incremental ?? IncrementalConfig.Append) with { FullRefresh = true } } }
                     : compiled;
@@ -179,11 +212,45 @@ static void Write(CliOptions options, object value) => Console.WriteLine(JsonSer
 
 internal sealed class CliArgumentException(string message) : Exception(message);
 
+internal static class GovernanceRuntime
+{
+    public static void ValidateAccess(ProjectAdvancedDefinitions definitions, IReadOnlyList<CompiledModel> plan, string package)
+    {
+        foreach (var caller in plan)
+        {
+            var callerGroup = definitions.Access.TryGetValue(caller.Model.Name, out var callerRule) ? callerRule.Group : "default";
+            foreach (var dependency in caller.Dependencies)
+            {
+                if (!definitions.Access.TryGetValue(dependency, out var target)) continue;
+                var decision = AccessPolicy.Evaluate(new ReferenceContext(package, callerGroup), target);
+                if (!decision.Allowed) throw new BuildException($"Access denied: model '{caller.Model.Name}' cannot reference '{dependency}'.");
+            }
+        }
+    }
+
+    public static async Task ValidateContractsAsync(ProjectAdvancedDefinitions definitions, IReadOnlyList<CompiledModel> plan, IDataBuildraAdapter adapter, CancellationToken cancellationToken)
+    {
+        if (definitions.Contracts.Count == 0) return;
+        await using var session = await adapter.OpenSessionAsync(cancellationToken);
+        foreach (var node in plan)
+        {
+            if (!definitions.Contracts.TryGetValue(node.Model.Name, out var versioned)) continue;
+            var contract = ModelVersionResolver.Resolve(versioned, null, DateOnly.FromDateTime(DateTime.UtcNow)).Definition.Contract;
+            var relation = await session.GetRelationAsync(new AdapterRelation(node.Model.Relation.Schema, node.Model.Relation.Name), cancellationToken)
+                ?? throw new BuildException($"Contract validation could not find materialized relation '{node.Model.Relation.Sql}'.");
+            var actual = relation.Columns.Select(column => new ContractColumn(column.Name, column.DataType, column.IsNullable)).ToArray();
+            var violations = ModelContractValidator.Validate(contract, actual);
+            if (violations.Length != 0)
+                throw new BuildException($"Contract validation failed for model '{node.Model.Name}': {string.Join("; ", violations.Select(violation => violation.Message))}");
+        }
+    }
+}
+
 internal static class BuildCommand
 {
     public static bool IsResourceSelector(string selector) => selector.StartsWith("seed:", StringComparison.OrdinalIgnoreCase) || selector.StartsWith("snapshot:", StringComparison.OrdinalIgnoreCase);
 
-    public static async Task<IReadOnlyList<NodeResult>> RunAsync(Project project, IReadOnlyList<CompiledModel> models, IDataBuildraAdapter adapter, IDatabaseAdapter executionAdapter, string seedSchema, CliOptions options, DbtJinjaCompilationOptions? compilation, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<NodeResult>> RunAsync(Project project, IReadOnlyList<CompiledModel> models, IDataBuildraAdapter adapter, IDatabaseAdapter executionAdapter, string seedSchema, CliOptions options, DbtJinjaCompilationOptions? compilation, IReadOnlyList<CompiledModel> preparedPlan, CancellationToken cancellationToken)
     {
         var nodes = new List<BuildActionNode>();
         var seeds = Path.Combine(project.Root, "seeds");
@@ -198,8 +265,8 @@ internal static class BuildCommand
         foreach (var model in models)
         {
             var modelName = $"model:{model.Model.Name}";
-            nodes.Add(new BuildActionNode(modelName, model.Dependencies.Select(dependency => $"test:{dependency}").Concat(model.Model.BuildDependencies ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), token => RunModelAsync(project, adapter, executionAdapter, model, true, false, options, compilation, token)));
-            nodes.Add(new BuildActionNode($"test:{model.Model.Name}", [modelName], token => RunModelAsync(project, adapter, executionAdapter, model, false, true, options, compilation, token)));
+            nodes.Add(new BuildActionNode(modelName, model.Dependencies.Select(dependency => $"test:{dependency}").Concat(model.Model.BuildDependencies ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), token => RunModelAsync(project, adapter, executionAdapter, model, true, false, options, compilation, preparedPlan, token)));
+            nodes.Add(new BuildActionNode($"test:{model.Model.Name}", [modelName], token => RunModelAsync(project, adapter, executionAdapter, model, false, true, options, compilation, preparedPlan, token)));
         }
         foreach (var procedure in project.Procedures?.Values ?? Enumerable.Empty<ProjectProcedure>())
         {
@@ -214,10 +281,10 @@ internal static class BuildCommand
         return await BuildActionEngine.RunAsync(selected, options.Threads, options.FailFast, cancellationToken, options.TimeoutSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null);
     }
 
-    private static async Task RunModelAsync(Project project, IDataBuildraAdapter runtimeAdapter, IDatabaseAdapter adapter, CompiledModel model, bool materialize, bool test, CliOptions options, DbtJinjaCompilationOptions? compilation, CancellationToken cancellationToken)
+    private static async Task RunModelAsync(Project project, IDataBuildraAdapter runtimeAdapter, IDatabaseAdapter adapter, CompiledModel model, bool materialize, bool test, CliOptions options, DbtJinjaCompilationOptions? compilation, IReadOnlyList<CompiledModel> preparedPlan, CancellationToken cancellationToken)
     {
         Func<CompiledModel, CancellationToken, Task<CompiledModel>>? runtimeCompiler = materialize
-            ? async (node, token) => (await ModelCompiler.CompileRuntimeAsync(project, runtimeAdapter, options.Target ?? project.Profile, options.FullRefresh, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { node.Model.Name }, compilation, token)).Single()
+            ? async (node, token) => (await ModelCompiler.CompileRuntimeAsync(project, runtimeAdapter, options.Target ?? project.Profile, options.FullRefresh, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { node.Model.Name }, compilation, preparedPlan, token)).Single()
             : null;
         var result = AssertSingle(await new ExecutionEngine(adapter).RunAsync([model], new ExecutionOptions(materialize, test, 1, false, options.TimeoutSeconds is { } timeout ? TimeSpan.FromSeconds(timeout) : null, allowStoreFailures: options.StoreFailures), cancellationToken, runtimeCompiler));
         if (result.Status != NodeStatus.Success) throw new BuildException(result.Error ?? $"Build {result.Name} failed.");
@@ -406,5 +473,20 @@ internal static class ProjectInitializer
         File.WriteAllText(Path.Combine(root, "databuildra.yml"), "name: sample\nconfig_version: 1\nprofile: warehouse\nmodels:\n  staging: {schema: staging, materialized: view}\n");
         File.WriteAllText(Path.Combine(root, "profiles.yml"), "warehouse:\n  target: dev\n  outputs:\n    dev:\n      adapter: sqlserver\n      connection_string_env: DATABUILDRA_CONNECTION_STRING\n      timeout_seconds: 60\n");
         File.WriteAllText(Path.Combine(root, "models", "staging", "example.sql"), "SELECT 1 AS id\n");
+    }
+}
+
+internal sealed record SeedAnalysis(string Name, IReadOnlyList<string> Headers, IReadOnlyList<string> Types, int RowCount, string Sha256);
+
+internal static class SeedStreamingRuntime
+{
+    public static async Task<SeedAnalysis> AnalyzeAsync(string root, string file, CancellationToken cancellationToken)
+    {
+        var headers = await SeedCsv.ReadHeadersAsync(root, file, cancellationToken);
+        var accumulator = new SeedTypeAccumulator(headers.Count); var count = 0;
+        await foreach (var row in SeedCsv.ReadRowsAsync(root, file, cancellationToken)) { accumulator.Add(row); count++; }
+        await using var stream = File.OpenRead(file);
+        var hash = await SHA256.HashDataAsync(stream, cancellationToken);
+        return new SeedAnalysis(Identifier.Require(Path.GetFileNameWithoutExtension(file)), headers, accumulator.Types, count, Convert.ToHexString(hash).ToLowerInvariant());
     }
 }

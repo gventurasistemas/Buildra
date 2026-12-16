@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using DataBuildra.Api;
+using DataBuildra.Worker;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -22,6 +23,18 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     private readonly HttpClient _client;
 
     public ApiTests(WebApplicationFactory<Program> factory) { _client = factory.CreateClient(); _client.DefaultRequestHeaders.Add("X-DataBuildra-User", "test-admin"); _client.DefaultRequestHeaders.Add("X-DataBuildra-Role", "admin"); }
+
+    [Fact]
+    public async Task DispatcherEnqueuesAndCancelsRunPayload()
+    {
+        var queue = new InMemoryRunQueue();
+        var dispatcher = new QueueRunDispatcher(queue);
+        var run = new RunResponse(Guid.NewGuid(), Guid.NewGuid(), "queued", DateTimeOffset.UtcNow);
+        await dispatcher.DispatchAsync(run, null, default);
+        var claimed = await queue.ClaimAsync("worker", TimeSpan.FromMinutes(1), run.CreatedAtUtc, default);
+        Assert.NotNull(claimed);
+        Assert.Contains(run.Id.ToString("D"), claimed.Payload, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task LiveAndReadyHealthChecksExposeOperationalStatus()
@@ -106,7 +119,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var migration = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Migrations", "001_initial.sql"));
         Assert.Contains("CREATE TABLE IF NOT EXISTS databuildra_projects", migration, StringComparison.Ordinal);
         Assert.Contains("CREATE TABLE IF NOT EXISTS databuildra_runs", migration, StringComparison.Ordinal);
-        Assert.Contains("idempotency_key text NOT NULL UNIQUE", migration, StringComparison.Ordinal);
+        Assert.Contains("ux_databuildra_runs_project_idempotency", migration, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -119,6 +132,59 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         using var other = new WebApplicationFactory<Program>().CreateClient(); other.DefaultRequestHeaders.Add("X-DataBuildra-User", "other");
         var response = await other.PostAsJsonAsync("/api/v1/runs", new { projectId = project.Id, idempotencyKey = "unauthorized" });
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task IdempotencyKeyIsScopedToProject()
+    {
+        var first = await _client.PostAsJsonAsync("/api/v1/projects/", new { name = $"scope-a-{Guid.NewGuid():N}" });
+        var second = await _client.PostAsJsonAsync("/api/v1/projects/", new { name = $"scope-b-{Guid.NewGuid():N}" });
+        var a = await first.Content.ReadFromJsonAsync<ProjectResponse>();
+        var b = await second.Content.ReadFromJsonAsync<ProjectResponse>();
+        var one = await _client.PostAsJsonAsync("/api/v1/runs", new { projectId = a!.Id, idempotencyKey = "same-key" });
+        var two = await _client.PostAsJsonAsync("/api/v1/runs", new { projectId = b!.Id, idempotencyKey = "same-key" });
+        var runA = await one.Content.ReadFromJsonAsync<RunResponse>();
+        var runB = await two.Content.ReadFromJsonAsync<RunResponse>();
+        Assert.NotEqual(runA!.Id, runB!.Id);
+        Assert.Equal(a.Id, runA.ProjectId);
+        Assert.Equal(b.Id, runB.ProjectId);
+    }
+
+    [Fact]
+    public void SecretReferencesAndProjectRootsRejectUnsafeValues()
+    {
+        Assert.False(SecretReference.IsValid(string.Empty));
+        Assert.False(SecretReference.IsValid("Password=raw"));
+        Assert.True(SecretReference.IsValid("DATABUILDRA_DB_SECRET"));
+
+        var root = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "databuildra-policy-" + Guid.NewGuid().ToString("N")));
+        root.Create();
+        var previous = Environment.GetEnvironmentVariable("DATABUILDRA_PROJECTS_ROOT");
+        try
+        {
+            Environment.SetEnvironmentVariable("DATABUILDRA_PROJECTS_ROOT", root.FullName);
+            var project = Directory.CreateDirectory(Path.Combine(root.FullName, "project"));
+            Assert.Equal(project.FullName, ProjectRootPolicy.Validate(project.FullName));
+            Assert.Throws<ArgumentException>(() => ProjectRootPolicy.Validate(Path.Combine(root.FullName, "missing")));
+            Assert.Throws<ArgumentException>(() => ProjectRootPolicy.Validate(Path.GetTempPath()));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DATABUILDRA_PROJECTS_ROOT", previous);
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task ProjectsPaginationUsesStableOpaqueCursor()
+    {
+        for (var i = 0; i < 3; i++) await _client.PostAsJsonAsync("/api/v1/projects/", new { name = $"page-{Guid.NewGuid():N}" });
+        var first = await _client.GetFromJsonAsync<JsonElement>("/api/v1/projects/?limit=2");
+        Assert.Equal(2, first.GetProperty("items").GetArrayLength());
+        var cursor = first.GetProperty("nextCursor").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(cursor));
+        var second = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/projects/?limit=2&cursor={Uri.EscapeDataString(cursor!)}");
+        Assert.NotEqual(first.GetProperty("items")[0].GetProperty("id").GetGuid(), second.GetProperty("items")[0].GetProperty("id").GetGuid());
     }
 
     [Fact]

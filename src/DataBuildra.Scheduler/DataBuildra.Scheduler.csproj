@@ -1,1 +1,1 @@
-<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../DataBuildra.Worker/DataBuildra.Worker.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><ProjectReference Include="../DataBuildra.Worker/DataBuildra.Worker.csproj" /><PackageReference Include="Dapper" /><PackageReference Include="Npgsql" /></ItemGroup></Project>

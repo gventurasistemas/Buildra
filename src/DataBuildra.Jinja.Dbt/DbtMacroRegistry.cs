@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
 using DataBuildra.Jinja;
 
 namespace DataBuildra.Jinja.Dbt;
@@ -20,6 +22,7 @@ public sealed class DbtMacroRegistry
     public static DbtMacroRegistry Empty { get; } = new([]);
     private readonly ImmutableDictionary<(string Package, string Name, string? Adapter), DbtMacroTemplate> templates;
     public IEnumerable<DbtMacroTemplate> Templates => templates.Values;
+    public string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", templates.Values.OrderBy(t => t.Package).ThenBy(t => t.Name).ThenBy(t => t.Adapter).Select(t => $"{t.Package}|{t.Name}|{t.Adapter}|{t.Content}")))));
 
     public DbtMacroRegistry(IEnumerable<DbtMacroTemplate> templates)
     {

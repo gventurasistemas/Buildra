@@ -1,0 +1,11 @@
+{
+  "generated_utc": "2026-12-15T22:40:53.0708473+00:00",
+  "rows_fixture": 1000000,
+  "configuration": "Release",
+  "elapsed_ms": 7070.9611,
+  "command": "dotnet test tests/DataBuildra.Tests/DataBuildra.Tests.csproj -c Release --no-restore --filter FullyQualifiedName~SeedTests|FullyQualifiedName~MaterializationPhysicalTests",
+  "notes": [
+    "Use AdapterMetricsPhysicalTests for command/round-trip counts.",
+    "This runner does not claim SQL Server parity when no fixture is configured."
+  ]
+}

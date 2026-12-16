@@ -27,6 +27,13 @@ public interface ISeedAdapter
     Task ReplaceSeedAsync(SeedDocument seed, string schema, CancellationToken cancellationToken);
 }
 
+/// <summary>Optional streaming seed contract. Implementations must preserve atomic replacement.</summary>
+public interface IStreamingSeedAdapter
+{
+    Task ReplaceSeedAsync(string name, IReadOnlyList<string> headers, IReadOnlyList<string> types,
+        IAsyncEnumerable<IReadOnlyList<string>> rows, string schema, CancellationToken cancellationToken);
+}
+
 public interface ISnapshotAdapter
 {
     Task ApplySnapshotAsync(string schema, string table, string sourceSql, string uniqueKey, string changeColumn, SnapshotDeletePolicy deletionPolicy, SnapshotStrategy strategy, CancellationToken cancellationToken);

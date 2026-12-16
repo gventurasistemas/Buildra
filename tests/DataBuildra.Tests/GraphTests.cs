@@ -79,6 +79,22 @@ public sealed class GraphTests
         }
     }
 
+    [Fact]
+    public void SortsLinearTenThousandNodeDagDeterministically()
+    {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var nodes = Enumerable.Range(0, 10_000)
+            .Select(index => index == 0 ? Model("n0") : Model($"n{index}", $"n{index - 1}"))
+            .Reverse()
+            .ToArray();
+        var ordered = DependencyGraph.Sort(nodes);
+        Assert.Equal(10_000, ordered.Count);
+        Assert.Equal("n0", ordered[0].Model.Name);
+        Assert.Equal("n9999", ordered[^1].Model.Name);
+        stopwatch.Stop();
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), $"DAG sort took {stopwatch.Elapsed}.");
+    }
+
     private static CompiledModel Model(string name, params string[] dependencies) =>
         new(new Model(name, $"models/{name}.sql", new Relation("analytics", name), Materialization.View, "SELECT 1", []), "SELECT 1", dependencies);
 

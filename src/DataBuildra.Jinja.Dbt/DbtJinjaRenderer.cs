@@ -106,11 +106,13 @@ public sealed record DbtJinjaRenderResult(
 
 public static class DbtJinjaRenderer
 {
+    public static JinjaCompilationCache CompilationCache { get; } = new(256);
+
     public static async Task<DbtJinjaRenderResult> RenderAsync(string template, string templateName, DbtJinjaContext context, JinjaExecutionLimits? limits = null, IJinjaTemplateLoader? loader = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(context);
-        var parsed = JinjaParser.Parse(new JinjaTemplateSource(templateName, template), new JinjaEnvironmentOptions(limits: limits));
+        var parsed = CompilationCache.Parse(templateName, template, new JinjaEnvironmentOptions(limits: limits));
         if (!parsed.Success) return new(new JinjaVmResult(string.Empty, parsed.Diagnostics), [], [], null);
 
         var modelDependencies = new SortedSet<string>(StringComparer.Ordinal);
@@ -152,7 +154,9 @@ public static class DbtJinjaRenderer
             if (!IsTemplateIdentifier(package.Key)) continue;
             globals.TryAdd(package.Key, JinjaValue.From(package.ToDictionary(macro => macro.Name, macro => JinjaValue.FromCallable((context.Macros ?? DbtMacroRegistry.Empty).CreateCallable(macro, context, limits, cancellationToken)), StringComparer.Ordinal)));
         }
-        var bytecode = JinjaBytecodeCompiler.Compile(parsed.Template);
+        var bytecode = CompilationCache.TryGetBytecode(templateName, template, out var cachedBytecode)
+            ? cachedBytecode
+            : JinjaBytecodeCompiler.Compile(parsed.Template);
         JinjaStatementExecutor statementExecutor = async (_, body, variables, token) =>
         {
             if (context.DiscoverConfiguration || context.AllowRuntimePlanning) return;
