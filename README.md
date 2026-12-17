@@ -129,4 +129,3 @@ Issues and pull requests are welcome. Describe the problem, include a minimal re
 ## License
 
 DataBuildra is distributed under the [MIT License](LICENSE).
-
