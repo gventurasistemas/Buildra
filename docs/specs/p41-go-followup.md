@@ -2,9 +2,10 @@
 
 ## Decisão
 
-NO-GO técnico mantido até execução remota comprovada. O usuário autorizou
-ajustar o workflow, validar instalação/proveniência e repetir o gate, sem
-publicação, push ou tags. Nenhuma execução remota foi disparada.
+GO técnico confirmado pelo workflow remoto. O usuário autorizou ajustar o
+workflow, validar instalação/proveniência e repetir o gate, sem publicação ou
+tags. O [run #19](https://github.com/gventurasistemas/Buildra/actions/runs/50075638705)
+foi concluído com sucesso no commit `e4a2330`.
 
 ## Alterações
 

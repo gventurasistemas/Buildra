@@ -10,6 +10,11 @@ DataBuildra is an independent, open-source, SQL-first ELT engine for .NET 10. It
 
 > **Engineering preview:** `0.1.0-alpha.1` is not production-ready. DataBuildra is not affiliated with dbt Labs.
 
+> **P41 technical gate: GO.** [Run #19](https://github.com/gventurasistemas/Buildra/actions/runs/50075638705)
+> passed on commit [`e4a2330`](https://github.com/gventurasistemas/Buildra/commit/e4a2330b9370d985771124b139c01870a7c14f22),
+> including build/tests, clean installation on Ubuntu and Windows, Docker smoke,
+> artifact digest checks, and provenance verification. This result does not publish a package.
+
 ## Contents
 
 - [Why DataBuildra](#why-databuildra)
