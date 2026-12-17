@@ -4,7 +4,7 @@
 
 [![P41 release gate](https://github.com/gventurasistemas/Buildra/actions/workflows/p41-release-gate.yml/badge.svg?branch=feature%2Fp41-02-baseline)](https://github.com/gventurasistemas/Buildra/actions/workflows/p41-release-gate.yml)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 
 DataBuildra is an independent, open-source, SQL-first ELT engine for .NET 10. It turns SQL models into validated plans, compiled SQL, lineage, and versioned artifacts—without requiring Python, Rust, a cloud service, or Entity Framework at runtime.
 
@@ -128,4 +128,4 @@ Issues and pull requests are welcome. Describe the problem, include a minimal re
 
 ## License
 
-DataBuildra is distributed under the [MIT License](LICENSE).
+DataBuildra is distributed under the [Apache License 2.0](LICENSE).
