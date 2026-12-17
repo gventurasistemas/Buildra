@@ -4,7 +4,9 @@ permissions:
   contents: read
 jobs:
   build:
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -16,5 +18,10 @@ jobs:
       - run: dotnet restore DataBuildra.slnx
       - run: dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror
       - run: dotnet test DataBuildra.slnx --configuration Release --no-build
+        env:
+          DATABUILDRA_POSTGRES_PASSWORD: ci-only-synthetic
+      - name: Validate development Compose
+        shell: bash
+        run: DATABUILDRA_POSTGRES_PASSWORD=ci-only-synthetic docker compose -f docker-compose.yml config --quiet
       - run: dotnet run --project src/DataBuildra.Cli --no-build --configuration Release -- compile --project-dir examples/sales
       - run: dotnet run --project src/DataBuildra.Cli --no-build --configuration Release -- plan --project-dir examples/sales

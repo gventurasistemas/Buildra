@@ -85,6 +85,26 @@ P28.07 definirá a união de valores (`undefined`, `none`, bool, inteiros, float
 
 Loaders, objetos e extensões são pontos de confiança explícitos. P28.13 e P28.14 exigirão allowlists, proteção contra path traversal, limite de recursão, timeout/cancelamento, orçamento de instruções e testes adversariais/fuzzing. A sandbox reduz superfície, mas não promete isolamento de memória contra código arbitrário in-process; extensões não confiáveis não serão admitidas.
 
+### Evidência P28.13 — composição de templates
+
+`JinjaInMemoryTemplateLoader` aceita somente nomes normalizados da allowlist e rejeita traversal, caminhos absolutos e identidades inconsistentes de loaders externos. A VM executa `include`, `extends`/`block`, `import` e `from import`, propagando a pilha de composição para detectar ciclos e aplicar `MaxTemplateDepth`. Imports aninhados compartilham o detector de ciclo, mas recebem resoluções privadas por template: aliases internos idênticos de bibliotecas distintas não são observáveis fora do módulo que os declarou. A inicialização aceita macros, atribuições e novos imports; saída arbitrária e herança de um módulo importado continuam rejeitadas explicitamente, em vez de serem ignoradas.
+
+Os testes nativos cobrem composição, resolução relativa, namespaces, isolamento do contexto chamador, isolamento transitivo de alias, ciclos include/import/extends, traversal e limite de profundidade. A tentativa executável com dbt OSS 2.0.11 não encontrou templates sob `macros/` nem `models/` para importação por SQL; assim, P28.13 não declara validação diferencial dessa capacidade.
+
+### Progresso P28.14 — orçamento e entradas adversariais
+
+O limite de instruções e o prazo de execução agora pertencem a uma única execução lógica, e não a cada frame de macro/import. `MaxExecutionTime` é 30 segundos por padrão e também limita awaits de loaders durante `RenderAsync`; expiração gera `JINJA4005`, enquanto cancelamento solicitado pelo chamador gera `JINJA4003`. A propagação de diagnóstico de chamadas aninhadas mantém esses códigos, sem convertê-los em erro genérico. O teste determinístico de 256 entradas adversariais verifica que lexer e parser retornam diagnósticos ou ASTs, nunca exceções não tratadas. A auditoria final de extensões e superfícies de objetos permanece pendente nesta etapa.
+
+`JinjaValue` só aceita objetos CLR por `IJinjaObject`, cuja interface expõe valores Jinja, e o registry padrão não registra funções de filesystem, rede, ambiente ou processo. Extensões são uma superfície de confiança do host: o motor não tenta tornar delegates arbitrários seguros in-process. Coleções originadas de enumeráveis são limitadas a 100.000 itens; isso evita a materialização infinita, mas não é uma garantia contra o uso de memória já consumido pelo host ou por extensões confiáveis.
+
+### Evidência P28.16 — integração dbt separada
+
+`DataBuildra.Jinja.Dbt` é uma camada consumidora, sem dependência inversa do núcleo. Ela recebe relações, target, fase, vars, allowlist de environment e renderer de relações; registra as funções dbt no registry da execução e devolve SQL mais dependências observadas. `target` é um mapa imutável com `name` e `type`, e o acesso de membro do motor limita-se a mapas ou `IJinjaObject` autorizados. `env_var` não lê ambiente fora da allowlist e valores secretos não são registrados em diagnósticos.
+
+### Evidência P28.17 — config e precedência
+
+`{% config(...) %}` é um statement de expressão sem saída cujo caminho conserva nomes de argumentos até a função registrada na camada dbt. A resolução é feita fora do Jinja genérico por camadas imutáveis, da menor à maior precedência. O resultado validado atualiza o `Model` com relação/materialização/estratégia incremental antes da compilação. Chaves desconhecidas, estratégia incremental sem materialização incremental e upsert/delete-insert sem unique key são erros explícitos.
+
 ## Testes e compatibilidade
 
 Os smoke tests P28.04 verificam sintaxe genérica padrão, limites, imutabilidade/duplicata do registro e ausência de dependências dbt/SQL no assembly. O projeto de compatibilidade nasce agora para P28.05–P28.15, quando cada fixture será comparada com a referência identificada em `docs/REFERENCE_ENVIRONMENT.md` ou marcada `not-tested` caso o executável não exponha a capacidade.

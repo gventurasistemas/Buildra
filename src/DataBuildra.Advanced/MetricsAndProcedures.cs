@@ -9,6 +9,15 @@ public enum TypedValueKind { String, Date, Boolean, Integer, Decimal }
 
 public sealed record TypedValue(TypedValueKind Kind, object Value)
 {
+    public bool HasValidRuntimeType => Kind switch
+    {
+        TypedValueKind.String => Value is string,
+        TypedValueKind.Date => Value is DateOnly,
+        TypedValueKind.Boolean => Value is bool,
+        TypedValueKind.Integer => Value is long,
+        TypedValueKind.Decimal => Value is decimal,
+        _ => false
+    };
     public static TypedValue String(string value) => new(TypedValueKind.String, value ?? throw new ArgumentNullException(nameof(value)));
     public static TypedValue Date(DateOnly value) => new(TypedValueKind.Date, value);
     public static TypedValue Boolean(bool value) => new(TypedValueKind.Boolean, value);
@@ -112,6 +121,7 @@ public static class MetricSqlCompiler
                 var filter = query.Filters[index];
                 var dimension = dimensions[filter.Dimension];
                 if (filter.Operator != MetricFilterOperator.Equal) throw new BuildException("Unsupported metric filter operator.");
+                if (!filter.Value.HasValidRuntimeType) throw new BuildException("Metric filter has an invalid value type.");
                 predicates.Add($"{Alias(dimension)}.{dialect.QuoteIdentifier(dimension.Column)} = @p{index}");
                 parameters.Add(new AdapterParameter($"p{index}", filter.Value.Value));
             }
@@ -175,7 +185,7 @@ public static class ProcedurePlanner
                 if (parameter.Required) throw new BuildException($"Required procedure parameter '{parameter.Name}' is missing.");
                 continue;
             }
-            if (value.Kind != parameter.Kind) throw new BuildException($"Procedure parameter '{parameter.Name}' has an invalid type.");
+            if (value.Kind != parameter.Kind || !value.HasValidRuntimeType) throw new BuildException($"Procedure parameter '{parameter.Name}' has an invalid type.");
             assignments.Add($"@{parameter.Name} = @p{position}");
             parameters.Add(new AdapterParameter($"p{position++}", value.Value));
         }
@@ -183,4 +193,28 @@ public static class ProcedurePlanner
     }
 
     private static string Render(AdapterRelation relation) => $"[{relation.Schema}].[{relation.Name}]";
+}
+
+public static class ProcedureExecutor
+{
+    public static async Task<AdapterCommandResult> ExecuteAsync(
+        IDataBuildraAdapter adapter,
+        ProcedureDefinition definition,
+        ImmutableDictionary<string, TypedValue> arguments,
+        AdvancedExecutionPolicy policy,
+        IReadOnlyCollection<NodeId> completedDependencies,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(adapter);
+        ArgumentNullException.ThrowIfNull(completedDependencies);
+        cancellationToken.ThrowIfCancellationRequested();
+        var plan = ProcedurePlanner.Plan(definition, arguments, policy);
+        if (!string.Equals(adapter.Name, "sqlserver", StringComparison.OrdinalIgnoreCase))
+            throw new BuildException("Procedure execution supports only SQL Server.");
+        var completed = completedDependencies.ToHashSet();
+        if (plan.Dependencies.Any(dependency => !completed.Contains(dependency)))
+            throw new BuildException("Procedure dependencies must complete before execution.");
+        await using var session = await adapter.OpenSessionAsync(cancellationToken);
+        return await session.ExecuteAsync(plan.Command, cancellationToken);
+    }
 }

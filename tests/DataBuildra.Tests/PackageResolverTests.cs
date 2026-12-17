@@ -1,6 +1,11 @@
 using DataBuildra.Core;
+using DataBuildra.Adapters.Abstractions;
 using DataBuildra.Loader;
 using DataBuildra.Sdk;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
 using Xunit;
 
 namespace DataBuildra.Tests;
@@ -73,6 +78,31 @@ public sealed class PackageResolverTests
     }
 
     [Fact]
+    public void RejectsRemotePackageWithoutHttpsAndHashPin()
+    {
+        using var fixture = new PackageFixture();
+        fixture.WriteConfig("allowlist: [remote]\npackages:\n  - {name: remote, version: 1.0.0, source: remote, url: http://example.invalid/package.zip}\n");
+        var error = Assert.Throws<BuildException>(() => PackageResolver.Resolve(fixture.Root));
+        Assert.Equal("Remote packages require an HTTPS URL and a SHA-256 pin.", error.Message);
+    }
+
+    [Fact]
+    public void ResolvesPinnedRemotePackageThroughControlledTransport()
+    {
+        using var fixture = new PackageFixture();
+        var archive = PackageFixture.CreateArchive("remote", "acme.remote", "1.0.0");
+        var hash = Convert.ToHexString(SHA256.HashData(archive));
+        fixture.WriteConfig($"allowlist: [remote]\npackages:\n  - {{name: remote, version: 1.0.0, source: remote, url: https://packages.example/remote.zip, sha256: {hash}}}\n");
+        using var client = new HttpClient(new StubHandler(archive));
+
+        var result = PackageResolver.Resolve(fixture.Root, client);
+
+        var package = Assert.Single(result.Packages);
+        Assert.Equal("acme.remote", package.Namespace);
+        Assert.True(File.Exists(Path.Combine(fixture.Root, "target", "packages", "remote", "1.0.0", "databuildra.package.json")));
+    }
+
+    [Fact]
     public void PluginRegistryRequiresCompatibleExplicitUniqueRegistration()
     {
         var registry = new PluginRegistry();
@@ -82,9 +112,32 @@ public sealed class PackageResolverTests
         Assert.Throws<ArgumentException>(() => new PluginDescriptor("demo", "demo", new Version(2, 0)));
     }
 
-    private sealed class Factory : IAdapterFactory
+    [Fact]
+    public void PluginRegistryRegistersVersionedPluginOnlyWhenExplicitlyRequested()
     {
-        public ValueTask<AdapterCapabilities> GetCapabilitiesAsync(string adapter, CancellationToken cancellationToken) => ValueTask.FromResult(new AdapterCapabilities(false, false, false, false, false, false, false, false));
+        var registry = new PluginRegistry();
+        registry.RegisterPlugin(new Plugin(new PluginDescriptor("demo_plugin", "demo", PluginContract.Version)));
+        Assert.Equal("demo_plugin", Assert.Single(registry.Plugins).Name);
+        Assert.Contains("demo_adapter", registry.Adapters.Keys);
+        Assert.Throws<InvalidOperationException>(() => registry.RegisterPlugin(new Plugin(new PluginDescriptor("demo_plugin", "demo", PluginContract.Version))));
+    }
+
+    private sealed class Factory : DataBuildra.Adapters.Abstractions.IAdapterFactory
+    {
+        public string Name => "factory";
+        public IDataBuildraAdapter Create(AdapterFactoryOptions options) => throw new NotSupportedException();
+    }
+
+    private sealed class Plugin(PluginDescriptor descriptor) : IDataBuildraPlugin
+    {
+        public PluginDescriptor Descriptor => descriptor;
+        public void Register(IPluginRegistry registry) => registry.RegisterAdapter("demo_adapter", new Factory());
+    }
+
+    private sealed class StubHandler(byte[] payload) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) });
     }
 
     private sealed class PackageFixture : IDisposable
@@ -98,6 +151,17 @@ public sealed class PackageResolverTests
             var dependencies = dependencyName is null ? "[]" : $"[{{\"name\":\"{dependencyName}\",\"version\":\"{dependencyVersion}\"}}]";
             File.WriteAllText(Path.Combine(directory.FullName, "databuildra.package.json"), $"{{\"name\":\"{name}\",\"namespace\":\"{packageNamespace}\",\"version\":\"{version}\",\"dependencies\":{dependencies}}}");
             File.WriteAllText(Path.Combine(directory.FullName, "macro.sql"), "SELECT 1");
+        }
+        public static byte[] CreateArchive(string name, string packageNamespace, string version)
+        {
+            using var stream = new MemoryStream();
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+            {
+                var manifest = zip.CreateEntry("databuildra.package.json");
+                using var writer = new StreamWriter(manifest.Open());
+                writer.Write($"{{\"name\":\"{name}\",\"namespace\":\"{packageNamespace}\",\"version\":\"{version}\",\"dependencies\":[]}}");
+            }
+            return stream.ToArray();
         }
         public void Dispose() => _root.Delete(true);
     }

@@ -1,5 +1,29 @@
 # DataBuildra — Documento mestre
 
+> Atualização P28.30 (14/12/2026): a proposta técnica de release 0.2.0 foi
+> aprovada somente para o escopo evidenciado (dbt OSS 2.0.11 + DuckDB e os
+> contratos nativos testados). Consulte `docs/RELEASE_AUDIT_P28.md`; não houve
+> publicação, push nem alegação de equivalência para PostgreSQL ou SQL Server.
+>
+> Atualização P28-HF.01 (14/12/2026): a auditoria complementar P28-HF.01–12
+> está autorizada para revalidar integração, segurança e compatibilidade. A
+> aprovação P28.30 é histórica e limitada; não substitui os portões HF.
+>
+> Atualização P35 (14/12/2026): após P28-HF.12, foi autorizada exclusivamente
+> a execução sequencial de P35 — Recursos avançados. P36–P40 continuam
+> suspensos.
+>
+> Aceite P35 (15/12/2026): build Release sem avisos/erros e regressão
+> configurada 333/333 aprovados. P35 foi concluído; P36–P40 permanecem
+> suspensos, sem avanço automático. P35 e P36 foram concluídos; P37 é a única
+> etapa agora autorizada. P37, P38, P39 e P40 foram concluídos; a auditoria
+> registrou NO-GO para publicação pública.
+>
+> Autorização P41 v2 (15/12/2026): a execução sequencial P41.00–P41.39 foi
+> autorizada, substituindo a proposta anterior de 18 etapas. P41 começa por
+> reconciliação e baseline; P42+ continuam não autorizadas. Esta autorização
+> não altera o NO-GO histórico nem autoriza publicação, push, tags ou produção.
+
 Versão 1.0 do plano | 09/12/2026
 
 ## 01 — Visão, princípios e escopo
@@ -262,6 +286,14 @@ README em inglês, documentação pt-BR opcional; CONTRIBUTING, Code of Conduct,
 
 ## 17 — Roadmap e protocolo para o Codex
 
+## Trilha P41 v2 — controle vigente
+
+`docs/PROMPTS_P41.md` é a especificação operacional vigente da trilha P41. A
+tabela canônica, os bloqueios e a etapa ativa ficam em `docs/status.md`.
+P41.00–P41.39 devem ser executadas em ordem, uma por vez, com evidências reais;
+P42 e posteriores não estão autorizadas. O histórico P01–P40 e P28-HF não é
+apagado nem reclassificado por esta autorização.
+
 ## Sequência de entregas
 P01–05: análise REA, especificação, legal e bootstrap. P06–17: fundação, loader, compilador, grafo, planner, adapter SQL Server, execução e CLI MVP. P18–28: qualidade, incremental, snapshots, packages, estado, docs, PostgreSQL/DuckDB e compatibilidade. P29–36: API, worker, agenda, segurança, Angular, recursos avançados e benchmarks. P37–40: CI/CD, distribuição, docs e auditoria final.
 ## Operação
@@ -274,6 +306,13 @@ Criar docs/status.md com tabela P01..P40: pendente/em andamento/bloqueado/valida
 ## Trilha complementar P28 — compatibilidade e Jinja
 
 O plano complementar preservado em `docs/PROMPTS_P28.md` e `docs/DataBuildra_Prompts_P28_Codex.pdf` detalha P28.00–P28.30. Ele não substitui os 40 prompts originais: mantém o P28 original em andamento até todos os seus portões adicionais serem aceitos e preserva o histórico P01–P27 e P29–P34. A autorização atual permite somente uma etapa P28 ativa por vez, em sequência estrita; P35–P40 ficam suspensos. O escopo obrigatório inclui um motor `DataBuildra.Jinja` nativo e desacoplado de SQL/dbt/adapters, integração posterior separada, testes diferenciais reais contra a referência local e validação física dos adapters. A falta de commit fixável, CLI/runtime de referência, fixtures ou banco descartável autorizado é bloqueio, não motivo para declarar compatibilidade.
+
+P34 já foi aceito e é uma capacidade operacional disponível, não uma etapa a
+ser reexecutada pela trilha P28-HF. O comando `databuildra docs --project-dir
+<diretório>` gera `target/lineage.json`, incluindo `column_edges` comprovadas e
+`column_unknowns` separados. Seu contrato, limites e resultados `Unknown` estão
+em `docs/specs/column-lineage.md`; o consumo dessa saída não libera P35–P40 nem
+autoriza mudança de escopo em P34.
 
 ## 18 — Referências
 

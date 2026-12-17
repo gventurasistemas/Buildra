@@ -1,0 +1,4 @@
+name: p411sql
+config-version: 2
+profile: warehouse
+model-paths: [models]

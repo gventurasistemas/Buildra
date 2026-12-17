@@ -1,9 +1,15 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY . .
-RUN dotnet publish src/DataBuildra.Cli/DataBuildra.Cli.csproj -c Release -o /app/publish
-FROM mcr.microsoft.com/dotnet/runtime:10.0
+ARG TARGET_PROJECT=src/DataBuildra.Cli/DataBuildra.Cli.csproj
+RUN dotnet restore ${TARGET_PROJECT} --ignore-failed-sources
+RUN dotnet publish ${TARGET_PROJECT} -c Release -o /out --no-restore
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
+RUN useradd --create-home --uid 10001 databuildra
 WORKDIR /workspace
-COPY --from=build /app/publish /app
-USER $APP_UID
-ENTRYPOINT ["dotnet", "/app/DataBuildra.Cli.dll"]
+COPY --from=build /out /app
+RUN chown -R 10001:10001 /app /workspace
+USER 10001
+ENTRYPOINT ["dotnet"]
+CMD ["/app/DataBuildra.Cli.dll"]

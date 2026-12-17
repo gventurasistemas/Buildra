@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
+using AdapterFactory = DataBuildra.Adapters.Abstractions.IAdapterFactory;
 
 namespace DataBuildra.Sdk;
 
@@ -36,16 +37,27 @@ public interface IDataBuildraPlugin
 
 public interface IPluginRegistry
 {
-    void RegisterAdapter(string name, IAdapterFactory factory);
+    void RegisterAdapter(string name, AdapterFactory factory);
 }
 
 public sealed class PluginRegistry : IPluginRegistry
 {
-    private readonly Dictionary<string, IAdapterFactory> _adapters = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, AdapterFactory> _adapters = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PluginDescriptor> _plugins = new(StringComparer.OrdinalIgnoreCase);
 
-    public ImmutableDictionary<string, IAdapterFactory> Adapters => _adapters.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase);
+    public ImmutableDictionary<string, AdapterFactory> Adapters => _adapters.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase);
+    public ImmutableArray<PluginDescriptor> Plugins => _plugins.Values.OrderBy(plugin => plugin.Name, StringComparer.Ordinal).ToImmutableArray();
 
-    public void RegisterAdapter(string name, IAdapterFactory factory)
+    public void RegisterPlugin(IDataBuildraPlugin plugin)
+    {
+        ArgumentNullException.ThrowIfNull(plugin);
+        var descriptor = plugin.Descriptor ?? throw new InvalidOperationException("Plugin descriptor is required.");
+        if (!_plugins.TryAdd(descriptor.Name, descriptor)) throw new InvalidOperationException("Plugin registration must use a unique name.");
+        try { plugin.Register(this); }
+        catch { _plugins.Remove(descriptor.Name); throw; }
+    }
+
+    public void RegisterAdapter(string name, AdapterFactory factory)
     {
         ArgumentNullException.ThrowIfNull(factory);
         if (string.IsNullOrWhiteSpace(name) || _adapters.ContainsKey(name))

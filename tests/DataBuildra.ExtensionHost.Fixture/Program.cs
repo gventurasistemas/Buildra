@@ -10,6 +10,16 @@ public static class Program
     {
         using var request = await JsonDocument.ParseAsync(Console.OpenStandardInput());
         var operation = request.RootElement.GetProperty("operation").GetString();
+        if (operation is "flood_stdout" or "flood_stderr")
+        {
+            var writer = operation == "flood_stdout" ? Console.Out : Console.Error;
+            var chunk = new string('x', 8192);
+            while (true)
+            {
+                await writer.WriteAsync(chunk);
+                await writer.FlushAsync();
+            }
+        }
         if (string.Equals(operation, "sleep", StringComparison.Ordinal))
             await Task.Delay(TimeSpan.FromSeconds(5));
 

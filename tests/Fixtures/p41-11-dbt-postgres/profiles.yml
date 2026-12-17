@@ -1,0 +1,11 @@
+warehouse:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: localhost
+      port: 55432
+      dbname: warehouse
+      user: postgres
+      password: postgres
+      schema: analytics

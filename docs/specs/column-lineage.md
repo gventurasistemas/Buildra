@@ -21,6 +21,20 @@ O catálogo de entrada associa relação a colunas conhecidas. Nenhuma conexão 
 
 `lineage.json` preserva as arestas de tabela de P25 e acrescenta `column_edges` e `column_unknowns`. Cada aresta possui relação/coluna de origem, relação/coluna de destino e confiança. Unknowns ficam separados e não são serializados como arestas.
 
+## Uso operacional
+
+P34 é executado como parte da geração de artefatos de documentação:
+
+```text
+databuildra docs --project-dir <diretório-do-projeto>
+```
+
+O comando grava `target/lineage.json`. Consumidores devem tratar
+`column_edges` como relações comprovadas e `column_unknowns` como ausência
+explícita de prova, não como uma aresta parcial. O comando não abre conexão
+para resolver catálogo: o catálogo declarativo disponível ao `ArtifactBuilder`
+é o único insumo de esquema. A invocação não amplia o subconjunto suportado.
+
 ## Fora do escopo
 
 Sem SQL dinâmico, procedures, DML, recursive CTE, lateral/apply, set operations, subqueries correlacionadas, resolução de tipos, semântica de UDF ou consulta automática de catálogo. Construções não suportadas permanecem observáveis como `Unknown`.

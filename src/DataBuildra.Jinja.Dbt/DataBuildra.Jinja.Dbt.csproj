@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DataBuildra.Jinja/DataBuildra.Jinja.csproj" />
+    <ProjectReference Include="../DataBuildra.Core/DataBuildra.Core.csproj" />
+  </ItemGroup>
+</Project>

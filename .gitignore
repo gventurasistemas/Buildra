@@ -5,6 +5,12 @@
 .idea/
 TestResults/
 artifacts/
+!tests/
+!tests/DataBuildra.Tests/
+!tests/DataBuildra.Tests/Fixtures/
+!tests/DataBuildra.Tests/Fixtures/Artifacts/
+!tests/DataBuildra.Tests/Fixtures/Artifacts/*.json
+BenchmarkDotNet.Artifacts/
 .env
 .env.*
 !.env.example

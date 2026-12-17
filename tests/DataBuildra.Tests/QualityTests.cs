@@ -41,7 +41,7 @@ public sealed class QualityTests
     }
 
     [Fact]
-    public async Task StoreFailuresRequiresOptInAndPersistsOnlyCount()
+    public async Task StoreFailuresRequiresOptInAndPersistsFailureRows()
     {
         var test = new DataTest("id", "not_null", StoreFailures: true);
         var denied = await RunAsync(test, failures: 3, allowStoreFailures: false);
@@ -50,8 +50,7 @@ public sealed class QualityTests
         var adapter = new QualityAdapter { Failures = 3 };
         var result = Assert.Single(await new ExecutionEngine(adapter).RunAsync(Compile([test]), new ExecutionOptions(false, true, allowStoreFailures: true), default));
         Assert.Equal(QualityOutcome.Violation, result.Quality);
-        Assert.Equal(3, adapter.StoredCount);
-        Assert.Null(adapter.StoredSql);
+        Assert.True(adapter.StoredFailures);
     }
 
     [Fact]
@@ -111,8 +110,7 @@ public sealed class QualityTests
         public long Failures { get; init; }
         public bool ThrowOnCount { get; init; }
         public List<string> Kinds { get; } = [];
-        public long StoredCount { get; private set; }
-        public string? StoredSql { get; private set; }
+        public bool StoredFailures { get; private set; }
         public Task CheckConnectionAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task MaterializeAsync(CompiledModel model, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<long> CountFailuresAsync(Model model, DataTest test, CancellationToken cancellationToken)
@@ -121,9 +119,9 @@ public sealed class QualityTests
             if (ThrowOnCount) throw new InvalidOperationException("database query failure");
             return Task.FromResult(Failures);
         }
-        public Task StoreFailureCountAsync(Model model, DataTest test, long failures, CancellationToken cancellationToken)
+        public Task StoreFailuresAsync(Model model, DataTest test, CancellationToken cancellationToken)
         {
-            StoredCount = failures;
+            StoredFailures = true;
             return Task.CompletedTask;
         }
     }

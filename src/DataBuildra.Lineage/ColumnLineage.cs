@@ -1,4 +1,7 @@
 using System.Collections.Immutable;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace DataBuildra.Lineage;
 
@@ -49,6 +52,8 @@ public sealed record ColumnLineageResult(
 public static class ColumnLineageAnalyzer
 {
     private const int MaxSqlLength = 1_048_576;
+    private const int MaxCacheEntries = 256;
+    private static readonly ConcurrentDictionary<string, ColumnLineageResult> Cache = new(StringComparer.Ordinal);
 
     public static ColumnLineageResult Analyze(
         string targetRelation,
@@ -60,6 +65,17 @@ public static class ColumnLineageAnalyzer
         if (string.IsNullOrWhiteSpace(sql)) throw new ArgumentException("SQL is required.", nameof(sql));
         if (sql.Length > MaxSqlLength) return Unknown(targetRelation, "SQL exceeds the 1 MiB analysis limit.");
         ArgumentNullException.ThrowIfNull(catalog);
+        var catalogArray = catalog.ToArray();
+        var cacheKey = CacheKey(targetRelation, sql, dialect, catalogArray);
+        if (Cache.TryGetValue(cacheKey, out var cached)) return cached;
+        var result = AnalyzeUncached(targetRelation, sql, dialect, catalogArray);
+        if (Cache.Count >= MaxCacheEntries) Cache.TryRemove(Cache.Keys.FirstOrDefault() ?? cacheKey, out _);
+        Cache.TryAdd(cacheKey, result);
+        return result;
+    }
+
+    private static ColumnLineageResult AnalyzeUncached(string targetRelation, string sql, SqlDialect dialect, IEnumerable<LineageRelationSchema> catalog)
+    {
 
         try
         {
@@ -78,6 +94,12 @@ public static class ColumnLineageAnalyzer
         {
             return Unknown(targetRelation, exception.Message);
         }
+    }
+
+    private static string CacheKey(string targetRelation, string sql, SqlDialect dialect, IReadOnlyList<LineageRelationSchema> catalog)
+    {
+        var material = string.Join('\u001f', targetRelation, dialect, sql, string.Join('\u001e', catalog.OrderBy(item => item.Relation, StringComparer.OrdinalIgnoreCase).Select(item => $"{item.Relation}:{string.Join(',', item.Columns)}")));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material)));
     }
 
     private static ColumnLineageResult ResolveQuery(

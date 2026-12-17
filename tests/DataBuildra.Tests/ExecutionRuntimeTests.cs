@@ -55,6 +55,43 @@ public sealed class ExecutionRuntimeTests
     }
 
     [Fact]
+    public async Task CancellationStopsSchedulerBeforeDispatchingRemainingNodes()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var adapter = new RuntimeAdapter { Delay = TimeSpan.FromMilliseconds(100) };
+        var task = new ExecutionEngine(adapter).RunAsync([Node("a"), Node("b"), Node("c")], new ExecutionOptions(true, false, maxParallelism: 1), cancellation.Token);
+        await Task.Delay(10);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        Assert.Single(adapter.Executed);
+    }
+
+    [Theory]
+    [InlineData(1)] [InlineData(2)] [InlineData(4)] [InlineData(8)] [InlineData(16)]
+    public async Task NeverExceedsConfiguredWorkerQuota(int workers)
+    {
+        var adapter = new RuntimeAdapter { Delay = TimeSpan.FromMilliseconds(5) };
+        var nodes = Enumerable.Range(0, 32).Select(index => Node($"n{index}")).ToArray();
+        var results = await new ExecutionEngine(adapter).RunAsync(nodes, new ExecutionOptions(true, false, maxParallelism: workers), default);
+        Assert.All(results, result => Assert.Equal(NodeStatus.Success, result.Status));
+        Assert.InRange(adapter.MaximumActive, 1, workers);
+    }
+
+    [Fact]
+    public async Task RecordsConcurrencyThroughputAndAllocationBaseline()
+    {
+        var adapter = new RuntimeAdapter { Delay = TimeSpan.FromMilliseconds(2) };
+        var nodes = Enumerable.Range(0, 64).Select(index => Node($"m{index}")).ToArray();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var results = await new ExecutionEngine(adapter).RunAsync(nodes, new ExecutionOptions(true, false, maxParallelism: 16), default);
+        watch.Stop();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.All(results, result => Assert.Equal(NodeStatus.Success, result.Status));
+        Console.WriteLine($"P41.10 baseline nodes={nodes.Length} workers=16 elapsed_ms={watch.Elapsed.TotalMilliseconds:F2} throughput_nodes_per_s={nodes.Length / watch.Elapsed.TotalSeconds:F2} allocated_bytes={allocated}");
+    }
+
+    [Fact]
     public async Task RetriesOnlyTransientReadOnlyQualityChecks()
     {
         var adapter = new RuntimeAdapter { TransientChecksRemaining = 1 };

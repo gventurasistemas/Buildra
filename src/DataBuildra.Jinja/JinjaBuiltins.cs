@@ -6,13 +6,15 @@ namespace DataBuildra.Jinja;
 public sealed class JinjaBuiltins
 {
     private delegate JinjaValue JinjaCallable(IReadOnlyList<JinjaValue> arguments);
+    private delegate JinjaValue JinjaNamedCallable(IReadOnlyList<JinjaValue> arguments, IReadOnlyList<string?> names);
 
     private readonly ImmutableDictionary<string, JinjaCallable> filters;
     private readonly ImmutableDictionary<string, JinjaCallable> functions;
+    private readonly ImmutableDictionary<string, JinjaNamedCallable> namedFunctions;
     private readonly ImmutableDictionary<string, JinjaCallable> tests;
 
-    private JinjaBuiltins(ImmutableDictionary<string, JinjaCallable> filters, ImmutableDictionary<string, JinjaCallable> functions, ImmutableDictionary<string, JinjaCallable> tests)
-    { this.filters = filters; this.functions = functions; this.tests = tests; }
+    private JinjaBuiltins(ImmutableDictionary<string, JinjaCallable> filters, ImmutableDictionary<string, JinjaCallable> functions, ImmutableDictionary<string, JinjaNamedCallable> namedFunctions, ImmutableDictionary<string, JinjaCallable> tests)
+    { this.filters = filters; this.functions = functions; this.namedFunctions = namedFunctions; this.tests = tests; }
 
     public static JinjaBuiltins Create() => new(
         new Dictionary<string, JinjaCallable>(StringComparer.Ordinal)
@@ -25,18 +27,29 @@ public sealed class JinjaBuiltins
             ["list"] = a => JinjaValue.From(One(a).Enumerate()), ["sort"] = a => JinjaValue.From(One(a).Enumerate().OrderBy(JinjaValue.ToDisplayString, StringComparer.Ordinal))
         }.ToImmutableDictionary(StringComparer.Ordinal),
         new Dictionary<string, JinjaCallable>(StringComparer.Ordinal) { ["range"] = a => JinjaValue.From(Enumerable.Range(0, checked((int)One(a).Integral)).Select(value => JinjaValue.From((long)value))) }.ToImmutableDictionary(StringComparer.Ordinal),
+        ImmutableDictionary<string, JinjaNamedCallable>.Empty,
         new Dictionary<string, JinjaCallable>(StringComparer.Ordinal) { ["defined"] = a => JinjaValue.From(One(a).Kind != JinjaValueKind.Undefined), ["none"] = a => JinjaValue.From(One(a).Kind == JinjaValueKind.None) }.ToImmutableDictionary(StringComparer.Ordinal));
 
-    public JinjaBuiltins WithFilter(string name, Func<IReadOnlyList<JinjaValue>, JinjaValue> callable) => new(Add(filters, name, callable), functions, tests);
-    public JinjaBuiltins WithFunction(string name, Func<IReadOnlyList<JinjaValue>, JinjaValue> callable) => new(filters, Add(functions, name, callable), tests);
-    public JinjaBuiltins WithTest(string name, Func<IReadOnlyList<JinjaValue>, JinjaValue> callable) => new(filters, functions, Add(tests, name, callable));
+    public JinjaBuiltins WithFilter(string name, Func<IReadOnlyList<JinjaValue>, JinjaValue> callable) => new(Add(filters, name, callable), functions, namedFunctions, tests);
+    public JinjaBuiltins WithFunction(string name, Func<IReadOnlyList<JinjaValue>, JinjaValue> callable) => new(filters, Add(functions, name, callable, namedFunctions), namedFunctions, tests);
+    public JinjaBuiltins WithNamedFunction(string name, Func<IReadOnlyList<JinjaValue>, IReadOnlyList<string?>, JinjaValue> callable) => new(filters, functions, AddNamed(namedFunctions, name, callable, functions), tests);
+    public JinjaBuiltins WithTest(string name, Func<IReadOnlyList<JinjaValue>, JinjaValue> callable) => new(filters, functions, namedFunctions, Add(tests, name, callable));
 
     public JinjaValue InvokeFilter(string name, IReadOnlyList<JinjaValue> arguments) => Invoke(filters, name, arguments);
     public JinjaValue InvokeFunction(string name, IReadOnlyList<JinjaValue> arguments) => Invoke(functions, name, arguments);
+    public JinjaValue InvokeFunction(string name, IReadOnlyList<JinjaValue> arguments, IReadOnlyList<string?> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (namedFunctions.TryGetValue(name, out var callable)) return callable(arguments, names);
+        if (names.Any(static name => name is not null)) throw new JinjaValueException($"Jinja callable '{name}' does not accept named arguments.");
+        return InvokeFunction(name, arguments);
+    }
     public JinjaValue InvokeTest(string name, IReadOnlyList<JinjaValue> arguments) => Invoke(tests, name, arguments);
 
-    private static ImmutableDictionary<string, JinjaCallable> Add(ImmutableDictionary<string, JinjaCallable> registry, string name, Func<IReadOnlyList<JinjaValue>, JinjaValue> callable)
-    { if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A callable name is required.", nameof(name)); ArgumentNullException.ThrowIfNull(callable); if (registry.ContainsKey(name)) throw new JinjaValueException($"Jinja callable '{name}' is already registered."); return registry.Add(name, arguments => callable(arguments)); }
+    private static ImmutableDictionary<string, JinjaCallable> Add(ImmutableDictionary<string, JinjaCallable> registry, string name, Func<IReadOnlyList<JinjaValue>, JinjaValue> callable, ImmutableDictionary<string, JinjaNamedCallable>? named = null)
+    { if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A callable name is required.", nameof(name)); ArgumentNullException.ThrowIfNull(callable); if (registry.ContainsKey(name) || named?.ContainsKey(name) == true) throw new JinjaValueException($"Jinja callable '{name}' is already registered."); return registry.Add(name, arguments => callable(arguments)); }
+    private static ImmutableDictionary<string, JinjaNamedCallable> AddNamed(ImmutableDictionary<string, JinjaNamedCallable> registry, string name, Func<IReadOnlyList<JinjaValue>, IReadOnlyList<string?>, JinjaValue> callable, ImmutableDictionary<string, JinjaCallable> functions)
+    { if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A callable name is required.", nameof(name)); ArgumentNullException.ThrowIfNull(callable); if (registry.ContainsKey(name) || functions.ContainsKey(name)) throw new JinjaValueException($"Jinja callable '{name}' is already registered."); return registry.Add(name, (arguments, names) => callable(arguments, names)); }
     private static JinjaValue Invoke(ImmutableDictionary<string, JinjaCallable> registry, string name, IReadOnlyList<JinjaValue> arguments)
     { ArgumentException.ThrowIfNullOrWhiteSpace(name); ArgumentNullException.ThrowIfNull(arguments); if (!registry.TryGetValue(name, out var callable)) throw new JinjaValueException($"Unsupported Jinja callable '{name}'."); return callable(arguments); }
     private static JinjaValue Map(IReadOnlyList<JinjaValue> arguments)

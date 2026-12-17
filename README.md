@@ -2,55 +2,78 @@
 
 **Build. Transform. Test. Deliver.**
 
-Independent open-source ELT transformation engine for .NET 10. Alpha version 0.1.0-alpha.1. Validated locally on 10/12/2026; not production-ready. No affiliation with dbt Labs.
+[![P41 release gate](https://github.com/gventurasistemas/Buildra/actions/workflows/p41-release-gate.yml/badge.svg?branch=feature%2Fp41-02-baseline)](https://github.com/gventurasistemas/Buildra/actions/workflows/p41-release-gate.yml) [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/10.0) [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 
-## Comece aqui (PT-BR)
+DataBuildra é um motor ELT open source, SQL-first, para .NET 10. Compila modelos SQL, valida dependências, gera planos determinísticos e produz artefatos auditáveis.
 
-1. Instale o SDK .NET 10 (não apenas runtime) e uma versão do Visual Studio com suporte ao .NET 10 e `.slnx`.
-2. Extraia o ZIP. Abra `DataBuildra.slnx` no Visual Studio ou execute na raiz:
+> **Status:** gate técnico P41 em **GO**. O [run #19](https://github.com/gventurasistemas/Buildra/actions/runs/50075638705) passou build/testes, instalação limpa em Ubuntu e Windows, Docker smoke e proveniência. A versão `0.1.0-alpha.1` ainda é uma prévia de engenharia.
 
-```powershell
-dotnet restore DataBuildra.slnx
-dotnet build DataBuildra.slnx
-dotnet test DataBuildra.slnx
+## Comece aqui
+
+### Requisitos
+
+SDK .NET 10, Git e Docker Desktop para integração.
+
+### Instalação
+
+```bash
+git clone https://github.com/gventurasistemas/Buildra.git && cd Buildra/DataBuildra
+dotnet restore DataBuildra.slnx --locked-mode
+dotnet build DataBuildra.slnx -c Release --warnaserror
+```
+
+### Primeiro projeto
+
+```bash
 dotnet run --project src/DataBuildra.Cli -- compile --project-dir examples/sales
 dotnet run --project src/DataBuildra.Cli -- plan --project-dir examples/sales
 ```
 
-Atalho de validação: `powershell -ExecutionPolicy Bypass -File scripts/validate.ps1` (execute apenas se confia no script local). Linux: `bash scripts/validate.sh`. Compile/plan não exigem banco ou senha. SQL compilado e manifesto em `examples/sales/target/`. Resultado esperado do plano: stg_orders antes de order_count e revenue. Para Mermaid, use `lineage` no lugar de `plan`.
+Veja o [quickstart](docs/quickstart.md) para um banco descartável.
 
-## Testar no SQL Server
+## Instalar a CLI
 
-Use exclusivamente um ambiente descartável. Crie um banco vazio chamado `DataBuildraDemo`, execute `examples/sales/setup.sql` no SSMS conectado a ele e use uma conta limitada aos schemas do exemplo. Para Windows com autenticação integrada local (ajuste servidor e certificado):
-
-```powershell
-$env:DATABUILDRA_CONNECTION_STRING = 'Server=localhost;Database=DataBuildraDemo;Integrated Security=True;Encrypt=True;TrustServerCertificate=False'
-dotnet run --project src/DataBuildra.Cli -- debug --project-dir examples/sales
-dotnet run --project src/DataBuildra.Cli -- build --project-dir examples/sales --apply
-```
-
-O adapter SQL Server exige `Encrypt=True` e valida o certificado por padrão. Para um laboratório local com certificado autoassinado, o exemplo traz o target explícito `local`, selecionado por `--target local`, com `local_development: true` e `trust_cert: true`; essa exceção é recusada para hosts remotos e nunca deve ser usada em produção. Com autenticação SQL, defina a conexão por variável de ambiente via mecanismo seguro, sem gravar credenciais em arquivo ou histórico. Execute `examples/sales/verify.sql`: esperam-se os totais 150.00 e 200.00 e 3 pedidos. `build` executa modelos e regras; `test` consulta objetos existentes; `run` não executa regras. `run`/`build` exigem `--apply`. A saída JSON de execução fica em `target/run_results.json`. O comando `build` do exemplo pode ser repetido porque todos os modelos são views; tables create-only falham se já existirem. Não use em produção.
-
-## CLI / local tool
-
-```powershell
-dotnet run --project src/DataBuildra.Cli -- --help
+```bash
 dotnet pack src/DataBuildra.Cli -c Release -o artifacts
-dotnet tool install --global --add-source ./artifacts DataBuildra.Cli --version 0.1.0-alpha.1
-databuildra plan --project-dir examples/sales
+dotnet tool install --tool-path ./.databuildra-tool --add-source ./artifacts DataBuildra.Cli --version 0.1.0-alpha.1 --ignore-failed-sources
+./.databuildra-tool/databuildra version
 ```
 
-Comandos disponíveis: `init`, `debug`, `parse`, `compile`, `plan`, `run`, `build`, `test`, `list`, `lineage` e `version`. Flags: `--project-dir`, `--profiles-dir`, `--target`, `--select`, `--exclude`, `--threads`, `--timeout`, `--fail-fast` e `--log-format text|json`. `run` e `build` exigem `--apply`; argumentos/configuração inválidos retornam 2, falha de execução retorna 1 e cancelamento retorna 130. A embalagem e a instalação local foram validadas; publicação global não foi realizada. Para Docker (Linux container): `docker build -t databuildra:dev .`, then mount an absolute local project folder as `/workspace` (read/write for compile; ensure the non-root container user can write): `docker run --rm -v /absolute/path/to/examples/sales:/workspace databuildra:dev plan`. Docker image is not built in this environment.
+## Fluxo de trabalho
 
-## Architecture and continuation
+`SQL + metadados` → `compile` → `plan` → `run --apply` → artefatos versionados.
 
-- `src/`: Core, Loader, Compiler, Graph, Engine, adapter contract and SQL Server provider, CLI.
-- `tests/`: xUnit tests for compiler, graph, SQL rendering, YAML, failures and cancellation.
-- `examples/sales/`: synthetic sample and SQL scripts.
-- `docs/MASTER.md`, `docs/PROMPTS.md`, `docs/DataBuildra_Documento_Mestre.pdf`: original roadmap and 40 prompts.
-- `docs/STARTER.md`, `docs/status.md`: actual scope, limitations, pending validation.
-- `AGENTS.md`: instructions for Codex.
+Compilar e planejar são inspeções; `run` e `build` exigem `--apply`.
 
-First validate the starter, then execute P01–P40 in order. Consult the local upstream reference at `../dbt-main` only when necessary; it is read-only and must never be modified. P05 and subsequent prompts must improve existing code rather than overwrite it. Do not skip REA or specification steps. Suggested first Codex message is in `docs/FIRST_CODEX_PROMPT.md`.
+## Recursos
 
-Apache-2.0; review exact dependencies and trademark availability before public release. No cloud, telemetry, Python, Rust or EF required by the starter runtime.
+- Compilação SQL, validação, DAG e planos determinísticos.
+- Manifest, catalog, sources, lineage e run results versionados.
+- Adapters PostgreSQL, SQL Server e DuckDB.
+- API .NET, SDK, worker, scheduler e extension host.
+- Testes de compatibilidade, integração física, instalação e proveniência.
+
+## Documentação
+
+- [Quickstart](docs/quickstart.md) · [CLI](docs/cli-reference.md) · [Configuração](docs/configuration.md)
+- [API/SDK](docs/api-reference.md) · [Adapters](docs/adapters.md) · [Operações](docs/operations.md)
+- [Compatibilidade](docs/compatibility.md) · [Migração](docs/migration.md)
+- [Distribuição](docs/specs/distribution.md) · [Status](docs/status.md) · [Índice](docs/MASTER.md)
+
+## Desenvolvimento
+
+```bash
+dotnet restore DataBuildra.slnx --locked-mode
+dotnet build DataBuildra.slnx -c Release --warnaserror
+dotnet test DataBuildra.slnx -c Release
+```
+
+O [P41 release gate](.github/workflows/p41-release-gate.yml) valida runners Linux/Windows, instalação limpa, serviços de integração, hashes e proveniência. Nenhum pacote é publicado automaticamente.
+
+## Segurança, suporte e licença
+
+Use bancos descartáveis e credenciais de menor privilégio. Nunca faça commit de segredos. O projeto é independente e não é afiliado à dbt Labs.
+
+Relate problemas em [Issues](https://github.com/gventurasistemas/Buildra/issues). Para contribuir, leia [AGENTS.md](AGENTS.md) e abra um pull request com testes.
+
+DataBuildra é distribuído sob a [Apache License 2.0](LICENSE).

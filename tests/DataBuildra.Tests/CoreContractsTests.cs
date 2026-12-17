@@ -35,7 +35,7 @@ public sealed class CoreContractsTests
 
         Assert.Equal(TimeSpan.Zero, context.StartedAtUtc.Offset);
         Assert.Throws<ArgumentOutOfRangeException>(() => new RunContext(Guid.NewGuid(), "dev", DateTimeOffset.UtcNow, 0, TimeProvider.System));
-        Assert.Throws<ArgumentException>(() => new RunContext(Guid.NewGuid(), "dev", DateTimeOffset.Now, 1, TimeProvider.System));
+        Assert.Throws<ArgumentException>(() => new RunContext(Guid.NewGuid(), "dev", DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(1)), 1, TimeProvider.System));
     }
 
     [Fact]

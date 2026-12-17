@@ -123,6 +123,26 @@ public sealed class ColumnLineageTests
         AssertFinding(result, "id", LineageConfidence.Exact, "raw.orders", "id");
     }
 
+    [Theory]
+    [InlineData(SqlDialect.SqlServer, "-- leading comment\nSELECT [o].[id] AS [order_id] /* keep 'quoted' text */ FROM [raw].[orders] AS [o]")]
+    [InlineData(SqlDialect.PostgreSql, "/* leading */ SELECT \"o\".\"id\" AS \"order_id\" FROM \"raw\".\"orders\" AS \"o\"")]
+    [InlineData(SqlDialect.DuckDb, "SELECT o.id AS order_id FROM raw.orders o -- trailing comment\n")]
+    public void IgnoresCommentsAndPreservesQuotedStrings(SqlDialect dialect, string sql)
+    {
+        var result = Analyze(sql, dialect, new LineageRelationSchema("raw.orders", ["id"]));
+        AssertFinding(result, "order_id", LineageConfidence.Exact, "raw.orders", "id");
+    }
+
+    [Fact]
+    public void UnterminatedStringProducesDiagnosticWithoutEdges()
+    {
+        var result = Analyze("SELECT 'unterminated FROM raw.orders", SqlDialect.SqlServer, new LineageRelationSchema("raw.orders", ["id"]));
+        var finding = Assert.Single(result.Columns);
+        Assert.Equal(LineageConfidence.Unknown, finding.Confidence);
+        Assert.Empty(finding.Sources);
+        Assert.NotEmpty(result.Diagnostics);
+    }
+
     [Fact]
     public void UnsupportedSetOperationDoesNotReturnPartialEdges()
     {
@@ -136,6 +156,17 @@ public sealed class ColumnLineageTests
         Assert.Equal("<statement>", finding.TargetColumn);
         Assert.Equal(LineageConfidence.Unknown, finding.Confidence);
         Assert.Empty(finding.Sources);
+    }
+
+    [Fact]
+    public void ReusesContentAddressedResultWithoutChangingUnknownSemantics()
+    {
+        var catalog = new[] { new LineageRelationSchema("raw.orders", ["id", "amount"]) };
+        const string sql = "SELECT id, amount * 2 AS doubled FROM raw.orders";
+        var first = ColumnLineageAnalyzer.Analyze("analytics.target", sql, SqlDialect.PostgreSql, catalog);
+        var second = ColumnLineageAnalyzer.Analyze("analytics.target", sql, SqlDialect.PostgreSql, catalog);
+        Assert.Same(first, second);
+        Assert.Equal(LineageConfidence.Derived, second.Columns.Single(item => item.TargetColumn == "doubled").Confidence);
     }
 
     [Fact]
