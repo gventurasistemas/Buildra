@@ -51,7 +51,7 @@ jobs:
           dotnet build DataBuildra.slnx -c Release --no-restore --warnaserror -m:1
           $fixtureOutput = 'tests/DataBuildra.Tests/bin/Release/net10.0/Fixtures/Artifacts'
           New-Item -ItemType Directory -Force -Path $fixtureOutput | Out-Null
-          Copy-Item 'tests/Fixtures/Artifacts/*.json' $fixtureOutput -Force
+          Copy-Item 'tests/DataBuildra.Tests/Fixtures/Artifacts/*.json' $fixtureOutput -Force
           $sqlReady = $false
           for ($attempt = 1; $attempt -le 30 -and -not $sqlReady; $attempt++) {
             $sqlReady = Test-NetConnection 127.0.0.1 -Port 1433 -InformationLevel Quiet
