@@ -40,9 +40,7 @@ public sealed class ArtifactTests
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Artifacts", fixture);
         if (!File.Exists(path))
-        {
-            path = Path.Combine("Fixtures", "Artifacts", fixture);
-        }
+            path = Path.Combine(Directory.GetCurrentDirectory(), "tests", "DataBuildra.Tests", "Fixtures", "Artifacts", fixture);
         Assert.True(File.Exists(path), $"Artifact fixture '{fixture}' is missing.");
         var content = File.ReadAllText(path);
 
