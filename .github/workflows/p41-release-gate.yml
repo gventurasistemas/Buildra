@@ -49,6 +49,9 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet restore DataBuildra.slnx --locked-mode
           dotnet build DataBuildra.slnx -c Release --no-restore --warnaserror -m:1
+          $fixtureOutput = 'tests/DataBuildra.Tests/bin/Release/net10.0/Fixtures/Artifacts'
+          New-Item -ItemType Directory -Force -Path $fixtureOutput | Out-Null
+          Copy-Item 'tests/DataBuildra.Tests/Fixtures/Artifacts/*.json' $fixtureOutput -Force
           dotnet test DataBuildra.slnx -c Release --no-build --no-restore --results-directory results --logger trx
           ./scripts/assert-gate-results.ps1 results
           dotnet pack src/DataBuildra.Cli -c Release --no-build --no-restore -o artifacts
