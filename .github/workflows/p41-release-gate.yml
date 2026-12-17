@@ -52,12 +52,6 @@ jobs:
           $fixtureOutput = 'tests/DataBuildra.Tests/bin/Release/net10.0/Fixtures/Artifacts'
           New-Item -ItemType Directory -Force -Path $fixtureOutput | Out-Null
           Copy-Item 'tests/DataBuildra.Tests/Fixtures/Artifacts/*.json' $fixtureOutput -Force
-          $sqlReady = $false
-          for ($attempt = 1; $attempt -le 30 -and -not $sqlReady; $attempt++) {
-            $sqlReady = Test-NetConnection 127.0.0.1 -Port 1433 -InformationLevel Quiet
-            if (-not $sqlReady) { Start-Sleep -Seconds 2 }
-          }
-          if (-not $sqlReady) { throw 'SQL Server service is not reachable on 127.0.0.1:1433.' }
           dotnet test DataBuildra.slnx -c Release --no-build --no-restore --results-directory results --logger trx
           ./scripts/assert-gate-results.ps1 results
           dotnet pack src/DataBuildra.Cli -c Release --no-build --no-restore -o artifacts
