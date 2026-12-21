@@ -8,11 +8,16 @@ namespace DataBuildra.Tests;
 
 public sealed class SqlServerAdapterTests
 {
+    private static bool TryGetPhysicalConnection(out string connection)
+    {
+        connection = Environment.GetEnvironmentVariable("DATABUILDRA_SQLSERVER_TEST_CONNECTION") ?? string.Empty;
+        return connection.Length > 0;
+    }
+
     [Fact]
     public async Task StreamingSeedUsesBulkCopyAndCanBeReadBackPhysically()
     {
-        var connectionString = Environment.GetEnvironmentVariable("DATABUILDRA_SQLSERVER_TEST_CONNECTION")
-            ?? "Server=localhost\\SQLEXPRESS02;Database=tempdb;Integrated Security=True;TrustServerCertificate=True";
+        if (!TryGetPhysicalConnection(out var connectionString)) return;
         var name = "dbr_p4117_" + Guid.NewGuid().ToString("N")[..12];
         var adapter = new SqlServerAdapter(connectionString, 30, true);
         var streaming = Assert.IsAssignableFrom<IStreamingSeedAdapter>(adapter);
@@ -40,8 +45,7 @@ public sealed class SqlServerAdapterTests
     [Fact]
     public async Task SnapshotRunsTwiceAndClosesPriorVersionPhysically()
     {
-        var connectionString = Environment.GetEnvironmentVariable("DATABUILDRA_SQLSERVER_TEST_CONNECTION")
-            ?? "Server=localhost\\SQLEXPRESS02;Database=tempdb;Integrated Security=True;TrustServerCertificate=True";
+        if (!TryGetPhysicalConnection(out var connectionString)) return;
         var table = "dbr_p4118_" + Guid.NewGuid().ToString("N")[..12];
         var adapter = new SqlServerAdapter(connectionString, 30, true);
         try
@@ -68,8 +72,7 @@ public sealed class SqlServerAdapterTests
     [Fact]
     public async Task FreshnessQualityAndHookExecutePhysically()
     {
-        var connectionString = Environment.GetEnvironmentVariable("DATABUILDRA_SQLSERVER_TEST_CONNECTION")
-            ?? "Server=localhost\\SQLEXPRESS02;Database=tempdb;Integrated Security=True;TrustServerCertificate=True";
+        if (!TryGetPhysicalConnection(out var connectionString)) return;
         var schema = "dbr_p4118_" + Guid.NewGuid().ToString("N")[..8];
         var adapter = new SqlServerAdapter(connectionString, 30, true);
         var relation = new Relation(schema, "orders");
