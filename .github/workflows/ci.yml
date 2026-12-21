@@ -21,7 +21,7 @@ jobs:
       # Keep those suites in the dedicated database gate; this CI job validates
       # the deterministic/unit surface without turning missing infrastructure
       # into a false code failure.
-      - run: dotnet test DataBuildra.slnx --configuration Release --no-build --filter "FullyQualifiedName!~PostgreSqlTests&FullyQualifiedName!~SchedulerTests&FullyQualifiedName!~WorkerTests"
+      - run: dotnet test DataBuildra.slnx --configuration Release --no-build --filter "FullyQualifiedName!~PostgreSqlTests&FullyQualifiedName!~SchedulerTests&FullyQualifiedName!~WorkerTests&FullyQualifiedName!~CompatibilityTests"
         env:
           DATABUILDRA_POSTGRES_PASSWORD: ci-only-synthetic
       - name: Validate development Compose
