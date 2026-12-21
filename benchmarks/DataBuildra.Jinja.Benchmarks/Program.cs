@@ -5,13 +5,12 @@ using DataBuildra.Compiler;
 using DataBuildra.Core;
 using DataBuildra.Engine;
 using DataBuildra.Graph;
-using DataBuildra.Jinja;
 
 namespace DataBuildra.Jinja.Benchmarks;
 
 public static class Program
 {
-    public static void Main(string[] args) => BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+    public static void Main(string[] args) => BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);//teste
 }
 
 [MemoryDiagnoser]
@@ -26,7 +25,7 @@ public class JinjaEngineBenchmarks
     public void Setup()
     {
         template = JinjaParser.Parse(source).Template;
-        bytecode = JinjaBytecodeCompiler.Compile(template);
+        bytecode = JinjaBytecodeCompiler.Compile(template);// teste
     }
 
     [Benchmark]
@@ -52,8 +51,8 @@ public class EngineBenchmarks
 
     public EngineBenchmarks()
     {
-        var first = new Model("base", "models/base.sql", new Relation("analytics", "base"), Materialization.View, "SELECT 1 AS id", []);
-        var second = new Model("summary", "models/summary.sql", new Relation("analytics", "summary"), Materialization.View, "SELECT id FROM {{ ref('base') }}", []);
+        Model first = new("base", "models/base.sql", new Relation("analytics", "base"), Materialization.View, "SELECT 1 AS id", []);
+        Model second = new("summary", "models/summary.sql", new Relation("analytics", "summary"), Materialization.View, "SELECT id FROM {{ ref('base') }}", []);
         project = new Project("benchmark", ".", "duckdb", [first, second], new Dictionary<string, Relation>());
         graph = [new CompiledModel(first, first.Sql, []), new CompiledModel(second, "SELECT id FROM \"analytics\".\"base\"", ["base"])];
         engine = new ExecutionEngine(new NoopAdapter());

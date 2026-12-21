@@ -25,3 +25,10 @@ claims therefore remain limited to the matrix in `docs/compatibility.md`.
 The no-go is explicit rather than a hidden failure; release promotion requires
 the missing reference/database environments, human publication approval, and a
 fresh security/dependency review.
+
+## P41 v2 authorization boundary
+
+On 2026-12-15 the sequential P41.00–P41.39 track was authorized to address
+architecture, performance, compatibility, quality and distribution gaps. This
+does not supersede this NO-GO, approve publication, or authorize tags, pushes,
+releases, production execution, or P42+.

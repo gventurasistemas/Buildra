@@ -1,0 +1,16 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY . .
+ARG TARGET_PROJECT=src/DataBuildra.Api/DataBuildra.Api.csproj
+RUN dotnet restore ${TARGET_PROJECT} --ignore-failed-sources
+RUN dotnet publish ${TARGET_PROJECT} -c Release -o /out --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+RUN useradd --create-home --uid 10001 databuildra
+WORKDIR /app
+COPY --from=build /out .
+RUN chown -R 10001:10001 /app
+USER 10001
+ENTRYPOINT ["dotnet"]
+CMD ["/app/DataBuildra.Api.dll"]

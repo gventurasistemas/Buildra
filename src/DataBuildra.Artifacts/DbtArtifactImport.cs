@@ -65,3 +65,29 @@ public static class DbtArtifactImport
         return Identifier.Require(trimmed);
     }
 }
+
+public static class DbtArtifactExport
+{
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    public static ArtifactDocument Manifest(Project project, IReadOnlyList<CompiledModel> plan)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(plan);
+        var nodes = plan.ToDictionary(
+            node => $"model.{project.Name}.{node.Model.Name}",
+            node => (object)new
+            {
+                unique_id = $"model.{project.Name}.{node.Model.Name}",
+                resource_type = "model",
+                name = node.Model.Name,
+                relation_name = $"\"{node.Model.Relation.Schema}\".\"{node.Model.Relation.Name}\"",
+                depends_on = new { nodes = node.Dependencies.Select(parent => $"model.{project.Name}.{parent}").ToArray() }
+            }, StringComparer.Ordinal);
+        var document = new
+        {
+            metadata = new { dbt_schema_version = DbtArtifactImport.SupportedManifestSchema, generated_by = "DataBuildra" },
+            nodes
+        };
+        return new ArtifactDocument("manifest.dbt.json", JsonSerializer.Serialize(document, Json));
+    }
+}

@@ -8,7 +8,7 @@ public interface ISecretProvider { string? Resolve(string name); }
 public sealed class EnvironmentSecretProvider : ISecretProvider { public string? Resolve(string name) { if (string.IsNullOrWhiteSpace(name) || !name.All(ch => char.IsLetterOrDigit(ch) || ch == '_')) throw new ArgumentException("Invalid secret name.", nameof(name)); return Environment.GetEnvironmentVariable(name); } }
 public static class SecretReference
 {
-    public static bool IsValid(string value) => value.Length <= 128 && value[0] is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or '_' && value.All(ch => char.IsLetterOrDigit(ch) || ch == '_');
+    public static bool IsValid(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 128 && (char.IsLetter(value[0]) || value[0] == '_') && value.All(ch => char.IsLetterOrDigit(ch) || ch == '_');
 }
 
 public static class ApiSecurity

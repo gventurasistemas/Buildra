@@ -18,6 +18,11 @@
 > suspensos, sem avanço automático. P35 e P36 foram concluídos; P37 é a única
 > etapa agora autorizada. P37, P38, P39 e P40 foram concluídos; a auditoria
 > registrou NO-GO para publicação pública.
+>
+> Autorização P41 v2 (15/12/2026): a execução sequencial P41.00–P41.39 foi
+> autorizada, substituindo a proposta anterior de 18 etapas. P41 começa por
+> reconciliação e baseline; P42+ continuam não autorizadas. Esta autorização
+> não altera o NO-GO histórico nem autoriza publicação, push, tags ou produção.
 
 Versão 1.0 do plano | 09/12/2026
 
@@ -280,6 +285,14 @@ Dotnet tool DataBuildra.Cli (comando databuildra), SDK/adapters NuGet, binários
 README em inglês, documentação pt-BR opcional; CONTRIBUTING, Code of Conduct, SECURITY com reporte privado, GOVERNANCE, issue/PR templates, ADR/RFC, roadmap público. DCO sign-off proposto, revisão humana, duas aprovações para alteração sensível quando houver mantenedores. Nada de open-core: código oficial e recursos essenciais abertos; contribuições sob licença do projeto. Política de suporte e compatibilidade por versão. Não publicar NuGet, criar release, registrar marca ou fazer push sem autorização humana.
 
 ## 17 — Roadmap e protocolo para o Codex
+
+## Trilha P41 v2 — controle vigente
+
+`docs/PROMPTS_P41.md` é a especificação operacional vigente da trilha P41. A
+tabela canônica, os bloqueios e a etapa ativa ficam em `docs/status.md`.
+P41.00–P41.39 devem ser executadas em ordem, uma por vez, com evidências reais;
+P42 e posteriores não estão autorizadas. O histórico P01–P40 e P28-HF não é
+apagado nem reclassificado por esta autorização.
 
 ## Sequência de entregas
 P01–05: análise REA, especificação, legal e bootstrap. P06–17: fundação, loader, compilador, grafo, planner, adapter SQL Server, execução e CLI MVP. P18–28: qualidade, incremental, snapshots, packages, estado, docs, PostgreSQL/DuckDB e compatibilidade. P29–36: API, worker, agenda, segurança, Angular, recursos avançados e benchmarks. P37–40: CI/CD, distribuição, docs e auditoria final.

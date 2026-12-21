@@ -1,0 +1,11 @@
+warehouse:
+  target: dev
+  outputs:
+    dev:
+      type: sqlserver
+      server: localhost\SQLEXPRESS02
+      database: DataBuildraP4104
+      windows_login: True
+      schema: analytics
+      encrypt: True
+      trust_server_certificate: True

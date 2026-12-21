@@ -68,6 +68,7 @@ public static class BuildActionEngine
         var token = timeout?.Token ?? cancellationToken;
         try { await node.Execute(token); return new NodeResult(node.Name, NodeStatus.Success, watch.ElapsedMilliseconds); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (ArgumentException exception) { return new NodeResult(node.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, $"Invalid execution argument: {exception.Message}"); }
         catch (Exception exception) { return new NodeResult(node.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, exception is BuildException ? exception.Message : exception.GetType().Name); }
     }
 }

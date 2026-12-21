@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -15,10 +16,12 @@ public static class ArtifactSchemas
     public const string ManifestFileName = "manifest.json";
     public const string RunResultsFileName = "run_results.json";
     public const string LineageFileName = "lineage.json";
+    public const string CatalogFileName = "catalog.json";
+    public const string SourcesFileName = "sources.json";
 
     public static void Validate(string name, string json)
     {
-        if (name is not (ManifestFileName or RunResultsFileName or LineageFileName)) return;
+        if (name is not (ManifestFileName or RunResultsFileName or LineageFileName or CatalogFileName or SourcesFileName)) return;
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         Require(root, "schema_version", JsonValueKind.Number);
@@ -45,12 +48,16 @@ public static class ArtifactSchemas
             Require(root, "elapsed_ms", JsonValueKind.Number);
             Require(root, "results", JsonValueKind.Array);
         }
-        else
+        else if (name == LineageFileName)
         {
             Require(root, "nodes", JsonValueKind.Array);
             Require(root, "edges", JsonValueKind.Array);
             Require(root, "column_edges", JsonValueKind.Array);
             Require(root, "column_unknowns", JsonValueKind.Array);
+        }
+        else
+        {
+            Require(root, "sources", JsonValueKind.Array);
         }
     }
 
@@ -188,7 +195,10 @@ public static class ArtifactBuilder
 
     private static string RelationKey(Relation relation) => $"{relation.Schema}.{relation.Name}";
 
-    public static ArtifactDocument Catalog(Project project) => new("catalog.json", JsonSerializer.Serialize(new
+    public static ArtifactDocument Catalog(Project project) => new(ArtifactSchemas.CatalogFileName, JsonSerializer.Serialize(new
+    { schema_version = ArtifactSchemas.Version, sources = project.SourceDefinitions?.Values.Select(source => new { source.Name, relation = source.Relation.Sql, source.Columns, source.Owner }) ?? [] }, Json));
+
+    public static ArtifactDocument Sources(Project project) => new(ArtifactSchemas.SourcesFileName, JsonSerializer.Serialize(new
     { schema_version = ArtifactSchemas.Version, sources = project.SourceDefinitions?.Values.Select(source => new { source.Name, relation = source.Relation.Sql, source.Columns, source.Owner }) ?? [] }, Json));
 
     public static ArtifactDocument Freshness(Project project) => new("freshness.json", JsonSerializer.Serialize(new
@@ -200,10 +210,13 @@ public static class ArtifactBuilder
         var sources = string.Join("", project.SourceDefinitions?.Values.Select(source => $"<li>{System.Net.WebUtility.HtmlEncode(source.Name)} — {System.Net.WebUtility.HtmlEncode(source.Relation.Sql)}</li>") ?? []);
         return new ArtifactDocument("docs/index.html", $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>DataBuildra documentation</title></head><body><h1>{System.Net.WebUtility.HtmlEncode(project.Name)}</h1><h2>Models</h2><ul>{models}</ul><h2>Sources</h2><ul>{sources}</ul></body></html>");
     }
+
+    public static ArtifactDocument Governance(string json) => new("governance.json", json);
 }
 
 public sealed partial class AtomicFileArtifactStore(string root) : IArtifactStore
 {
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> WriteLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _root = Path.GetFullPath(root ?? throw new ArgumentNullException(nameof(root)));
 
     public async ValueTask WriteAsync(ArtifactDocument artifact, CancellationToken cancellationToken)
@@ -213,6 +226,10 @@ public sealed partial class AtomicFileArtifactStore(string root) : IArtifactStor
         ArtifactSchemas.Validate(relativePath, artifact.Json);
         var content = RedactJson(artifact.Json);
         var destination = Path.Combine(_root, relativePath);
+        var gate = WriteLocks.GetOrAdd(destination, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
         var directory = Path.GetDirectoryName(destination) ?? throw new BuildException("Artifact directory is required.");
         Directory.CreateDirectory(directory);
         if (new DirectoryInfo(directory).Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -228,6 +245,8 @@ public sealed partial class AtomicFileArtifactStore(string root) : IArtifactStor
         {
             if (File.Exists(temporary)) File.Delete(temporary);
         }
+        }
+        finally { gate.Release(); }
     }
 
     private static string ValidateRelativePath(string name)

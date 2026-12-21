@@ -7,6 +7,8 @@ namespace DataBuildra.Engine;
 
 public sealed class ExecutionEngine(IDatabaseAdapter adapter)
 {
+    public int VisitedNodes { get; private set; }
+    public int VisitedEdges { get; private set; }
     public Task<IReadOnlyList<NodeResult>> RunAsync(IEnumerable<CompiledModel> models, bool materialize, bool test, CancellationToken cancellationToken) =>
         RunAsync(models, new ExecutionOptions(materialize, test), cancellationToken);
 
@@ -20,29 +22,37 @@ public sealed class ExecutionEngine(IDatabaseAdapter adapter)
         if (globalHooks is not null)
             foreach (var hook in options.OnRunStart) await globalHooks.ExecuteHookAsync(hook, cancellationToken);
         var plan = DependencyGraph.Sort(models);
+        VisitedNodes = plan.Count;
+        VisitedEdges = plan.Sum(node => node.Dependencies.Count);
         var nodes = plan.ToDictionary(static node => node.Model.Name, StringComparer.OrdinalIgnoreCase);
-        var pending = new SortedSet<string>(nodes.Keys, StringComparer.OrdinalIgnoreCase);
+        var remainingParents = nodes.ToDictionary(pair => pair.Key, pair => pair.Value.Dependencies.Count, StringComparer.OrdinalIgnoreCase);
+        var children = nodes.Keys.ToDictionary(name => name, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
+        foreach (var node in nodes.Values)
+            foreach (var dependency in node.Dependencies)
+                children[dependency].Add(node.Model.Name);
+        var ready = new SortedSet<string>(remainingParents.Where(pair => pair.Value == 0).Select(pair => pair.Key), StringComparer.OrdinalIgnoreCase);
         var results = new Dictionary<string, NodeResult>(StringComparer.OrdinalIgnoreCase);
         var running = new Dictionary<string, Task<NodeResult>>(StringComparer.OrdinalIgnoreCase);
 
-        while (pending.Count > 0 || running.Count > 0)
+        while (ready.Count > 0 || running.Count > 0 || results.Count < nodes.Count)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            MarkBlocked(nodes, pending, results);
             if (options.FailFast && results.Values.Any(static result => result.Status == NodeStatus.Failed))
-                MarkPendingAsSkipped(pending, results, "Fail-fast");
-
-            foreach (var name in pending.Where(name => IsReady(nodes[name], results)).ToArray())
             {
-                if (running.Count >= options.MaxParallelism)
-                    break;
-                pending.Remove(name);
+                foreach (var name in ready.ToArray()) { ready.Remove(name); results[name] = new NodeResult(name, NodeStatus.Skipped, 0, "Fail-fast"); }
+                foreach (var name in nodes.Keys.Where(name => !results.ContainsKey(name) && !running.ContainsKey(name))) results[name] = new NodeResult(name, NodeStatus.Skipped, 0, "Fail-fast");
+            }
+
+            while (ready.Count > 0 && running.Count < options.MaxParallelism)
+            {
+                var name = ready.Min!;
+                ready.Remove(name);
                 running.Add(name, ExecuteNodeAsync(nodes[name], options, runtimeCompiler, cancellationToken));
             }
 
             if (running.Count == 0)
             {
-                if (pending.Count > 0)
+                if (results.Count < nodes.Count)
                     throw new BuildException("Execution scheduler found nodes without a terminal dependency state.");
                 break;
             }
@@ -50,7 +60,17 @@ public sealed class ExecutionEngine(IDatabaseAdapter adapter)
             var completed = await Task.WhenAny(running.Values);
             var completedPair = running.Single(pair => ReferenceEquals(pair.Value, completed));
             running.Remove(completedPair.Key);
-            results.Add(completedPair.Key, await completed);
+            var completedResult = await completed;
+            results.Add(completedPair.Key, completedResult);
+            foreach (var child in children[completedPair.Key])
+            {
+                if (completedResult.Status != NodeStatus.Success)
+                {
+                    if (!results.ContainsKey(child) && !running.ContainsKey(child)) results[child] = new NodeResult(child, NodeStatus.Skipped, 0, "Upstream failed");
+                    continue;
+                }
+                if (--remainingParents[child] == 0) ready.Add(child);
+            }
         }
 
         var ordered = plan.Select(node => results[node.Model.Name]).ToArray();
@@ -146,6 +166,10 @@ public sealed class ExecutionEngine(IDatabaseAdapter adapter)
         catch (BuildException exception)
         {
             return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, exception.Message);
+        }
+        catch (ArgumentException exception)
+        {
+            return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, $"Invalid execution argument: {exception.Message}");
         }
         catch (Exception exception)
         {

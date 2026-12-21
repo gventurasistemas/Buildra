@@ -85,6 +85,23 @@ public sealed class CliTests
     }
 
     [Fact]
+    public async Task ParseRejectsInvalidGovernanceDefinitionsBeforePlanning()
+    {
+        var parent = Directory.CreateTempSubdirectory("databuildra-governance-");
+        try
+        {
+            var project = Path.Combine(parent.FullName, "sample");
+            Assert.Equal(0, (await RunAsync("init", project)).ExitCode);
+            var config = Path.Combine(project, "databuildra.yml");
+            await File.AppendAllTextAsync(config, "\nexposures:\n  dashboard:\n    kind: dashboard\n    owner_name: team\n    owner_email: team@example.test\n    url: not-a-url\n    depends_on: [example]\n");
+            var result = await RunAsync("parse", "--project-dir", project);
+            Assert.Equal(2, result.ExitCode);
+            Assert.Contains("absolute http(s) URL", result.StandardError, StringComparison.Ordinal);
+        }
+        finally { parent.Delete(true); }
+    }
+
+    [Fact]
     public async Task InvalidArgumentsReturnUsageExitCode()
     {
         var result = await RunAsync("run", "--project-dir", "examples/sales");
@@ -720,6 +737,29 @@ public sealed class CliTests
             Assert.False(File.Exists(Path.Combine(project, "packages.lock.json")));
         }
         finally { Environment.SetEnvironmentVariable(variable, null); parent.Delete(true); }
+    }
+
+    [Fact]
+    public async Task GovernancePhysicalDiagnostic()
+    {
+        var parent = Directory.CreateTempSubdirectory("databuildra-governance-diagnostic-");
+        var project = Path.Combine(parent.FullName, "sample");
+        try
+        {
+            Assert.Equal(0, (await RunAsync("init", project)).ExitCode);
+            await File.WriteAllTextAsync(Path.Combine(project, "profiles.yml"), "warehouse:\n  target: dev\n  outputs:\n    dev: { adapter: duckdb, connection_string_env: DATABUILDRA_GOV_DB, timeout_seconds: 60, schema: analytics }\n");
+            await File.WriteAllTextAsync(Path.Combine(project, "databuildra.yml"), "name: sample\nconfig_version: 1\nprofile: warehouse\nmodels:\n  staging: { schema: analytics, materialized: table }\ncontracts:\n  example:\n    enforced: true\n    latest: v1\n    versions:\n      - version: v1\n        columns: [{ name: id, data_type: INTEGER, nullable: true }]\n");
+            await File.WriteAllTextAsync(Path.Combine(project, "models", "staging", "example.sql"), "SELECT 1 AS id");
+            Environment.SetEnvironmentVariable("DATABUILDRA_GOV_DB", $"Data Source={Path.Combine(project, "warehouse.duckdb")}");
+            var build = await RunAsync("build", "--project-dir", project, "--apply");
+            Assert.True(build.ExitCode == 0, build.StandardError + build.StandardOutput);
+            Assert.True(File.Exists(Path.Combine(project, "target", "governance.json")));
+            await File.WriteAllTextAsync(Path.Combine(project, "models", "staging", "example.sql"), "SELECT 1 AS id, 2 AS extra");
+            var rejected = await RunAsync("build", "--project-dir", project, "--apply");
+            Assert.Equal(2, rejected.ExitCode);
+            Assert.Contains("Contract validation failed", rejected.StandardError, StringComparison.Ordinal);
+        }
+        finally { Environment.SetEnvironmentVariable("DATABUILDRA_GOV_DB", null); parent.Delete(true); }
     }
 
     private static async Task<ProcessResult> RunAsync(params string[] arguments)

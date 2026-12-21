@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.IO.Compression;
+using System.Net.Http;
 using DataBuildra.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -18,12 +20,16 @@ public static class PackageResolver
     private static readonly Regex PackageNamePattern = new("^[A-Za-z][A-Za-z0-9_.-]{0,63}$", RegexOptions.CultureInvariant);
     private static readonly JsonSerializerOptions ManifestJsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly JsonSerializerOptions LockJsonOptions = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     public static PackageLock ResolveAndWriteLock(string projectRoot)
         => WriteLock(Path.GetFullPath(projectRoot), Resolve(projectRoot));
 
-    /// <summary>Resolves local packages without writing to the caller's project.</summary>
+    /// <summary>Resolves allowlisted local packages and explicitly pinned HTTPS archives.</summary>
     public static PackageLock Resolve(string projectRoot)
+        => Resolve(projectRoot, null);
+
+    public static PackageLock Resolve(string projectRoot, HttpClient? httpClient)
     {
         var root = Path.GetFullPath(projectRoot);
         var configPath = Path.Combine(root, "packages.yml");
@@ -46,7 +52,9 @@ public static class PackageResolver
         foreach (var request in requests.Values)
         {
             ValidateRequest(request);
-            var path = ResolveLocalPath(root, request.Path!);
+            var path = string.Equals(request.Source ?? "local", "remote", StringComparison.OrdinalIgnoreCase)
+                ? DownloadRemote(root, request, httpClient ?? Http)
+                : ResolveLocalPath(root, request.Path!);
             var manifest = ReadManifest(Path.Combine(path, ManifestName));
             if (!string.Equals(request.Name, manifest.Name, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(request.Version, manifest.Version, StringComparison.Ordinal))
@@ -93,8 +101,72 @@ public static class PackageResolver
     {
         if (!PackageNamePattern.IsMatch(request.Name) || !Version.TryParse(request.Version, out _))
             throw new BuildException("Package request requires a valid name and fixed version.");
-        if (!string.Equals(request.Source ?? "local", "local", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(request.Path))
-            throw new BuildException("Only explicit local packages are supported; remote and Git sources are disabled.");
+        var source = request.Source ?? "local";
+        if (string.Equals(source, "local", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(request.Path)) throw new BuildException("Local packages require path.");
+            return;
+        }
+        if (!string.Equals(source, "remote", StringComparison.OrdinalIgnoreCase)
+            || !Uri.TryCreate(request.Url, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !Regex.IsMatch(request.Sha256 ?? "", "^[0-9a-fA-F]{64}$"))
+            throw new BuildException("Remote packages require an HTTPS URL and a SHA-256 pin.");
+    }
+
+    private static string DownloadRemote(string root, PackageRequest request, HttpClient httpClient)
+    {
+        var uri = new Uri(request.Url!, UriKind.Absolute);
+        var packageRoot = Path.Combine(root, "target", "packages", request.Name, request.Version);
+        Directory.CreateDirectory(packageRoot);
+        var archive = Path.Combine(Path.GetTempPath(), $"databuildra-package-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using var response = httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength is > 16 * 1024 * 1024) throw new BuildException("Remote package exceeds the 16 MiB limit.");
+            using (var input = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+            using (var output = File.Create(archive))
+            {
+                input.CopyToAsync(new LimitedWriteStream(output, 16 * 1024 * 1024)).GetAwaiter().GetResult();
+            }
+            var actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(archive)));
+            if (!actual.Equals(request.Sha256, StringComparison.OrdinalIgnoreCase)) throw new BuildException("Remote package hash does not match its pin.");
+            ExtractArchive(archive, packageRoot);
+            return packageRoot;
+        }
+        catch (HttpRequestException ex) { throw new BuildException($"Remote package download failed: {ex.Message}"); }
+        finally { if (File.Exists(archive)) File.Delete(archive); }
+    }
+
+    private static void ExtractArchive(string archive, string destination)
+    {
+        using var zip = ZipFile.OpenRead(archive);
+        foreach (var entry in zip.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name)) continue;
+            var path = Path.GetFullPath(Path.Combine(destination, entry.FullName));
+            var boundary = destination.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(boundary, StringComparison.OrdinalIgnoreCase)) throw new BuildException("Remote package contains an unsafe archive path.");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            entry.ExtractToFile(path, true);
+        }
+    }
+
+    private sealed class LimitedWriteStream(Stream inner, long maximum) : Stream
+    {
+        private long _written;
+        public override bool CanRead => false; public override bool CanSeek => false; public override bool CanWrite => true;
+        public override long Length => _written; public override long Position { get => _written; set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush(); public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) { Ensure(count); inner.Write(buffer, offset, count); }
+        public override void Write(ReadOnlySpan<byte> buffer) { Ensure(buffer.Length); inner.Write(buffer); }
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) { Ensure(count); return inner.WriteAsync(buffer, offset, count, cancellationToken); }
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) { Ensure(buffer.Length); return inner.WriteAsync(buffer, cancellationToken); }
+        private void Ensure(int count) { if (count > maximum - _written) throw new BuildException("Remote package exceeds the 16 MiB limit."); _written += count; }
     }
 
     private static string ResolveLocalPath(string root, string relativePath)
@@ -169,6 +241,8 @@ public sealed class PackageRequest
     public string Version { get; set; } = "";
     public string? Source { get; set; }
     public string? Path { get; set; }
+    public string? Url { get; set; }
+    public string? Sha256 { get; set; }
 }
 
 public sealed class PackageManifest

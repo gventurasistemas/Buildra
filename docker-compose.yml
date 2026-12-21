@@ -1,20 +1,84 @@
 services:
   metadata:
-    image: postgres:17-alpine
+    image: public.ecr.aws/docker/library/postgres:17-alpine
     environment:
       POSTGRES_DB: databuildra
       POSTGRES_USER: databuildra
       POSTGRES_PASSWORD: ${DATABUILDRA_POSTGRES_PASSWORD:?set a local development password}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:55432:5432"
     volumes:
       - metadata-data:/var/lib/postgresql/data
+      - ./src/DataBuildra.Api/Migrations/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql:ro
+      - ./src/DataBuildra.Api/Migrations/002_dashboard_resources.sql:/docker-entrypoint-initdb.d/002_dashboard_resources.sql:ro
+      - ./src/DataBuildra.Worker/Migrations/002_run_queue.sql:/docker-entrypoint-initdb.d/003_run_queue.sql:ro
+      - ./src/DataBuildra.Api/Migrations/003_project_insights.sql:/docker-entrypoint-initdb.d/004_project_insights.sql:ro
+      - ./src/DataBuildra.Scheduler/Migrations/004_schedule_occurrences.sql:/docker-entrypoint-initdb.d/005_schedule_occurrences.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U databuildra -d databuildra"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U databuildra -d databuildra"]
       interval: 5s
       timeout: 3s
       retries: 10
     restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      args:
+        TARGET_PROJECT: src/DataBuildra.Api/DataBuildra.Api.csproj
+    environment:
+      DATABUILDRA_API_CONNECTION_STRING: Host=metadata;Database=databuildra;Username=databuildra;Password=${DATABUILDRA_POSTGRES_PASSWORD:?set a local development password}
+    command: ["/app/DataBuildra.Api.dll"]
+    ports:
+      - "127.0.0.1:5080:8080"
+    depends_on:
+      metadata:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      args:
+        TARGET_PROJECT: src/DataBuildra.Worker/DataBuildra.Worker.csproj
+    environment:
+      DATABUILDRA_API_CONNECTION_STRING: Host=metadata;Database=databuildra;Username=databuildra;Password=${DATABUILDRA_POSTGRES_PASSWORD:?set a local development password}
+    command: ["/app/DataBuildra.Worker.dll"]
+    depends_on:
+      metadata:
+        condition: service_healthy
+
+  scheduler:
+    build:
+      context: .
+      args:
+        TARGET_PROJECT: src/DataBuildra.Scheduler/DataBuildra.Scheduler.csproj
+    environment:
+      DATABUILDRA_API_CONNECTION_STRING: Host=metadata;Database=databuildra;Username=databuildra;Password=${DATABUILDRA_POSTGRES_PASSWORD:?set a local development password}
+    command: ["/app/DataBuildra.Scheduler.dll"]
+    depends_on:
+      metadata:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "127.0.0.1:8088:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
 
 volumes:
   metadata-data:

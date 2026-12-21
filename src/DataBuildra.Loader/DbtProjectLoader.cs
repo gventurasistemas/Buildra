@@ -1,19 +1,26 @@
 using System.Collections.Immutable;
 using DataBuildra.Core;
 using DataBuildra.Jinja.Dbt;
+using System.Text.RegularExpressions;
 
 namespace DataBuildra.Loader;
 
 /// <summary>Converts the deliberately supported declarative dbt subset to native runtime contracts without writing the source project.</summary>
-public sealed record DbtLoadedProject(Project Project, Profile Profile, string ConnectionString, DbtJinjaCompilationOptions Compilation);
+public sealed record DbtLoadedProject(Project Project, Profile Profile, string ConnectionString, DbtJinjaCompilationOptions Compilation, string ConfigurationFingerprint = "");
 
 public static class DbtProjectLoader
 {
     public static DbtLoadedProject Load(string directory, string? targetName = null, IReadOnlySet<string>? allowedEnvironmentVariables = null)
     {
         var imported = DbtProjectImporter.Import(directory, targetName);
-        if (!string.Equals(imported.Target.Type, "duckdb", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(imported.Target.Path))
-            throw new BuildException("Only dbt DuckDB outputs with a local path are executable by DataBuildra.");
+        var target = imported.Target;
+        var adapter = target.Type.ToLowerInvariant() switch
+        {
+            "duckdb" when !string.IsNullOrWhiteSpace(target.Path) => "duckdb",
+            "postgres" or "postgresql" => "postgres",
+            "sqlserver" or "mssql" => "sqlserver",
+            _ => throw new BuildException($"Unsupported dbt output type '{target.Type}'. Supported executable outputs are DuckDB, PostgreSQL and SQL Server.")
+        };
 
         var schema = Identifier.Require(imported.Target.Schema ?? "main");
         var sourceRelations = imported.Sources.SelectMany(source => source.Tables.Select(table =>
@@ -24,12 +31,55 @@ public static class DbtProjectLoader
         var models = modelEntries.Select(entry => entry.Model).ToArray();
         if (models.Length == 0) throw new BuildException("No SQL models found in supported dbt model paths.");
         var project = new Project(Identifier.Require(imported.Name), imported.Root, Identifier.Require(imported.Profile), models, sourceRelations);
-        var databasePath = Path.GetFullPath(Path.Combine(imported.Root, imported.Target.Path));
-        if (!databasePath.StartsWith(imported.Root, StringComparison.OrdinalIgnoreCase)) throw new BuildException("dbt DuckDB path escapes the project directory.");
+        var connection = adapter == "duckdb" ? BuildDuckDbConnection(imported.Root, target.Path!) : BuildServerConnection(target, adapter, allowedEnvironmentVariables);
         var macros = LoadMacros(imported);
         var compilation = new DbtJinjaCompilationOptions(imported.Vars, allowedEnvironmentVariables, macros: macros,
             modelConfigurationLayers: modelEntries.ToDictionary(entry => entry.Model.Name, entry => (IReadOnlyList<DbtJinjaConfigLayer>)entry.Layers, StringComparer.OrdinalIgnoreCase));
-        return new DbtLoadedProject(project, new Profile("duckdb", "", 60, Schema: schema), $"Data Source={databasePath}", compilation);
+        var configFiles = Directory.EnumerateFiles(imported.Root, "*.yml", SearchOption.TopDirectoryOnly).OrderBy(path => path, StringComparer.OrdinalIgnoreCase);
+        var configText = string.Join("\n", configFiles.Select(File.ReadAllText));
+        var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(configText)));
+        var trustCertificate = adapter == "sqlserver" && ParseBool(target.Settings.GetValueOrDefault("trust_server_certificate"));
+        return new DbtLoadedProject(project, new Profile(adapter, "", 60, TrustCert: trustCertificate, Schema: schema), connection, compilation, fingerprint);
+    }
+
+    private static string BuildDuckDbConnection(string root, string relativePath)
+    {
+        var databasePath = Path.GetFullPath(Path.Combine(root, relativePath));
+        var boundary = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!databasePath.StartsWith(boundary, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) throw new BuildException("dbt DuckDB path escapes the project directory.");
+        return $"Data Source={databasePath}";
+    }
+
+    private static string BuildServerConnection(DbtImportedTarget target, string adapter, IReadOnlySet<string>? allowedEnvironmentVariables)
+    {
+        var values = target.Settings.ToDictionary(pair => pair.Key, pair => Resolve(pair.Value, allowedEnvironmentVariables), StringComparer.OrdinalIgnoreCase);
+        if (values.TryGetValue("connection_string", out var raw) || values.TryGetValue("connection", out raw)) return raw;
+        var host = Required(values, adapter == "postgres" ? "host" : "server", adapter);
+        var database = Required(values, adapter == "postgres" ? "dbname" : "database", adapter);
+        var user = values.GetValueOrDefault("user") ?? values.GetValueOrDefault("username");
+        var password = values.GetValueOrDefault("password");
+        var integrated = adapter == "sqlserver" && (ParseBool(values.GetValueOrDefault("windows_login")) || ParseBool(values.GetValueOrDefault("trusted_connection")));
+        if (!integrated && (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(password))) throw new BuildException($"dbt {adapter} output requires user and password or connection_string.");
+        var port = values.GetValueOrDefault("port");
+        if (adapter == "postgres")
+            return $"Host={host};Port={port ?? "5432"};Database={database};Username={user};Password={password};Search Path={Identifier.Require(target.Schema ?? "public")}";
+        var server = string.IsNullOrWhiteSpace(port) ? host : $"{host},{port}";
+        var encrypt = values.GetValueOrDefault("encrypt") ?? "True";
+        var trust = values.GetValueOrDefault("trust_server_certificate") ?? "False";
+        return integrated
+            ? $"Server={server};Database={database};Integrated Security=True;Encrypt={encrypt};TrustServerCertificate={trust}"
+            : $"Server={server};Database={database};User ID={user};Password={password};Encrypt={encrypt};TrustServerCertificate={trust}";
+    }
+
+    private static string Required(Dictionary<string, string> values, string key, string adapter) => values.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : throw new BuildException($"dbt {adapter} output requires '{key}'.");
+    private static bool ParseBool(string? value) => value is not null && (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Equals("1", StringComparison.OrdinalIgnoreCase));
+    private static string Resolve(string value, IReadOnlySet<string>? allowed)
+    {
+        var match = Regex.Match(value, "^\\{\\{\\s*env_var\\(['\"]([^'\"]+)['\"](?:\\s*,\\s*['\"]([^'\"]*)['\"])?\\)\\s*\\}\\}$");
+        if (!match.Success) return value;
+        var name = match.Groups[1].Value;
+        if (allowed is not null && !allowed.Contains(name)) throw new BuildException($"Environment variable '{name}' is not allowed.");
+        return Environment.GetEnvironmentVariable(name) ?? (match.Groups[2].Success ? match.Groups[2].Value : throw new BuildException($"Environment variable '{name}' is not set."));
     }
 
     private static DbtMacroRegistry LoadMacros(DbtImportedProject imported)

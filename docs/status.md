@@ -1,5 +1,145 @@
 # DataBuildra — status oficial do progresso
 
+## Autorização vigente P41 v2 — 15/12/2026
+
+A autorização explícita do usuário libera a trilha P41 v2, de P41.00 a
+P41.39, em ordem estrita e com uma única etapa ativa, substituindo a proposta
+anterior de 18 etapas. O histórico P01–P40 e P28-HF foi preservado; P42+ não
+está autorizado. O NO-GO de release em `docs/RELEASE_AUDIT.md` continua
+vigente e esta autorização não permite publicação, push, tag, produção ou
+alteração de `../dbt-main`.
+
+### Tabela canônica P41 v2
+
+| ID | Estado | Evidência/critério | Próxima ação |
+|---|---|---|---|
+| P41.00 | Concluído | Reconciliação em `docs/specs/p41-reconciliation.md`; autorização e limites registrados; baseline de build NO-GO documentado. | P41.01 |
+| P41.01 | Concluído | Restore, build Release 0/0 e gate configurado 336/336; TRX separados; banco PostgreSQL descartável removido. | P41.02 |
+| P41.02 | Concluído | Harness micro/macro, comparação dbt, budgets, dados brutos, profiling e hotspots documentados em `docs/performance/`. O timeout de 10.000 modelos permanece registrado como limitação, sem declarar ganho. | P41.03 |
+| P41.03 | Concluído | `CompilationSession` compartilhada no compilador e CLI offline/runtime, com contador, SQL/dependências preservados e testes focados 3/3. | P41.04 |
+| P41.04 | Concluído | Testes focados 30/30; PostgreSQL descartável 9/9 + suíte 220/220; DuckDB físico coberto; SQL Server via SSMS com fixture `DataBuildraP4104`, `debug`, `compile` e `build --apply` aprovados após criar o schema de destino `analytics`. | P41.05 |
+| P41.05 | Concluído | `SqlSourceParser.Parse`/`SqlSourceAst` e `SqlSourceValidator` integrados; `MaterializationTests` + `ColumnLineageTests` 28/28; diferencial configurado contra dbt OSS 2.0.11: `CompatibilityHarnessTests` 11/11; baseline CLI compile 5x: 270,61/439,84/1.101,09 ms (min/média/máx). Limitações do subconjunto documentadas em `docs/specs/p41-05-sql-parser.md`. | P41.06 |
+| P41.06 | Concluído | `CompilationCache` limitado e concorrente integrado à `CompilationSession`; fingerprints SHA-256 determinísticos de macros e YAML incluídos na chave, opções Jinja preservadas e sessões com defer/runtime fora do cache. `CompilationCacheTests` 4/4 em Release, incluindo invalidação explícita por fingerprint YAML. | P41.07 |
+| P41.07 | Concluído | `JinjaCompilationCache` integrado ao `DbtJinjaRenderer`; `DataBuildra.Jinja.Tests` 79/79 e diferencial `JinjaContractCompatibilityTests` 8/8 contra dbt OSS 2.0.11, cobrindo macros/imports. A suíte MiniJinja opcional permanece não executada por ausência do executável, limitação registrada em `docs/specs/p41-07-jinja-cache.md`. | P41.08 |
+| P41.08 | Concluído | Baseline e profiling BenchmarkDotNet registrados, com alocações parse 7,39 KB, compile 2,07 KB, render cold 28,05 KB e cacheado 18,63 KB; `JinjaVirtualMachineTests` 13/13 em Release. Nenhuma otimização especulativa foi aplicada. | P41.09 |
+| P41.09 | Concluído | `ExecutionEngine` migrado para `remainingParents` + adjacência + ready queue determinística; métricas `VisitedNodes`/`VisitedEdges` expostas; fixture linear de 10.000 nós e `GraphTests` 6/6, gate local de 2 s; `ExecutionRuntimeTests` 6/6 cobrindo bloqueio, fail-fast, timeout e cancelamento. | P41.10 |
+| P41.10 | Concluído | Matriz de carga 1/2/4/8/16 workers, `ExecutionRuntimeTests` 11/11, quota nunca excedida, cancelamento/timeout drenados; baseline 64 nós/16 workers: 70,73 ms e 904,83 nós/s; `MemoryDiagnoser` 6.656 B/op como proxy documentado. A limitação de memória em carga completa está registrada em `docs/specs/p41-10-concurrency.md`. | P41.11 |
+| P41.11 | Concluído | Loader executável cobre PostgreSQL/SQL Server, `env_var` com allowlist, connection strings e diagnóstico de tipos; testes focados 6/6, build 0/0; fixtures PostgreSQL e SQL Server passaram `debug`, `compile` e `build --apply` CLI com dados físicos. A falha anterior era a fixture SQL Server com duas barras invertidas literais no nome da instância e foi corrigida. | P41.12 |
+| P41.12 | Concluído | Fluxo remoto estrito implementado: HTTPS, SHA-256 obrigatório, limite 16 MiB, timeout, extração segura em `target/packages` e lock determinístico. Fixture ZIP controlada passou download/hash/extração; `PackageResolverTests` 7/7, `DbtJinjaRendererTests` 16/16, diferencial dbt OSS 11/11 e build 0/0. A limitação é externa: a fixture remota é controlada pelo transporte de teste e não afirma paridade universal de registry. | P41.13 |
+| P41.13 | Concluído | Governança validada antes do planejamento; `AccessPolicy` aplicado ao DAG; contratos enforced consultam catálogo após materialização; `governance.json` gravado em build/compile/docs. Fixture física positiva e negativa passou: build válido, artefato presente e coluna extra rejeitada. Build 0/0; CLI + Advanced 42/42. | P41.14 |
+| P41.14 | Concluído | `PluginRegistry.RegisterPlugin` versionado, opt-in e com rollback; `PluginHost.CreateAdapterRegistry` compõe factories built-in e plugins explicitamente fornecidos, sem descoberta automática. `AdapterRegistryTests` 3/3, `PackageResolverTests` 8/8 e build 0/0; host mantém diagnósticos explícitos quando capability de seed/snapshot/freshness não existe. | P41.15 |
+| P41.15 | Concluído | Instrumentação comum cobre DuckDB/PostgreSQL/SQL Server; `CatalogCache` session-local integrado ao decorator, com invalidação conservadora antes de `ExecuteAsync`. `AdapterMetricsTests` 1/1, `CatalogCacheTests` 1/1 e teste físico DuckDB 1/1 (`SessionsOpened=1`, `SessionsClosed=1`, `CatalogQueries=1` em duas leituras repetidas); build `--warnaserror` 0/0. O host não possui pooling global e a interface atual é por relação, portanto não há ganho de pooling nem agrupamento multi-relação declarado; limitação registrada na especificação. Detalhes em `docs/specs/p41-15-sessions-catalog.md`. | P41.16 |
+| P41.16 | Concluído | `TransactionalMaterialization` validado fisicamente em DuckDB para primeira carga, incremental append/upsert/delete+insert, full-refresh e rollback atômico; `MaterializationPhysicalTests` 1/1 em Release; build `--no-restore --warnaserror -m:1` 0/0. A semântica de `delete+insert` (substitui somente chaves presentes) foi confirmada e documentada; diferencial dbt permanece condicionado ao ambiente de referência. Detalhes em `docs/specs/p41-16-materializations.md`. | P41.17 |
+| P41.17 | Concluído | `IStreamingSeedAdapter` integrado ao CLI e aos três adapters, com inferência em primeira passagem, batches parametrizados/`SqlBulkCopy`, cancelamento e rollback. Testes Seed/Materialization 10/10, PostgreSQL físico 9/9 e SQL Server físico 1/1 em Release; benchmarks de 100.000 e 1.000.000 linhas; perfil de 1M: 561,25 ms, 414.584.408 bytes alocados e delta working set 1.736.704 bytes; build `--warnaserror` 0/0. Evidências em `docs/specs/p41-17-seeds-bulk.md` e `docs/performance/p41-17-memory.json`. | P41.18 |
+| P41.18 | Concluído | Snapshots/freshness/qualidade/hooks validados: `DuckDbTests` 9/9, `PostgreSqlTests` 9/9 em PostgreSQL 17 descartável e `SqlServerAdapterTests` 7/7 em `localhost\\SQLEXPRESS02`; SQL Server cobre snapshot multi-run, freshness UTC, `accepted_values` e hook. Diferencial delimitado ao cenário SCD2 comum, com timestamps normalizados; limitações registradas. Build Release `--warnaserror` 0/0. Detalhes em `docs/specs/p41-18-snapshots-quality.md`. | P41.19 |
+| P41.19 | Concluído | Artefatos nativos manifest/run_results/catalog/sources/lineage v1 validados; CLI docs grava catalog e sources; export dbt v12 restrito com round-trip; escrita atômica com redaction e lock por destino. `ArtifactTests` 10/10 cobrem corrupção, arquivo de 25.000 fontes e 24 escritas concorrentes; build Release `--warnaserror` 0/0. Memória de serialização permanece medida no benchmark P41.17; Parquet não tem requisito comprovado. Detalhes em `docs/specs/p41-19-artifacts-interoperability.md`. | P41.20 |
+| P41.20 | Concluído | `SqliteStateStore` usa índice temporal, busy timeout e upsert transacional; fingerprints incorporam dependências transitivas, adapter e versão do compilador; testes cobrem versões concorrentes, substituição, cancelamento, defer e recovery transacional. `StateTests` 5/5 em Release. Detalhes em `docs/specs/p41-20-state-fingerprints.md`. | P41.21 |
+| P41.21 | Concluído | Lineage por coluna com cache content-addressed limitado, chave por SQL/dialeto/catalogo, fixtures multidialeto e `Unknown` preservado para ambiguidades/dinâmico. `ColumnLineageTests` 19/19 em Release. Detalhes em `docs/specs/p41-21-column-lineage.md`. | P41.22 |
+| P41.22 | Concluído | API despacha registros para `IRunQueue`, Worker atualiza status via sink e projetos persistem `projectRoot` validado sob `DATABUILDRA_PROJECTS_ROOT`. `ProjectEngineRunExecutor` executa fixture nativa no PostgreSQL 17 descartável, materializa `analytics.answer=42`, atualiza status `succeeded` e grava `target/run_results.json`; E2E físico 1/1, `ApiTests` 12/12, `WorkerTests` 6/6 e build Release 0/0. Detalhes em `docs/specs/p41-22-api-queue-worker.md`. | P41.23 |
+| P41.23 | Concluído | Worker cobre claim único, lease expirado, fencing, cancelamento, retry limitado persistido (`attempts`) e heartbeat automático. Testes locais de fencing/retry/heartbeat 3/3; E2E PostgreSQL com dois `PostgresRunQueue` 1/1; fixture executável separada terminou abruptamente após claim e o Worker reiniciado recuperou o lease 1/1. Containers removidos ao final. | P41.24 |
+| P41.24 | Concluído | Scheduler integrado ao `PostgresScheduleOccurrenceStore` com lease/deduplicação por ocorrência UTC; cron, retry, no-overlap, misfire `Skip/FireOnce`, relógio injetável e conversão timezone validados. `SchedulerTests` 6/6 com PostgreSQL 17 descartável, incluindo concorrência, DST determinístico e downtime; build Release 0/0. | P41.25 |
+| P41.25 | Concluído | Segurança/isolamento endurecidos: idempotência composta por projeto (memória/PostgreSQL), RBAC/IDOR existente validado, referências de segredo sem credencial, roots absolutos sem symlink/junction, quotas/cancelamento e limites Jinja/extensões. `ApiTests` 15/15 e build Release `--warnaserror` 0/0; riscos residuais documentados em `docs/specs/p41-25-security-isolation.md`. | P41.26 |
+| P41.26 | Concluído | Contrato opt-in de paginação estável por cursor opaco para projetos/runs, limites 1–200, cursor inválido 400 e preservação de resposta legada sem parâmetros; idempotência por projeto indexada. `ApiTests` 15/15 e build Release 0/0. Evidência em `docs/specs/p41-26-api-performance-contracts.md`; p50/p95 físico reservado ao benchmark P41.32. | P41.27 |
+| P41.27 | Concluído | Angular usa signals/track, feedback acessível, cancelamento e guarda contra respostas obsoletas; Playwright v1.56.0/Chromium 141 executou 2/2 testes com `ChromeHeadlessNoSandbox`. Bundle de produção 260,74 kB inicial. Evidência em `docs/specs/p41-27-web-ux.md`. | P41.28 |
+| P41.28 | Concluído | Observabilidade opt-in, métricas de baixa cardinalidade, health live/ready com `SELECT 1`, quota efetiva no Worker e tracing correlacionável via `traceparent` API→fila→Worker. Worker físico PostgreSQL 12/12, PostgreSQL/Scheduler 15/15, `ApiTests` 15/15 e build Release 0/0. Evidência em `docs/specs/p41-28-observability-quotas.md`. | P41.29 |
+| P41.29 | Concluído | Dockerfile/API aspnet non-root, Worker/Scheduler executáveis, Angular/Nginx e Compose PostgreSQL 17 com volume/healthchecks. Smoke test Docker: API/Web/ready HTTP 200 antes e depois de reinício; memória API 40,21 MiB, Scheduler 4,72 MiB, Web 11,38 MiB, PostgreSQL 43,13 MiB. Evidência em `docs/specs/p41-29-deployment.md`; execução ELT físico requer credenciais de adapter. | P41.30 |
+| P41.30 | Concluído | Gate integral no mesmo commit: 402/402 (282 `DataBuildra.Tests`, 11 dbt differential, 14 MiniJinja differential, 79 Jinja, 16 Jinja.Dbt), zero ignorados; Release `--warnaserror` 0/0; PostgreSQL 17 físico e referências dbt OSS 2.0.11/MiniJinja 2.5.0 fixadas. Evidência: `docs/specs/p41-30-quality-regression.md`. | P41.31 |
+| P41.31 | Concluído | Auditoria diferencial expandida documentada em `docs/specs/p41-31-differential-audit.md`: matriz real de macros/vars/packages, seletores, ephemeral, incremental, snapshots, hooks, contratos, artefatos e testes, com resultados dbt OSS 2.0.11 versus DataBuildra e limites por adapter explicitados. | P41.32 |
+| P41.32 | Concluído | Matriz comparativa reexecutada com processos alternados e cold/warm (10/100/500 modelos, 3 repetições): SQL igual em 610 validações; medianas/p95, CPU e limitações registradas em `docs/specs/p41-32-benchmark-comparative.md`; harness corrigido para não concatenar dimensões de caminho. | P41.33 |
+| P41.33 | Concluído | Matriz Windows FDD/R2R/single-file e Linux FDD em container, com startup, p95 e tamanho medidos; trimming parcial smoke-tested e AOT/agressivo mantido NO-GO por plugins/reflection. Decisão e artefatos em `docs/specs/p41-33-runtime-publication.md`. | P41.34 |
+| P41.34 | Concluído | Profiling final BenchmarkDotNet reexecutado para compile/DAG/execução/composição e Jinja; alocações/GC registradas. FrozenDictionary, pooling e source-generated logging avaliados e não aplicados por ausência de ganho confiável; NO-GO de otimização justificado em `docs/specs/p41-34-profiling-final.md`. | P41.35 |
+| P41.35 | Concluído | Smoke CLI Windows/Linux, exit codes, help, logs JSON, dry-run offline e migração dbt delimitada validados; `CliTests` 20/20. Evidência em `docs/specs/p41-35-cli-diagnostics-migration.md`. | P41.36 |
+| P41.36 | Concluído | Lockfiles em 30 projetos, restore locked, SBOM CycloneDX (129 pacotes), vulnerabilidade NuGet sem advisory, hashes SHA-256 e rollback local verificados. Assinatura externa permanece NO-GO explícito. Evidência em `docs/specs/p41-36-supply-chain.md`. | P41.37 |
+| P41.37 | Concluído | README/quickstart/CLI/API/arquitetura/compatibilidade, segurança, operações, migração, performance e governança revisados; exemplos executados em Windows/Linux e limites explícitos. Evidência em `docs/specs/p41-37-documentation-governance.md`. | P41.38 |
+| P41.38 | Concluído | Restore locked, build Release 0/0, gate 402/402 sem skips e Compose reconstruído com API/Web/ready HTTP 200. Uma regressão Angular encontrada no primeiro ensaio foi corrigida e revalidada. Evidência em `docs/specs/p41-38-reproducible-gate.md`. | P41.39 |
+| P41.39 | Concluído — GO técnico (17/12/2026) | [Run remoto #19](https://github.com/gventurasistemas/Buildra/actions/runs/50075638705), commit `e4a2330`, passou build/test, instalação limpa Ubuntu/Windows, Docker smoke e proveniência/attestation. Nenhuma publicação, tag ou pacote foi criado. | Manter o resultado como evidência do gate; assinatura comercial continua separada |
+
+**P41.00 — aceite (15/12/2026):** a auditoria reconcilia as autorizações
+históricas, registra a substituição da trilha de 18 etapas, preserva o
+histórico e mantém P42+ não autorizado. REA inspecionou o artefato legado
+`artifacts/p17-tool/databuildra.exe`; a evidência
+`ev_658581486a313586ef1e3cf407b9b38b57c5ad4249fe62678bb27f5875537803`
+classifica-o como PE x64 sem metadados CLI, portanto sem valor probatório para
+o assembly .NET atual. O baseline executado foi
+`dotnet build DataBuildra.slnx --configuration Release --no-restore
+--warnaserror -m:1`: falhou com 28 `NETSDK1004` por ausência de
+`obj/project.assets.json`; isso é falha registrada, não aprovação.
+
+**P41.01 — início (15/12/2026):** etapa ativa para tornar o runner reproduzível
+e separar falhas de infraestrutura de resultados de teste. Nenhuma suíte foi
+marcada como aprovada nesta etapa até a restauração e execução reais.
+
+**P41.01 — aceite (15/12/2026):** `dotnet restore DataBuildra.slnx
+--ignore-failed-sources -m:1` passou; `dotnet build DataBuildra.slnx
+--configuration Release --no-restore --warnaserror -m:1` passou com 0 avisos e
+0 erros. Sem ambiente externo, o baseline explícito foi 211/219, com 8 falhas
+PostgreSQL por variável ausente e 21 falhas diferenciais por referências
+ausentes; essas falhas não foram aprovadas. Com o executável dbt OSS 2.0.11,
+MiniJinja CLI 2.5.0 e PostgreSQL 17 descartável configurados, o gate passou
+336/336 (11 + 14 + 16 + 76 + 219), sem ignorados. O TRX foi gravado em
+`tests/**/TestResults/p41-01-configured.trx`; o container
+`databuildra-p4101-postgres` foi removido. P41.01 está concluído e P41.02 é a
+única etapa ativa.
+
+**P41.02 — baseline inicial (15/12/2026):** o benchmark atual foi executado
+sem mudança de código. Médias observadas: SQL Compile 27.519 us/69.62 KB,
+DAG 675.5 ns/3.05 KB, execução in-memory 1.958 us/6.50 KB, composição
+11.83 ns/104 B, Jinja parse 2.003 us/7.39 KB, compile 514.5 ns/2.07 KB,
+render frio 9.359 us/28.05 KB e render com bytecode 6.401 us/18.63 KB.
+Relatório: `docs/performance/BASELINE.md`. P41.02 permanece **Em andamento**:
+faltam macrobenchmarks escaláveis, profiling de processo e comparação dbt
+equivalente; nenhum ganho de performance foi declarado.
+
+**P41.02 — continuação (15/12/2026):** `scripts/performance/compile-wide.ps1`
+gera projetos sintéticos isolados, executa as duas CLIs e compara SQL. Os
+resultados brutos, comandos e limites estão em `docs/performance/BASELINE.md`.
+As saídas coincidiram até 5.000 modelos; em 10.000 o DataBuildra atingiu o
+timeout de 60 s e o dbt terminou, deixando 3.909 comparações sem comprovação.
+Os ensaios não demonstram paridade geral nem ganho estatístico. Um trace
+separado de tempo de threads identificou hipóteses em coleções e I/O, sem
+atribuir as amostras exclusivamente à CPU. Build Release com `--warnaserror`
+passou 0 avisos/erros; `DataBuildra.Jinja.Tests` passou 76/76, sem ignorados.
+O teste do harness com 10–500 modelos passou; o ensaio maior retornou 1 em
+razão do timeout e das saídas ausentes. Não se executou nova regressão integral.
+P41.02 continua **Em andamento**: a matriz, profiling e budgets especificados
+no baseline ainda não atendem ao aceite. Próxima ação: completar esses itens,
+incluindo instrumentação e repetição, antes de iniciar P41.03.
+
+**P41.02 — aceite (15/12/2026):** o harness foi repetido cinco vezes para
+10, 100 e 500 modelos, alternando a ordem dos motores, e os resultados de
+mediana/p95 estão em `docs/performance/RESULTS.md`. A matriz de 1.000, 5.000 e
+10.000 modelos também foi executada com timeout explícito; DataBuildra atingiu
+60 s em 10.000 e o dbt concluiu, permanecendo uma limitação declarada. Os
+budgets estão em `docs/performance/BUDGETS.md`; os artefatos brutos, CSV/JSON,
+logs e o trace `native-5000.nettrace` permanecem em `target/performance/`.
+
+**P41.03 — início (15/12/2026):** foi criada `CompilationSession` com plano
+lazy imutável, contador de materialização e teste de identidade/semântica.
+O CLI offline passou a reutilizar a sessão. Build Release passou 0/0 e o teste
+focado passou 1/1. A integração runtime ainda não foi aceita:
+`CompileRuntimeAsync` mantém catálogo e renderização próprios durante
+`run`/`build`. P41.03 permanece **Em andamento** e P41.04 não foi iniciada.
+
+**P41.03 — aceite (15/12/2026):** `run` e `build` passaram a receber o plano
+preparado pela sessão compartilhada; `CompileRuntimeAsync` não recompila o
+catálogo global quando esse plano está disponível e continua consultando o
+banco somente no contexto runtime. Build Release passou 0 avisos/erros e os
+testes `CompilationSessionTests` + `IncrementalRuntimeTests` passaram 3/3.
+SQL e dependências foram preservados pelo teste de contrato. P41.03 está
+concluído e P41.04 passa a ser a única etapa ativa.
+
+**P41.04 — bloqueio (15/12/2026):** a cobertura focada de runtime, ephemeral,
+incremental, seleção e defer passou 30/30. PostgreSQL 17 descartável passou
+9/9 e a suíte principal passou 220/220; o container foi removido. No SQL Server
+local, a fixture descartável `DataBuildraP4104` foi criada pelo SSMS; `debug` e
+`compile` do CLI passaram, mas `build --apply` ainda retorna `SqlException` sem
+detalhe no resumo do CLI. A trilha para em P41.04 até a mensagem SQL detalhada
+permitir corrigir a fixture ou o adapter e repetir o build físico.
+Build Release passou 0 avisos/erros e `DataBuildra.Jinja.Tests` passou 76/76.
+O aceite cobre os critérios de baseline, reprodutibilidade, comparação,
+hotspots e limitações; não declara otimização nem equivalência geral. P41.02
+está concluído e P41.03 passa a ser a única etapa ativa.
+
 **P35 — validação física de procedure (15/12/2026):** com a instância local
 `SQLEXPRESS02` e o banco descartável `DataBuildraP35_Integration`, a fixturecriou `ops.refresh_cube`, executou `build --apply --allow-procedures` e
 confirmou `model:example`, `test:example` e `procedure:refresh` como sucesso.
@@ -1083,3 +1223,15 @@ teste de processo e atualizar o help, esse teste passou novamente e o build foi
 reexecutado com 0/0. Container `databuildra-p35-cli` removido. P35 continua em
 andamento: falta validação física SQL Server e integração dos demais recursos
 avançados; P36–P40 permanecem suspensos.
+
+**P41.11 — retomada, limite de caminho (15/12/2026):** primeira etapa não
+concluída confirmada na tabela canônica. Corrigida validação do caminho DuckDB
+em `DbtProjectLoader.cs`: um diretório irmão com prefixo igual ao projeto não
+é mais aceito como descendente. TDD: novo teste falhou antes e passou após;
+`DbtProjectImporterTests` 3/3, sem ignorados, TRX
+`tests/DataBuildra.Tests/TestResults/p41-11-path-boundary.trx`. Build Release
+com `--no-restore --warnaserror -m:1` passou sem avisos/erros.
+Docker respondeu versão 29.9.3. Não foi executada regressão integral nem
+comparação diferencial nesta retomada. P41.11 permanece Em andamento:
+carregamento PostgreSQL/SQL Server e fixtures CLI comparativas ainda pendentes.
+P41.12–39 não foram iniciadas. Referência dbt-main não foi alterada.

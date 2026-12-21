@@ -251,15 +251,15 @@ public static class ModelCompiler
         compilation is not null && compilation.ModelConfigurationLayers.TryGetValue(model.Name, out var layers) ? layers : [];
 
     /// <summary>Renders models with an open adapter session so dbt runtime functions observe the actual catalog.</summary>
-    public static async Task<IReadOnlyList<CompiledModel>> CompileRuntimeAsync(Project project, IDataBuildraAdapter adapter, string targetName, bool fullRefresh = false, IReadOnlySet<string>? selectedModels = null, DbtJinjaCompilationOptions? compilation = null, CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<CompiledModel>> CompileRuntimeAsync(Project project, IDataBuildraAdapter adapter, string targetName, bool fullRefresh = false, IReadOnlySet<string>? selectedModels = null, DbtJinjaCompilationOptions? compilation = null, IReadOnlyList<CompiledModel>? preparedPlan = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(adapter);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetName);
         await using var session = await adapter.OpenSessionAsync(cancellationToken);
-        var models = compilation is null
-            ? project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase)
-            : Compile(project, adapterName: adapter.Name, compilation: compilation).ToDictionary(model => model.Model.Name, model => model.Model.Relation, StringComparer.OrdinalIgnoreCase);
+        var models = preparedPlan is not null
+            ? preparedPlan.ToDictionary(model => model.Model.Name, model => model.Model.Relation, StringComparer.OrdinalIgnoreCase)
+            : project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
         var rendered = new Dictionary<string, CompiledModel>(StringComparer.OrdinalIgnoreCase);
         var selected = project.Models.Where(model => selectedModels is null || selectedModels.Contains(model.Name)).ToArray();
 
@@ -326,16 +326,7 @@ public static class ModelCompiler
 
     private static string NormalizeSelectSql(string sql, string modelName)
     {
-        var value = sql.Trim();
-        while (value.StartsWith("--", StringComparison.Ordinal))
-        {
-            var lineEnd = value.IndexOf('\n');
-            value = lineEnd < 0 ? string.Empty : value[(lineEnd + 1)..].TrimStart();
-        }
-        if (value.EndsWith(';')) value = value[..^1].TrimEnd();
-        if (ContainsStatementTerminator(value)) throw new BuildException($"Multiple statements are unsupported: {modelName}");
-        if (!value.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) && !value.StartsWith("WITH", StringComparison.OrdinalIgnoreCase)) throw new BuildException($"Only SELECT/CTE models are supported: {modelName}");
-        return value;
+        return SqlSourceParser.Parse(sql, modelName).Sql;
     }
 
     private static string RenderRelation(Relation relation, string adapterName) => string.Equals(adapterName, "sqlserver", StringComparison.OrdinalIgnoreCase)
