@@ -1,0 +1,62 @@
+name: Parity differential
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - run: dotnet restore DataBuildra.slnx --locked-mode
+      - run: dotnet test DataBuildra.slnx -c Release --no-restore --filter "FullyQualifiedName!~PostgreSqlTests&FullyQualifiedName!~SchedulerTests&FullyQualifiedName!~WorkerTests&FullyQualifiedName!~CompatibilityTests"
+
+  differential-duckdb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Provision fixed dbt reference
+        shell: pwsh
+        run: >-
+          ./scripts/prepare-gate-references.ps1
+          -DbtUrl https://github.com/dbt-labs/dbt/releases/download/v2.0.11/dbt-core-2.0.11-x86_64-unknown-linux-gnu.tar.gz
+          -DbtSha256 BF468F6F43F6D64EB636C2DD9DEB7D1EB17F7C57A09D509C0836B44C60688B4C
+          -MiniJinjaUrl https://github.com/mitsuhiko/minijinja/releases/download/2.5.0/minijinja-cli-x86_64-unknown-linux-gnu.tar.xz
+          -MiniJinjaSha256 C65F1610F6BCC4C73B5C219505E3FD1D8D074840ACF3D83FADDF18F424E639D3
+      - name: Execute DuckDB differential suite
+        run: dotnet test tests/DataBuildra.CompatibilityTests/DataBuildra.CompatibilityTests.csproj -c Release --results-directory results --logger trx
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-duckdb-results, path: results }
+
+  differential-postgresql-not-tested:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish explicit blocked status
+        shell: bash
+        run: |
+          mkdir results
+          printf '{"adapter":"postgresql","status":"not-tested","reason":"No fixed dbt PostgreSQL reference fixture is configured."}\n' > results/status.json
+          cat results/status.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: parity-postgresql-status, path: results/status.json }
+
+  differential-sqlserver-not-tested:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish explicit blocked status
+        shell: bash
+        run: |
+          mkdir results
+          printf '{"adapter":"sqlserver","status":"not-tested","reason":"No fixed dbt SQL Server reference fixture is configured."}\n' > results/status.json
+          cat results/status.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: parity-sqlserver-status, path: results/status.json }

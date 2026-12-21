@@ -1,0 +1,7 @@
+dbt_v2_0_11_smoke:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: reference.duckdb
+      threads: 1

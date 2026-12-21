@@ -1,5 +1,41 @@
 # P28.02 — Infraestrutura de testes diferenciais
 
+## Extensão da demanda de paridade — Prompt 2 (21/12/2026)
+
+O contrato do harness passou a expor `DifferentialExecution`: snapshot
+(SQL, schema, linhas e erro), comandos com exit code/stdout/stderr, DAG e
+hashes SHA-256 dos artefatos gerados. `DifferentialHarness.Compare` devolve
+somente `Passed`, `Failed` ou `NotTested`: qualquer exit code não-zero,
+divergência de snapshot, DAG ou conjunto de artefatos produz `Failed`; uma
+referência indisponível deve ser registrada por `NotTested`, nunca como êxito.
+
+`ReferenceRunner.RunWithEvidenceAsync` agora captura esses dados a partir da
+execução real do dbt OSS. O teste configurado mínimo passou contra dbt OSS
+2.0.11 e confirmou cinco comandos (`parse`, `compile`, `run`, `build`,
+`test`) com exit code zero, presença de `manifest.json` e hashes dos artefatos.
+Os testes unitários do harness também cobrem falhas simultâneas de exit code,
+DAG e conjunto de artefatos, além de `NotTested`.
+
+O cenário CLI-to-CLI `ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync`
+agora alimenta o harness com bancos DuckDB e diretórios de saída distintos
+(`reference-target` e `target`). A comparação de SQL, schema e linhas passa,
+mas o relatório completo é `Failed` porque o DAG e o conjunto de artefatos não
+são idênticos. Essa diferença é a evidência esperada: foi capturada e exposta,
+não normalizada nem convertida em alegação de paridade.
+
+## Normalização segura — Prompt 3 (21/12/2026)
+
+`CompatibilityNormalizer` permite somente: finais de linha e espaço terminal
+de SQL; remoção explícita do catalog temporário DuckDB informado pelo arquivo
+de banco; ordem de linhas via multiset; ordem de arestas via ordenação; e
+instantes `DateTime`/`DateTimeOffset` convertidos para UTC. Não colapsa
+whitespace interno, não remove qualificadores desconhecidos e não normaliza
+tipos, valores, multiplicidade, dependências ou conjuntos de artefatos.
+
+Seis testes focados aprovados cobrem equivalência de whitespace/UTC e rejeição
+de qualificador não autorizado, além das divergências de SQL/schema/linhas,
+DAG, artefatos e exit code.
+
 ## Componentes entregues
 
 O projeto `DataBuildra.CompatibilityTests` foi incluído em `DataBuildra.slnx`. Ele contém:

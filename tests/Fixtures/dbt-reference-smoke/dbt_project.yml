@@ -1,0 +1,6 @@
+name: dbt_v2_0_11_smoke
+profile: dbt_v2_0_11_smoke
+model-paths: [models]
+models:
+  dbt_v2_0_11_smoke:
+    +materialized: table

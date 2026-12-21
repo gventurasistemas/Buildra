@@ -1,4 +1,75 @@
-# P28.02-HF01 — ambiente de referência
+# Ambiente de referência oficial do dbt OSS
+
+## Prompt 1 — referência fixada e smoke reproduzível (21/12/2026)
+
+Esta é a referência oficial usada exclusivamente por testes e investigação de
+compatibilidade. Ela não é distribuída pelo DataBuildra, não é carregada pelo
+produto em runtime e não usa `../dbt-main` como executável ou fonte de
+verdade. A cópia local `../dbt-main` continua sendo apenas uma referência de
+leitura, quando necessária.
+
+| Item | Valor fixado |
+|---|---|
+| Projeto/release oficial | `dbt-labs/dbt` `v2.0.11` |
+| Commit da release | `32b858a762d6d41c4b254f837fc926587a14c8a2` |
+| Asset oficial Windows x64 | `dbt-core-2.0.11-x86_64-pc-windows-msvc.zip` |
+| URL do asset | `https://github.com/dbt-labs/dbt/releases/download/v2.0.11/dbt-core-2.0.11-x86_64-pc-windows-msvc.zip` |
+| SHA-256 do asset | `34e5455264913b5e1453b9a05f1c3fa580ce63d8ec2613a0fcdc487f2e524bcf` |
+| Executável extraído | `dbt.exe` |
+| SHA-256 do executável | `79fbca1e125ca12191e57e382e8fe1d188dbae3f593b703639c45441eab739bc` |
+| Identidade executada | `dbt-oss 2.0.11` |
+| Adapter/banco do smoke | DuckDB / arquivo temporário descartável |
+| Fixture versionada | `tests/Fixtures/dbt-reference-smoke` |
+
+### Preparação e verificação
+
+Faça download do asset na URL acima para uma pasta local de ferramentas de
+desenvolvimento, confira o SHA-256 e extraia-o. Não salve a distribuição no
+repositório. No PowerShell, a verificação completa é:
+
+```powershell
+$archive = 'C:\reference-environments\dbt-core-2.0.11-x86_64-pc-windows-msvc.zip'
+$exe = 'C:\reference-environments\dbt-core-2.0.11-x86_64-pc-windows-msvc\dbt-core-2.0.11-x86_64-pc-windows-msvc\dbt.exe'
+New-Item -ItemType Directory -Force (Split-Path $archive) | Out-Null
+Invoke-WebRequest 'https://github.com/dbt-labs/dbt/releases/download/v2.0.11/dbt-core-2.0.11-x86_64-pc-windows-msvc.zip' -OutFile $archive
+(Get-FileHash $archive -Algorithm SHA256).Hash
+Expand-Archive -LiteralPath $archive -DestinationPath (Split-Path $archive) -Force
+.\scripts\verify-dbt-reference.ps1 -ArchivePath $archive -ExecutablePath $exe
+```
+
+`scripts/verify-dbt-reference.ps1` falha se o hash do ZIP, o hash do
+executável, a versão, qualquer um dos comandos `parse`, `compile` ou `run`, o
+SQL compilado, o resultado do modelo ou a imutabilidade da fixture divergirem.
+Ele copia a fixture para um diretório temporário, executa o DuckDB naquele
+diretório e o remove no final. A evidência derivada é escrita em
+`target/reference-environment/smoke-result.json`, que não é versionada.
+
+### Evidência desta execução
+
+Em 21/12/2026, com o asset e executável acima, o smoke passou: `parse`,
+`compile` e `run` retornaram código zero; o único modelo compilou para
+`select 1 as id, 'reference' as name`; `run_results.json` registrou
+`success`; os arquivos de entrada da fixture permaneceram inalterados. A
+evidência estruturada produzida foi
+`target/reference-environment/smoke-result.json`.
+
+O build Release da solução passou com zero avisos e zero erros. Os testes
+focados do projeto `DataBuildra.CompatibilityTests` passaram 3/3, sem
+ignorados; eles cobrem comparação normalizada e a recusa explícita de fabricar
+um resultado quando a referência não está configurada. Esses testes não são
+alegação de paridade adicional.
+
+### Limitações
+
+- Isto fixa uma única referência (Windows x64, dbt OSS 2.0.11 e DuckDB); não
+  afirma paridade de outros adapters, comandos ou versões.
+- O download depende do GitHub estar acessível. A indisponibilidade de rede é
+  falha de infraestrutura, não resultado positivo de compatibilidade.
+- A execução do binário no ambiente atual exigiu sair do sandbox de arquivos;
+  dentro dele o dbt reportou `Access denied` ao canonicalizar a fixture. O
+  smoke não acessa produção nem altera `../dbt-main`.
+
+## Histórico P28.02-HF01 — ambiente de referência
 
 Data: 12/12/2026. Escopo: ferramentas isoladas de desenvolvimento/teste; nenhuma delas é dependência de runtime do DataBuildra. `../dbt-main` permaneceu sem alterações.
 

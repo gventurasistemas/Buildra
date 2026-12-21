@@ -54,6 +54,180 @@ alteração de `../dbt-main`.
 | P41.38 | Concluído | Restore locked, build Release 0/0, gate 402/402 sem skips e Compose reconstruído com API/Web/ready HTTP 200. Uma regressão Angular encontrada no primeiro ensaio foi corrigida e revalidada. Evidência em `docs/specs/p41-38-reproducible-gate.md`. | P41.39 |
 | P41.39 | Concluído — GO técnico (17/12/2026) | [Run remoto #19](https://github.com/gventurasistemas/Buildra/actions/runs/50075638705), commit `e4a2330`, passou build/test, instalação limpa Ubuntu/Windows, Docker smoke e proveniência/attestation. Nenhuma publicação, tag ou pacote foi criado. | Manter o resultado como evidência do gate; assinatura comercial continua separada |
 
+### Demanda documental de paridade — Prompt 1 (21/12/2026)
+
+**Estado: Concluído no escopo.** Em branch
+`chore/fix-dbt-oss-reference`, a referência oficial foi reafirmada como dbt
+OSS `v2.0.11`, commit `32b858a762d6d41c4b254f837fc926587a14c8a2`, asset
+Windows x64 com SHA-256
+`34e5455264913b5e1453b9a05f1c3fa580ce63d8ec2613a0fcdc487f2e524bcf` e
+`dbt.exe` com SHA-256
+`79fbca1e125ca12191e57e382e8fe1d188dbae3f593b703639c45441eab739bc`.
+Foi incluída fixture mínima versionada e o verificador
+`scripts/verify-dbt-reference.ps1`; ele usa DuckDB descartável, valida
+identidade e executa `parse`, `compile` e `run` sem usar `../dbt-main` como
+runtime.
+
+O smoke real passou: versão `dbt-oss 2.0.11`, três comandos com exit code 0,
+SQL `select 1 as id, 'reference' as name`, resultado `success` e entradas da
+fixture inalteradas. A evidência derivada está em
+`target/reference-environment/smoke-result.json`; o ambiente e as limitações
+estão em `docs/REFERENCE_ENVIRONMENT.md`. `dotnet build DataBuildra.slnx
+--configuration Release --no-restore --warnaserror -m:1` passou com 0/0 e os
+testes focados de `DataBuildra.CompatibilityTests` passaram 3/3, sem
+ignorados. Não há alegação de paridade além da identidade da referência e
+desse smoke.
+
+**Bloqueios externos registrados:** `git pull --ff-only origin main` foi
+tentado antes da criação da branch, mas não alcançou GitHub por falha de DNS
+(`Could not resolve host: github.com`). O binário dbt também recebeu `Access
+denied` ao ler fixtures dentro do sandbox; a mesma execução passou fora dele,
+em diretório temporário descartável. Nenhum desses bloqueios foi tratado como
+sucesso ou como evidência diferencial. A próxima etapa é o Prompt 2: criar o
+harness diferencial isolado com resultado explícito pass/fail/not-tested.
+
+### Demanda documental de paridade — Prompt 2 (21/12/2026)
+
+**Estado: Concluído no escopo.** O harness existente foi estendido com
+`DifferentialExecution` e `DifferentialHarnessReport`, que registram snapshot,
+comandos/exit codes/stdout/stderr, DAG e hashes dos artefatos. O resultado é
+estritamente `Passed`, `Failed` ou `NotTested`: divergência de snapshot, DAG,
+conjunto de artefatos ou exit code não-zero não é aceita silenciosamente.
+
+O teste configurado real contra o dbt OSS fixado passou 1/1 fora do sandbox:
+`parse`, `compile`, `run`, `build` e `test` retornaram zero e
+`manifest.json` foi capturado. Os testes unitários focados passaram 5/5, sem
+ignorados, cobrindo equivalência, divergências e `NotTested`. O cenário
+CLI-to-CLI também passou 1/1 com DuckDB e diretórios de saída isolados;
+SQL/schema/linhas coincidiram, enquanto o relatório completo foi corretamente
+classificado como `Failed` para DAG/conjunto de artefatos divergentes. Assim,
+a diferença observável não foi aceita silenciosamente e não há alegação de
+paridade para esses dois itens.
+
+**Bloqueio/limitação:** o dbt continua sem acesso às fixtures dentro do
+sandbox (`Access denied`); o teste real só é executável no ambiente externo
+aprovado, usando diretório temporário descartável. Próxima etapa: Prompt 3,
+definir e testar a normalização segura; DAG e artefatos permanecem fora de
+qualquer normalização até uma justificativa e testes específicos.
+
+### Demanda documental de paridade — Prompt 3 (21/12/2026)
+
+**Estado: Concluído no escopo.** `CompatibilityNormalizer` formaliza a lista
+mínima de normalizações: CRLF/espaço terminal, catalog DuckDB temporário
+explicitamente indicado, ordem de multiset/DAG e instantes UTC. O teste focado
+passou 6/6, sem ignorados, incluindo equivalência de timestamp com offsets
+distintos e rejeição de qualificador desconhecido. Tipos, valores,
+multiplicidade, dependências, exit codes e artefatos continuam diferenças reais
+e falham. Build Release do projeto de compatibilidade passou com 0 avisos/0
+erros; `git diff --check` passou.
+
+Não houve alteração de célula de compatibilidade ou alegação nova de paridade.
+O bloqueio do sandbox para o binário dbt permanece registrado. Próxima etapa:
+Prompt 4, diferencial de parse e compile, iniciando pela matriz publicada de
+recursos e seus cenários `not-tested`.
+
+### Demanda documental de paridade — Prompt 4 (21/12/2026)
+
+**Estado: Concluído no escopo.** A matriz publicada em
+`docs/specs/prompt-4-parse-compile.md` limita suporte às fixtures DuckDB
+executadas. Os testes CLI-to-CLI de importação (`ref`, `source`, var escalar e
+macro local) e de relações (`alias`, schema, `this`) passaram 2/2 contra dbt
+OSS 2.0.11. Filtros permanecem `partial`, limitados à comparação histórica de
+compile Jinja; configuração inline e diagnósticos de erro são `not-tested`.
+Não houve normalização de erros, tipos, linhas ou dependências.
+
+**Limitação/bloqueio:** a referência dbt continua exigindo execução fora do
+sandbox para acesso às fixtures. Não há fixture executável que compare
+diagnósticos de erro; ela permanece como lacuna, não como sucesso. Próxima
+etapa: Prompt 5, diferencial de materialização.
+
+### Demanda documental de paridade — Prompt 5 (21/12/2026)
+
+**Estado: Concluído no escopo.** O cenário DuckDB de duas cargas incrementais
+`delete+insert`, com chave `id`, foi reexecutado contra dbt OSS 2.0.11 e o
+adapter nativo: 1/1 aprovado, com schema e multiset final equivalentes. A
+matriz `docs/specs/prompt-5-materialization.md` registra table, view,
+ephemeral, full-refresh, append, upsert/merge e rollback como `not-tested`
+diferencialmente; seus contratos nativos não foram promovidos a paridade.
+
+**Limitação:** PostgreSQL e SQL Server não foram executados contra dbt nesta
+célula. O dbt ainda exige execução fora do sandbox. Próxima etapa: Prompt 6,
+seeds, snapshots e freshness.
+
+### Demanda documental de paridade — Prompt 6 (21/12/2026)
+
+**Estado: Concluído no escopo.** As células DuckDB de seed CSV e snapshot
+check foram reexecutadas contra dbt OSS 2.0.11: 2/2 aprovadas. Seed compara
+schema/multiset; snapshot compara duas versões por chave, checksum e estado
+ativo, sem confundir nomes internos de validade. Freshness, snapshot timestamp,
+tombstone, SLA, nulo e erro permanecem `not-tested` diferencialmente, embora
+existam contratos nativos UTC. A matriz está em
+`docs/specs/prompt-6-seeds-snapshots-freshness.md`.
+
+**Limitação:** somente DuckDB foi executado contra dbt; o sandbox continua
+impedindo a execução direta do dbt. Próxima etapa: Prompt 7, qualidade, hooks
+e falhas.
+
+### Demanda documental de paridade — Prompt 7 (21/12/2026)
+
+**Estado: Concluído no escopo.** A fixture DuckDB `not_null` com falha e
+reparo foi reexecutada contra dbt OSS 2.0.11: 1/1 aprovada. Falha para valor
+nulo e recuperação após reparo coincidiram nos dois lados. `unique`,
+`accepted_values`, singular, hooks, armazenamento de falhas e cancelamento
+continuam `not-tested` diferencialmente; sua cobertura nativa não é paridade.
+A matriz está em `docs/specs/prompt-7-quality-hooks.md`.
+
+**Limitação:** somente DuckDB foi executado contra dbt e o binário ainda exige
+ambiente fora do sandbox. Próxima etapa: Prompt 8, repetir a matriz por
+adapter.
+
+### Demanda documental de paridade — Prompt 8 (21/12/2026)
+
+**Estado: Concluído no escopo.** A matriz por adapter está em
+`docs/specs/prompt-8-adapter-matrix.md`. DuckDB é o único adapter com
+evidência diferencial dbt OSS 2.0.11; a célula física de freshness UTC foi
+reexecutada nativamente e passou 1/1. PostgreSQL 17 e SQL Server têm somente
+evidência física nativa histórica, registrada separadamente e mantida como
+`not-tested` diferencialmente.
+
+**Bloqueio:** não há fixtures dbt oficiais configuradas para PostgreSQL ou SQL
+Server neste ambiente; não foram tratados como sucesso. Próxima etapa: Prompt
+9, integração ao CI.
+
+### Demanda documental de paridade — Prompt 9 (21/12/2026)
+
+**Estado: Concluído no escopo.** O workflow
+`.github/workflows/parity-differential.yml` separa o job unitário, a suite
+diferencial DuckDB com referência dbt fixada e os status por adapter. Os jobs
+PostgreSQL/SQL Server publicam artefatos JSON `not-tested` com a razão da
+ausência da fixture dbt, em vez de executar uma comparação simulada. DuckDB
+publica TRX mesmo em falha.
+
+**Limitação:** o workflow não cria referência dbt para PostgreSQL ou SQL
+Server; esses jobs não são evidência positiva. Próxima etapa: Prompt 10, gate
+de paridade e release.
+
+### Demanda documental de paridade — Prompt 10 (21/12/2026)
+
+**Estado: Concluído no escopo — NO-GO explícito.** A matriz decisória em
+`docs/specs/prompt-10-parity-release-gate.md` consolida o estado por célula
+observável. O smoke da referência é `passed`; as evidências DuckDB são
+`partial`; PostgreSQL e SQL Server permanecem `not-tested` diferencialmente;
+e o workflow `.github/workflows/parity-differential.yml` ainda não possui uma
+execução remota. Nenhum resultado nativo foi contado como equivalência dbt.
+
+**Evidências/validação:** preservadas as execuções diferenciais dos Prompts
+4–7 e a matriz por adapter do Prompt 8; P10 executou a validação documental,
+`git diff --check`, o build Release da solução (0 avisos/0 erros) e os testes
+focados do harness (6/6). O gate também mantém o NO-GO independente de
+`docs/RELEASE_AUDIT.md`.
+
+**Bloqueios e próxima etapa:** não há próximo prompt nesta série. Antes de
+qualquer reabertura, devem existir fixtures dbt oficiais fixadas e execuções
+diferenciais para PostgreSQL e SQL Server, a ampliação das células DuckDB
+`partial` e um artefato de execução remota do workflow. Não foram criados
+release, tag, push ou publicação.
+
 **P41.00 — aceite (15/12/2026):** a auditoria reconcilia as autorizações
 históricas, registra a substituição da trilha de 18 etapas, preserva o
 histórico e mantém P42+ não autorizado. REA inspecionou o artefato legado
