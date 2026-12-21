@@ -1,0 +1,6 @@
+name: dbt_v2_0_11_minimal
+profile: dbt_v2_0_11_minimal
+model-paths: [models]
+models:
+  dbt_v2_0_11_minimal:
+    +materialized: table

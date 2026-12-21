@@ -39,6 +39,9 @@ public sealed class ArtifactTests
     public void PublicFixtureConformsToArtifactContract(string fixture, string artifactName)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Artifacts", fixture);
+        if (!File.Exists(path))
+            path = Path.Combine(Directory.GetCurrentDirectory(), "tests", "DataBuildra.Tests", "Fixtures", "Artifacts", fixture);
+        Assert.True(File.Exists(path), $"Artifact fixture '{fixture}' is missing.");
         var content = File.ReadAllText(path);
 
         ArtifactSchemas.Validate(artifactName, content);

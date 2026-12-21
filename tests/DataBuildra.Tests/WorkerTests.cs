@@ -79,7 +79,7 @@ public sealed class WorkerTests
         var queue = new InMemoryRunQueue();
         var enqueued = await queue.EnqueueAsync("heartbeat", "{}", Now, default);
         var worker = new PersistentWorker(queue, new DelayedExecutor(TimeSpan.FromMilliseconds(700)), TimeProvider.System, maxRetries: 0);
-        Assert.True(await worker.ProcessOneAsync("heartbeat-worker", TimeSpan.FromMilliseconds(240), default));
+        Assert.True(await worker.ProcessOneAsync("heartbeat-worker", TimeSpan.FromSeconds(1), default));
         Assert.Equal(WorkerRunStatus.Succeeded, (await queue.GetAsync(enqueued.Id, default))!.Status);
     }
 

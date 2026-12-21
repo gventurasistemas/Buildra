@@ -14,3 +14,15 @@ local e a imagem foram reexecutados com sucesso. A falha não foi ocultada.
 Não foram executados testes de instalação em uma máquina Windows/Linux limpa
 nem assinatura externa; esses limites permanecem no relatório final. O stack
 Docker continua local e descartável; não houve publicação, push ou tag.
+
+## Reexecução complementar — 16/12/2026
+
+Restore locked/build 0 avisos e 0 erros/testes 402/402, zero ignorados,
+reexecutados. TRX e logs em `target/p41-go/`. Instalação isolada do pacote
+aprovada no host Windows e container Linux. Esses ensaios não comprovam
+máquinas independentes nem assinatura. Consulte `p41-go-followup.md`.
+
+O complemento identificou Worker encerrando em volume vazio por migrações
+não aplicadas. Compose passou a inicializar as cinco migrações existentes em
+bancos novos e o smoke passou a verificar os cinco serviços, além dos HTTP.
+Detalhes e logs estão em `p41-go-followup.md`.

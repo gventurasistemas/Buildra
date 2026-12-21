@@ -2,15 +2,13 @@
 
 ## Decisão
 
-**NO-GO técnico para release/publicação.** A trilha P41 v2 (P41.00–P41.38)
-tem evidência registrada e o gate integral do mesmo estado passou, mas dois
-aceites de distribuição não podem ser afirmados neste ambiente:
+**GO técnico para o gate P41; publicação continua separada.** A trilha P41 v2 (P41.00–P41.38)
+tem evidência registrada e o workflow remoto confirmou todos os critérios no
+commit `e4a2330` (run [#19](https://github.com/gventurasistemas/Buildra/actions/runs/50075638705)).
+Os limites de distribuição permanecem:
 
-1. não existe chave/serviço autorizado para assinatura e proveniência
-   criptográfica dos artefatos;
-2. não foi possível executar instalação limpa em uma máquina Windows e uma
-   máquina Linux independentes; o Linux foi validado em container e o Windows
-   no host de desenvolvimento.
+1. assinatura comercial/Authenticode/NuGet, se exigida, está fora deste gate;
+2. instalações limpas foram confirmadas nos runners hospedados Windows e Ubuntu.
 
 Esses pontos são bloqueios de promoção, não falhas mascaradas. Nenhum pacote,
 imagem, tag ou commit foi publicado.
@@ -36,3 +34,9 @@ continuam NO-GO. O stack Docker local deve ser removido antes de qualquer
 ambiente compartilhado. O próximo trabalho autorizado é P42+ somente após
 provisionar assinatura, instalações limpas e repetir P41.38; não há avanço
 automático além de P41.39.
+
+## Complemento autorizado — 17/12/2026
+
+Fechamento técnico solicitado sem publicação/tags: workflow ajustado e run
+remoto #19 aprovado. Build/test, clean-install Ubuntu/Windows, Docker smoke e
+provenance verification passaram. **GO técnico confirmado.**
