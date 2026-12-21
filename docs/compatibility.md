@@ -24,6 +24,18 @@ Planned import/export, Jinja subset, artifacts, state selection and adapters rem
 
 P28.02 supplies a local harness with tested comparators (`docs/COMPATIBILITY_HARNESS.md`) and one real dbt OSS 2.0.11 differential fixture: a materialized model has matching normalized SQL, two-column schema and one data row in a disposable DuckDB database. This is evidence only for that fixture; the remaining matrix stays `not-tested` until each capability has a published, repeatable differential suite.
 
+Prompt 3 restricts comparison normalization to SQL line endings/trailing whitespace, an explicitly named isolated DuckDB catalog, order-insensitive row multisets/DAG edges, and UTC instants. Type, value, multiplicity, dependency and artifact-set differences remain failures. This policy does not expand any supported cell.
+
+Prompt 4 publishes the parse/compile matrix in `docs/specs/prompt-4-parse-compile.md`: only the executed DuckDB fixtures for `ref`, `source`, scalar `var`, local macro, alias, schema and `this` are supported. Inline configuration and error diagnostics remain `not-tested`.
+
+Prompt 5 records `delete+insert` as the only executed materialization differential cell; the remaining materializations are `not-tested` differentially. See `docs/specs/prompt-5-materialization.md`.
+
+Prompt 6 records executed DuckDB differential cells for CSV seed and check snapshot only. Freshness and the remaining snapshot variants stay `not-tested`; see `docs/specs/prompt-6-seeds-snapshots-freshness.md`.
+
+Prompt 7 records only the executed DuckDB `not_null` failure-and-repair cell; remaining quality, hook and cancellation cases stay `not-tested` differentially. See `docs/specs/prompt-7-quality-hooks.md`.
+
+Prompt 8 separates DuckDB differential evidence from PostgreSQL and SQL Server native-only evidence in `docs/specs/prompt-8-adapter-matrix.md`; neither non-DuckDB adapter is counted as dbt equivalent.
+
 P28.05 adds a configured dbt OSS 2.0.11 compile comparison for lexical comment/whitespace removal only. The fixture `select 1 {# ignored lexical comment #} as id` produces matching visible SQL after tokenization and normalization. Token stream shape, spans, strings and operators are native unit-test evidence; dbt CLI does not expose MiniJinja tokens, so they are not claimed as a direct runtime comparison.
 
 P28.11 adds a configured dbt OSS 2.0.11 compile comparison for `trim`, `lower`, `upper`, `range` and `join`. The published `filter_semantics.sql` fixture has matching normalized SQL from the native parser, bytecode compiler and VM. Collection filters (`map`, `select`, `reject`) are native tested only; they remain outside the differential claim until a matching reference fixture is added.
@@ -131,3 +143,10 @@ P28-HF.12 re-ran the configured final gate: 321 tests executed with no ignored
 tests. This confirms the documented narrow scope only—dbt OSS 2.0.11 with
 DuckDB for differential evidence, native physical contracts for PostgreSQL,
 and no declared dbt equivalence for SQL Server.
+
+Prompt 10 consolidates the current gate in
+`docs/specs/prompt-10-parity-release-gate.md`: the decision is **NO-GO** for
+global parity and release. A passed result belongs only to its observable
+matrix cell. DuckDB evidence remains partial, PostgreSQL and SQL Server remain
+`not-tested` differentially, and the new CI workflow has not yet produced a
+remote run artifact.

@@ -36,6 +36,51 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public void ComparatorNormalizesOnlyWhitespaceAndUtcInstants()
+    {
+        var reference = Snapshot("select id\r\n", [Row(("at", (object?)new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero)))], null);
+        var candidate = Snapshot("select id\n\n", [Row(("at", (object?)new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.FromHours(-3))))], null);
+
+        var report = CompatibilityComparer.Compare(reference, candidate);
+
+        Assert.True(report.Equivalent, report.ToJson());
+    }
+
+    [Fact]
+    public void IsolatedCatalogMustBeExplicitAndUnrelatedQualifierStillFails()
+    {
+        var normalized = CompatibilityNormalizer.RemoveIsolatedDuckDbCatalog("select * from \"reference\".\"main\".orders", "C:/tmp/reference.duckdb");
+        Assert.Equal("select * from \"main\".orders", normalized);
+
+        var report = CompatibilityComparer.Compare(Snapshot("select * from \"other\".orders", [Row(("id", 1))], null), Snapshot("select * from orders", [Row(("id", 1))], null));
+        Assert.False(report.Equivalent);
+        Assert.Contains(report.Differences, difference => difference.Area == "sql");
+    }
+
+    [Fact]
+    public void DifferentialHarnessFailsForExitCodeDagAndArtifactDifferences()
+    {
+        var reference = Execution(Snapshot("select id", [Row(("id", 1))], null), [new DifferentialCommandEvidence("run", 0, "ok", "")], ["child->parent"], ["manifest.json"]);
+        var candidate = Execution(Snapshot("select id", [Row(("id", 1))], null), [new DifferentialCommandEvidence("run", 2, "", "failed")], ["child->other"], ["run_results.json"]);
+
+        var report = DifferentialHarness.Compare(reference, candidate);
+
+        Assert.Equal(DifferentialResultStatus.Failed, report.Status);
+        Assert.Equal(["artifacts", "dag", "exit-code"], report.Differences.Select(difference => difference.Area).Order());
+        Assert.Contains("failed", candidate.Commands.Single().StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DifferentialHarnessReportsNotTestedInsteadOfPassingWithoutReference()
+    {
+        var report = DifferentialHarness.NotTested("reference-required", "Fixed dbt executable is unavailable.");
+
+        Assert.Equal(DifferentialResultStatus.NotTested, report.Status);
+        Assert.False(string.IsNullOrWhiteSpace(report.Limitation));
+        Assert.Empty(report.Differences);
+    }
+
+    [Fact]
     public async Task ReferenceRunnerNeverFabricatesAnUnavailableReferenceResult()
     {
         var runner = new ReferenceRunner(null);
@@ -60,7 +105,8 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"reference_runner:\n  target: dev\n  outputs:\n    dev: {{ type: duckdb, path: '{database.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
             await File.WriteAllTextAsync(Path.Combine(fixture, "models", "simple_model.sql"), "select 1 as id, 'reference' as name\n");
             var runnerOptions = new ReferenceRunnerOptions(options.ExecutablePath, fixture, database, "dev");
-            var reference = await new ReferenceRunner(runnerOptions).RunAsync(fixture, CancellationToken.None);
+            var execution = await new ReferenceRunner(runnerOptions).RunWithEvidenceAsync(fixture, CancellationToken.None);
+            var reference = execution.Snapshot;
             var sql = ModelCompiler.Compile(new Project("candidate", ".", "duckdb", [new Model("simple_model", "models/simple_model.sql", new Relation("main", "simple_model"), Materialization.Table, "select 1 as id, 'reference' as name", [], null)], new Dictionary<string, Relation>(), new Dictionary<string, SourceDefinition>())).Single().Sql;
             var candidateData = await ReferenceRunner.ReadDuckDbAsync(database, sql, CancellationToken.None);
             var candidate = new CompatibilitySnapshot(reference.Scenario, sql, candidateData.Schema, candidateData.Rows, null);
@@ -70,6 +116,9 @@ public sealed class CompatibilityHarnessTests
             Assert.True(report.Equivalent, report.ToJson());
             Assert.Equal(2, reference.Schema.Length);
             Assert.Single(reference.Rows);
+            Assert.Equal(["build", "compile", "parse", "run", "test"], execution.Commands.Select(command => command.Command).Order());
+            Assert.All(execution.Commands, command => Assert.Equal(0, command.ExitCode));
+            Assert.Contains("manifest.json", execution.Artifacts.Keys);
         }
         finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
     }
@@ -254,15 +303,17 @@ public sealed class CompatibilityHarnessTests
 
             await CreateOrdersAsync(referenceDatabase);
             await CreateOrdersAsync(nativeDatabase);
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "parse", "reference", "reference-target", CancellationToken.None);
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None);
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "test", "reference", "reference-target", CancellationToken.None);
+            var referenceCommands = ImmutableArray.Create(
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "parse", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "test", "reference", "reference-target", CancellationToken.None));
 
-            await RunDataBuildraCliAsync("parse", "--project-dir", fixture);
-            await RunDataBuildraCliAsync("compile", "--project-dir", fixture);
-            await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply");
-            await RunDataBuildraCliAsync("test", "--project-dir", fixture);
+            var nativeCommands = ImmutableArray.Create(
+                await RunDataBuildraCliAsync("parse", "--project-dir", fixture),
+                await RunDataBuildraCliAsync("compile", "--project-dir", fixture),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply"),
+                await RunDataBuildraCliAsync("test", "--project-dir", fixture));
 
             using var referenceManifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(fixture, "reference-target", "manifest.json")));
             using var nativeManifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(fixture, "target", "manifest.json")));
@@ -281,6 +332,12 @@ public sealed class CompatibilityHarnessTests
                 new CompatibilitySnapshot("hf02-dbt-import", nativeSql, candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, report.ToJson());
             Assert.Equal(inputHashes, await HashProjectInputsAsync(fixture));
+
+            var harnessReport = DifferentialHarness.Compare(
+                new DifferentialExecution(new CompatibilitySnapshot("hf02-harness", NormalizeIsolatedDuckDbCatalog(referenceSql, referenceDatabase), reference.Schema, reference.Rows, null), referenceCommands, ["model.imported_sales.report->source.imported_sales.raw.orders"], await HashArtifactsAsync(Path.Combine(fixture, "reference-target"))),
+                new DifferentialExecution(new CompatibilitySnapshot("hf02-harness", nativeSql, candidate.Schema, candidate.Rows, null), nativeCommands, ImmutableArray<string>.Empty, await HashArtifactsAsync(Path.Combine(fixture, "target"))));
+            Assert.Equal(DifferentialResultStatus.Failed, harnessReport.Status);
+            Assert.Contains(harnessReport.Differences, difference => difference.Area is "dag" or "artifacts");
         }
         finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
     }
@@ -348,14 +405,16 @@ public sealed class CompatibilityHarnessTests
         return process.ExitCode;
     }
 
-    private static async Task RunDbtWithTargetAsync(string executable, string fixture, string command, string target, string targetPath, CancellationToken cancellationToken)
+    private static async Task<DifferentialCommandEvidence> RunDbtWithTargetAsync(string executable, string fixture, string command, string target, string targetPath, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
         start.ArgumentList.Add(command); start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--target"); start.ArgumentList.Add(target); start.ArgumentList.Add("--target-path"); start.ArgumentList.Add(targetPath); start.ArgumentList.Add("--no-send-anonymous-usage-stats"); start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
         var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken); var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
-        if (process.ExitCode != 0) throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {await stderr}\n{await stdout}");
+        var evidence = new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
+        if (process.ExitCode != 0) throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
+        return evidence;
     }
 
     private static async Task CreateOrdersAsync(string databasePath)
@@ -365,7 +424,7 @@ public sealed class CompatibilityHarnessTests
         await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand("CREATE TABLE orders (id integer); INSERT INTO orders VALUES (1), (2)", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
     }
 
-    private static async Task RunDataBuildraCliAsync(params string[] arguments)
+    private static async Task<DifferentialCommandEvidence> RunDataBuildraCliAsync(params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "DataBuildra.Cli.dll"));
@@ -373,7 +432,17 @@ public sealed class CompatibilityHarnessTests
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start DataBuildra CLI.");
         var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
-        if (process.ExitCode != 0) throw new InvalidOperationException($"DataBuildra CLI failed with exit code {process.ExitCode}: {await stderr}\n{await stdout}");
+        var evidence = new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
+        if (process.ExitCode != 0) throw new InvalidOperationException($"DataBuildra CLI failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
+        return evidence;
+    }
+
+    private static async Task<ImmutableDictionary<string, string>> HashArtifactsAsync(string target)
+    {
+        var result = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories))
+            result.Add(Path.GetRelativePath(target, path).Replace('\\', '/'), Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path))));
+        return result.ToImmutable();
     }
 
     private static async Task<ImmutableDictionary<string, string>> HashProjectInputsAsync(string root)
@@ -392,13 +461,20 @@ public sealed class CompatibilityHarnessTests
     private static ReferenceRunnerOptions RequireReferenceOptions() => ReferenceRunnerOptions.FromEnvironment() ?? throw new InvalidOperationException("The fixed dbt reference environment is required for differential tests.");
 
     private static string NormalizeIsolatedDuckDbCatalog(string sql, string databasePath) =>
-        sql.Replace($"\"{Path.GetFileNameWithoutExtension(databasePath)}\".", string.Empty, StringComparison.OrdinalIgnoreCase);
+        CompatibilityNormalizer.RemoveIsolatedDuckDbCatalog(sql, databasePath);
 
     private static CompiledModel Incremental(string sql, IncrementalStrategy strategy, IReadOnlyList<string> keys) =>
         new(new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Incremental, sql, [], new IncrementalConfig(keys, strategy)), sql, []);
 
     private static CompatibilitySnapshot Snapshot(string sql, ImmutableArray<ImmutableDictionary<string, object?>> rows, string? error) =>
         new("simple", sql, [new CompatibilityColumn("id", "integer", true)], rows, error);
+
+    private static DifferentialExecution Execution(
+        CompatibilitySnapshot snapshot,
+        DifferentialCommandEvidence[] commands,
+        string[] dag,
+        string[] artifacts) =>
+        new(snapshot, commands.ToImmutableArray(), dag.ToImmutableArray(), artifacts.ToImmutableDictionary(artifact => artifact, _ => "captured", StringComparer.Ordinal));
 
     private static ImmutableDictionary<string, object?> Row((string Name, object? Value) value) =>
         ImmutableDictionary<string, object?>.Empty.Add(value.Name, value.Value);

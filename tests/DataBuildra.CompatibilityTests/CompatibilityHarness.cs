@@ -22,6 +22,56 @@ public sealed record CompatibilityReport(string Scenario, bool Equivalent, Immut
     public string ToJson() => JsonSerializer.Serialize(this);
 }
 
+public enum DifferentialResultStatus { Passed, Failed, NotTested }
+
+public sealed record DifferentialCommandEvidence(string Command, int ExitCode, string StandardOutput, string StandardError);
+
+public sealed record DifferentialExecution(
+    CompatibilitySnapshot Snapshot,
+    ImmutableArray<DifferentialCommandEvidence> Commands,
+    ImmutableArray<string> Dag,
+    ImmutableDictionary<string, string> Artifacts);
+
+public sealed record DifferentialHarnessReport(
+    string Scenario,
+    DifferentialResultStatus Status,
+    CompatibilityReport? Comparison,
+    ImmutableArray<CompatibilityDifference> Differences,
+    string? Limitation)
+{
+    public string ToJson() => JsonSerializer.Serialize(this);
+}
+
+public static class DifferentialHarness
+{
+    public static DifferentialHarnessReport Compare(DifferentialExecution reference, DifferentialExecution candidate)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(candidate);
+        var comparison = CompatibilityComparer.Compare(reference.Snapshot, candidate.Snapshot);
+        var differences = comparison.Differences.ToBuilder();
+        AddCommandFailures("reference", reference.Commands, differences);
+        AddCommandFailures("databuildra", candidate.Commands, differences);
+        if (!reference.Dag.OrderBy(edge => edge, StringComparer.Ordinal).SequenceEqual(candidate.Dag.OrderBy(edge => edge, StringComparer.Ordinal)))
+            differences.Add(new CompatibilityDifference("dag", "Dependency edges differ."));
+        if (!reference.Artifacts.Keys.OrderBy(key => key, StringComparer.Ordinal).SequenceEqual(candidate.Artifacts.Keys.OrderBy(key => key, StringComparer.Ordinal)))
+            differences.Add(new CompatibilityDifference("artifacts", "Artifact sets differ."));
+        var allDifferences = differences.ToImmutable();
+        return new DifferentialHarnessReport(reference.Snapshot.Scenario,
+            allDifferences.IsEmpty ? DifferentialResultStatus.Passed : DifferentialResultStatus.Failed,
+            comparison, allDifferences, null);
+    }
+
+    public static DifferentialHarnessReport NotTested(string scenario, string limitation) =>
+        new(scenario, DifferentialResultStatus.NotTested, null, ImmutableArray<CompatibilityDifference>.Empty, limitation);
+
+    private static void AddCommandFailures(string side, ImmutableArray<DifferentialCommandEvidence> commands, ImmutableArray<CompatibilityDifference>.Builder differences)
+    {
+        foreach (var command in commands.Where(command => command.ExitCode != 0))
+            differences.Add(new CompatibilityDifference("exit-code", $"{side} command '{command.Command}' exited with {command.ExitCode}."));
+    }
+}
+
 public static class CompatibilityComparer
 {
     public static CompatibilityReport Compare(CompatibilitySnapshot reference, CompatibilitySnapshot candidate)
@@ -40,7 +90,7 @@ public static class CompatibilityComparer
         return new CompatibilityReport(reference.Scenario, differences.Count == 0, differences.ToImmutable());
     }
 
-    private static string NormalizeSql(string sql) => sql.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+    private static string NormalizeSql(string sql) => CompatibilityNormalizer.SqlWhitespace(sql);
 
     private static bool SchemasEqual(ImmutableArray<CompatibilityColumn> left, ImmutableArray<CompatibilityColumn> right) =>
         left.Length == right.Length && left.Zip(right).All(pair =>
@@ -54,11 +104,32 @@ public static class CompatibilityComparer
         foreach (var row in rows)
         {
             var normalized = JsonSerializer.Serialize(row.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
+                .ToDictionary(pair => pair.Key, pair => CompatibilityNormalizer.UtcValue(pair.Value), StringComparer.Ordinal));
             counts[normalized] = counts.TryGetValue(normalized, out var count) ? count + 1 : 1;
         }
         return counts.ToImmutableDictionary(StringComparer.Ordinal);
     }
+}
+
+public static class CompatibilityNormalizer
+{
+    // Deliberately does not collapse internal whitespace: it can be observable in literals or comments.
+    public static string SqlWhitespace(string sql) => sql.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+
+    public static string RemoveIsolatedDuckDbCatalog(string sql, string databasePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        var catalog = Path.GetFileNameWithoutExtension(databasePath);
+        if (string.IsNullOrWhiteSpace(catalog)) throw new ArgumentException("A database file name is required.", nameof(databasePath));
+        return sql.Replace($"\"{catalog}\".", string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static object? UtcValue(object? value) => value switch
+    {
+        DateTimeOffset offset => offset.ToUniversalTime().ToString("O"),
+        DateTime dateTime => dateTime.ToUniversalTime().ToString("O"),
+        _ => value
+    };
 }
 
 public interface ICompatibilityRunner
@@ -95,13 +166,17 @@ public sealed class ReferenceRunner(ReferenceRunnerOptions? options) : ICompatib
     public bool IsAvailable => options is not null && File.Exists(options.ExecutablePath) && Directory.Exists(options.ProfilesDirectory);
 
     public async Task<CompatibilitySnapshot> RunAsync(string fixturePath, CancellationToken cancellationToken)
+        => (await RunWithEvidenceAsync(fixturePath, cancellationToken)).Snapshot;
+
+    public async Task<DifferentialExecution> RunWithEvidenceAsync(string fixturePath, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!IsAvailable) throw new ReferenceUnavailableException("A fixed dbt reference executable is required for differential execution.");
         if (!Directory.Exists(fixturePath)) throw new DirectoryNotFoundException($"Reference fixture was not found: {fixturePath}");
         var targetPath = Path.Combine(fixturePath, "target");
+        var commands = ImmutableArray.CreateBuilder<DifferentialCommandEvidence>();
         foreach (var command in new[] { "parse", "compile", "run", "build", "test" })
-            await ExecuteAsync(command, fixturePath, targetPath, cancellationToken);
+            commands.Add(await ExecuteAsync(command, fixturePath, targetPath, cancellationToken));
 
         using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(targetPath, "manifest.json"), cancellationToken));
         var models = manifest.RootElement.GetProperty("nodes").EnumerateObject().Select(property => property.Value)
@@ -113,10 +188,17 @@ public sealed class ReferenceRunner(ReferenceRunnerOptions? options) : ICompatib
         var sql = node.GetProperty("compiled_code").GetString() ?? throw new InvalidDataException("Reference manifest lacks compiled_code.");
         var relation = node.GetProperty("relation_name").GetString() ?? throw new InvalidDataException("Reference manifest lacks relation_name.");
         var data = await ReadDuckDbAsync(options!.DatabasePath, $"SELECT * FROM {relation}", cancellationToken);
-        return new CompatibilitySnapshot(Path.GetFileName(fixturePath), sql, data.Schema, data.Rows, null);
+        var dag = manifest.RootElement.GetProperty("nodes").EnumerateObject()
+            .SelectMany(property => property.Value.GetProperty("depends_on").GetProperty("nodes").EnumerateArray()
+                .Select(parent => $"{property.Name}->{parent.GetString()}"))
+            .OrderBy(edge => edge, StringComparer.Ordinal)
+            .ToImmutableArray();
+        return new DifferentialExecution(
+            new CompatibilitySnapshot(Path.GetFileName(fixturePath), sql, data.Schema, data.Rows, null),
+            commands.ToImmutable(), dag, await HashArtifactsAsync(targetPath, cancellationToken));
     }
 
-    private async Task ExecuteAsync(string command, string projectPath, string targetPath, CancellationToken cancellationToken)
+    private async Task<DifferentialCommandEvidence> ExecuteAsync(string command, string projectPath, string targetPath, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(options!.ExecutablePath)
         {
@@ -136,8 +218,21 @@ public sealed class ReferenceRunner(ReferenceRunnerOptions? options) : ICompatib
         var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
+        var evidence = new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
         if (process.ExitCode != 0)
-            throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {await stderr}\n{await stdout}");
+            throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
+        return evidence;
+    }
+
+    private static async Task<ImmutableDictionary<string, string>> HashArtifactsAsync(string targetPath, CancellationToken cancellationToken)
+    {
+        var artifacts = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(targetPath, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(targetPath, path).Replace('\\', '/');
+            artifacts.Add(relative, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path, cancellationToken))));
+        }
+        return artifacts.ToImmutable();
     }
 
     internal static async Task<(ImmutableArray<CompatibilityColumn> Schema, ImmutableArray<ImmutableDictionary<string, object?>> Rows)> ReadDuckDbAsync(string databasePath, string sql, CancellationToken cancellationToken)
