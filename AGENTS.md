@@ -17,6 +17,8 @@ Motor ELT SQL-first desenvolvido nativamente em C#/.NET 10, multiplataforma, ext
 - Prefira caminhos relativos nas configurações versionadas para preservar a portabilidade entre Windows, Linux e Docker.
 
 ## Regras permanentes
+- Para cada nova demanda de desenvolvimento ou novo documento de trabalho: confirme que a branch `main` está atualizada (`git switch main` e `git pull --ff-only origin main`), crie uma nova branch descritiva a partir dela e faça todo o trabalho nessa branch. Não reutilize branches de demandas anteriores. Ao concluir, valide, registre a evidência e integre somente por Pull Request; não faça commit direto na `main`.
+- Um novo PDF de prompts representa uma nova demanda documental: mantenha um arquivo PDF por demanda, com vários prompts relacionados, sem misturar o conteúdo de PDFs anteriores. O PDF deve registrar escopo, critérios de aceite, dependências e bloqueios externos.
 - Execute somente a etapa Pnn solicitada, um prompt por vez, respeitando integralmente seu escopo e critérios de aceite; investigue, especifique, escreva testes, implemente e valide antes de avançar.
 - Desenvolva o motor nativamente em C# e .NET 10. Não introduza dependência de Python, Rust ou dbt em tempo de execução do produto. SQL, YAML e JSON são permitidos conforme suas finalidades. Angular e TypeScript são a base prevista para o frontend futuro.
 - Use arquitetura modular, extensível e multiplataforma, com DI, tipos imutáveis, async e CancellationToken. Aplique SOLID, Clean Code, segurança e testes automatizados. Use ADO.NET e Dapper quando agregarem valor; não use Entity Framework.
