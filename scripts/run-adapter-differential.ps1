@@ -50,10 +50,14 @@ try {
     }
     finally { Pop-Location }
     $result.candidate_exit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
+    if ($result.candidate_exit -eq 0) {
+        $compileCandidateExit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'compile','--project-dir',$candidate,'--log-format','json') (Join-Path $OutputDirectory 'candidate-compile.log')
+        if ($compileCandidateExit -ne 0) { $result.candidate_exit = $compileCandidateExit }
+    }
 
     if ($result.reference_exit -ne 0 -or $result.candidate_exit -ne 0) { throw 'One differential engine failed.' }
-    $referenceSqlFile = Get-ChildItem (Join-Path $referenceTarget 'compiled') -Filter '*.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    $candidateSqlFile = Get-ChildItem (Join-Path $candidateTarget 'compiled') -Filter '*.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    $referenceSqlFile = Get-ChildItem (Join-Path $referenceTarget 'compiled') -Filter 'orders.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    $candidateSqlFile = Get-ChildItem (Join-Path $candidateTarget 'compiled') -Filter 'orders.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
     $referenceSql = if ($null -ne $referenceSqlFile) { (Get-Content $referenceSqlFile.FullName -Raw).Trim() } else {
         $manifest = Get-Content (Join-Path $referenceTarget 'manifest.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
         $node = $manifest.nodes.PSObject.Properties | Where-Object { ![string]::IsNullOrWhiteSpace($_.Value.compiled_code) } | Select-Object -First 1
@@ -85,7 +89,6 @@ catch {
 finally {
     $result | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $OutputDirectory 'status.json')
     Write-Output ($result | ConvertTo-Json -Depth 6 -Compress)
-    if (Test-Path (Join-Path $OutputDirectory 'workspace')) { Remove-Item -LiteralPath (Join-Path $OutputDirectory 'workspace') -Recurse -Force }
 }
 
 if ($result.status -eq 'failed') { exit 1 }

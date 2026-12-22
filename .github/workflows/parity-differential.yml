@@ -37,7 +37,7 @@ jobs:
         if: always()
         with: { name: parity-duckdb-results, path: results }
 
-  differential-postgresql-not-tested:
+  differential-postgresql:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -104,7 +104,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          schema="$(psql "$DATABASE_URL" -At -c "SELECT table_schema FROM information_schema.tables WHERE table_name='orders' UNION SELECT table_schema FROM information_schema.views WHERE table_name='orders' ORDER BY 1 LIMIT 1;")"
+          schema="reference_pg"
           test -n "$schema"
           psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders));" > results/reference.json
         env:
@@ -116,7 +116,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          schema="$(psql "$DATABASE_URL" -At -c "SELECT table_schema FROM information_schema.tables WHERE table_name='orders' UNION SELECT table_schema FROM information_schema.views WHERE table_name='orders' ORDER BY 1 LIMIT 1;")"
+          schema="candidate_pg"
           test -n "$schema"
           psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders));" > results/candidate.json
         env:
@@ -140,7 +140,7 @@ jobs:
         if: always()
         with: { name: parity-postgresql-results, path: results }
 
-  differential-sqlserver-not-tested:
+  differential-sqlserver:
     runs-on: ubuntu-latest
     services:
       sqlserver:

@@ -1831,3 +1831,21 @@ alteração. Estado permanece GO técnico, NO-GO de paridade e NO-GO de release.
 O commit `6e9dc71` executou no GitHub em [Run #33](https://github.com/gventurasistemas/Buildra/actions/runs/51084032520). `unit` e `differential-duckdb` passaram; PostgreSQL e SQL Server permaneceram `not-tested`. O `status.json` do PostgreSQL registrou caminho duplicado (`results/postgresql/workspace/reference/results/postgresql/reference.log`), causado por `OutputDirectory` relativo durante o `Push-Location` do harness. Os artefatos foram publicados: DuckDB `ce7da94c8ee2880e2d96db5ea190687dd860ea798725caed0737ba147305cea5`, PostgreSQL `8fe49c412ba6170e875cc622f7aa05a75ef1931161ba7f7647502ec64fa085b8` e SQL Server `aab5e95c58d798d7b05724e47645bde5e472d1e69f88dd6ee6580fe112a578f9`.
 
 O commit `cc8788a` resolve apenas esse bloqueio, convertendo `OutputDirectory` em caminho absoluto antes da execução bilateral. Novo run remoto é obrigatório; nenhum adapter foi promovido a `passed`. Estado: GO técnico preservado, NO-GO de paridade e NO-GO de release.
+
+### Correção do harness bilateral — validação local (22/12/2026)
+
+O harness foi corrigido para executar `compile` explicitamente no candidato após
+`run`, selecionar deterministically o artefato `orders.sql`, preservar a área de
+trabalho bilateral no artefato do job e registrar os jobs PostgreSQL/SQL Server
+com nomes que não afirmam `not-tested` antecipadamente. Os snapshots PostgreSQL
+passaram a consultar explicitamente `reference_pg` e `candidate_pg`, mantendo os
+dois lados isolados.
+
+Validação local: `dotnet build DataBuildra.slnx -c Release --no-restore
+-p:NuGetAudit=false -m:1` passou com 0 avisos/erros; `dotnet test
+tests/DataBuildra.Tests/DataBuildra.Tests.csproj -c Release --no-build` com os
+testes PostgreSQL, Scheduler e Worker excluídos passou com 255/255. A suíte
+diferencial local não foi considerada aprovação porque o ambiente dbt fixado não
+está provisionado nesta máquina. O próximo passo obrigatório é o run remoto do
+workflow e a leitura dos `status.json`/logs/artefatos publicados; PostgreSQL e
+SQL Server continuam sem promoção até execução bilateral real.
