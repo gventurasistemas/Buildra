@@ -56,8 +56,8 @@ try {
     $candidateSqlFile = Get-ChildItem (Join-Path $candidateTarget 'compiled') -Filter '*.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
     $referenceSql = if ($null -ne $referenceSqlFile) { (Get-Content $referenceSqlFile.FullName -Raw).Trim() } else {
         $manifest = Get-Content (Join-Path $referenceTarget 'manifest.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
-        $node = $manifest.nodes.PSObject.Properties | Select-Object -First 1
-        if ($null -eq $node -or [string]::IsNullOrWhiteSpace($node.Value.compiled_code)) { throw 'Compiled SQL artifact is missing.' }
+        $node = $manifest.nodes.PSObject.Properties | Where-Object { ![string]::IsNullOrWhiteSpace($_.Value.compiled_code) } | Select-Object -First 1
+        if ($null -eq $node) { throw 'Compiled SQL artifact is missing.' }
         $node.Value.compiled_code.Trim()
     }
     if ($null -eq $candidateSqlFile) { throw 'Compiled SQL artifact is missing.' }
