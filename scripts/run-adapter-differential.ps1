@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$ReferenceSnapshot,
     [Parameter(Mandatory)][string]$CandidateSnapshot,
+    [string]$DotnetExecutable = 'dotnet',
     [string]$DbtTarget = 'dev'
 )
 
@@ -24,6 +25,7 @@ try {
     if (!(Test-Path -LiteralPath $Fixture) -or !(Test-Path -LiteralPath $DbtExecutable) -or !(Test-Path -LiteralPath $DataBuildraCli)) {
         throw 'Differential prerequisite is unavailable.'
     }
+    if ($DotnetExecutable -ne 'dotnet' -and !(Test-Path -LiteralPath $DotnetExecutable)) { throw 'Configured dotnet executable is unavailable.' }
     $root = Join-Path $OutputDirectory 'workspace'
     $reference = Join-Path $root 'reference'
     $candidate = Join-Path $root 'candidate'
@@ -34,7 +36,7 @@ try {
     $referenceTarget = Join-Path $reference 'target-reference'
     $candidateTarget = Join-Path $candidate 'target'
     $result.reference_exit = Invoke-Captured $DbtExecutable @('run','--project-dir',$reference,'--profiles-dir',$reference,'--target',$DbtTarget,'--target-path',$referenceTarget,'--no-send-anonymous-usage-stats','--log-level','error') (Join-Path $OutputDirectory 'reference.log')
-    $result.candidate_exit = Invoke-Captured 'dotnet' @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
+    $result.candidate_exit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
 
     if ($result.reference_exit -ne 0 -or $result.candidate_exit -ne 0) { throw 'One differential engine failed.' }
     $referenceSql = (Get-ChildItem (Join-Path $referenceTarget 'compiled') -Filter '*.sql' -Recurse | Select-Object -First 1 | Get-Content -Raw).Trim()
@@ -43,6 +45,7 @@ try {
     if (!(Test-Path -LiteralPath $ReferenceSnapshot) -or !(Test-Path -LiteralPath $CandidateSnapshot)) { throw 'Schema/row snapshots are required.' }
     $referenceData = Get-Content -LiteralPath $ReferenceSnapshot -Raw | ConvertFrom-Json
     $candidateData = Get-Content -LiteralPath $CandidateSnapshot -Raw | ConvertFrom-Json
+    if ($null -eq $referenceData.schema -or $null -eq $referenceData.rows -or $null -eq $candidateData.schema -or $null -eq $candidateData.rows) { throw 'Snapshots must contain schema and rows arrays.' }
     $result.schema_equal = (ConvertTo-Json $referenceData.schema -Depth 20 -Compress) -eq (ConvertTo-Json $candidateData.schema -Depth 20 -Compress)
     $result.rows_equal = (ConvertTo-Json @($referenceData.rows) -Depth 20 -Compress) -eq (ConvertTo-Json @($candidateData.rows) -Depth 20 -Compress)
     if (!$result.schema_equal -or !$result.rows_equal) { throw 'Schema or row comparison diverged.' }
