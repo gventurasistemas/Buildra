@@ -364,12 +364,19 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(fixture, "models", "consumer.sql"), "select id from {{ ref('base') }} where '{{ this }}' is not null\n");
             var inputHashes = await HashProjectInputsAsync(fixture);
 
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "parse", "reference", "reference-target", CancellationToken.None);
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None);
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
-            await RunDataBuildraCliAsync("parse", "--project-dir", fixture);
-            await RunDataBuildraCliAsync("compile", "--project-dir", fixture);
-            await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply");
+            var referenceCommands = new[]
+            {
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "parse", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None)
+            };
+            var nativeCommands = new[]
+            {
+                await RunDataBuildraCliAsync("parse", "--project-dir", fixture),
+                await RunDataBuildraCliAsync("compile", "--project-dir", fixture),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply")
+            };
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
 
             var referenceSql = await File.ReadAllTextAsync(Path.Combine(fixture, "reference-target", "compiled", "imported_relations", "models", "consumer.sql"));
             var nativeSql = await File.ReadAllTextAsync(Path.Combine(fixture, "target", "compiled", "consumer.sql"));

@@ -1880,3 +1880,14 @@ as hashes dos inputs. `dotnet build DataBuildra.slnx -c Release --no-restore
 -p:NuGetAudit=false -m:1` passou com 0 avisos/erros. O ambiente local não possui
 o executável dbt fixado, portanto a execução bilateral desta célula permanece
 reservada ao workflow remoto e nenhuma promoção foi declarada.
+### Run remoto #45 — validação da primeira subetapa DuckDB (22/12/2026)
+
+O commit `b73714c` executou no [Run #45](https://github.com/gventurasistemas/Buildra/actions/runs/51153670785) com status `Success`. O teste ampliado da fixture de importação executou `parse`, `compile`, `run` e `test` nos dois CLIs, todos com exit code 0, e verificou a preservação dos hashes de entrada. Artefatos preservados: DuckDB `sha256:28fb6d13004d7542fcb9626933ecdb6cb94d937502da87e56afbb16284ed87a2`, PostgreSQL `sha256:0ff4f340311428964c2e7020083b2c2cc267d0b2d779a4331bd855f429572024` e SQL Server `sha256:239a796d2caec99ade9ae7575ebb174ae49b52ec5baad1739ae6d5ad5325d364`.
+
+A célula continua limitada ao escopo observado: DAG e conjuntos de artefatos
+seguem diferentes e não foram promovidos a equivalência. Próxima etapa ativa:
+ampliar a célula de projeto, alias, schema, `this` e macro/var local.
+Próxima célula em andamento: projeto, alias, schema, `this` e macro/var local.
+O teste focal foi ampliado para registrar e exigir exit code 0 em `parse`,
+`compile` e `run` nos dois CLIs, além de comparar SQL, schema, rows e hashes de
+entrada. A equivalência de DAG/artefatos ainda não é promovida por esta etapa.
