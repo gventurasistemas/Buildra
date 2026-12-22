@@ -1409,3 +1409,305 @@ Docker respondeu versão 29.9.3. Não foi executada regressão integral nem
 comparação diferencial nesta retomada. P41.11 permanece Em andamento:
 carregamento PostgreSQL/SQL Server e fixtures CLI comparativas ainda pendentes.
 P41.12–39 não foram iniciadas. Referência dbt-main não foi alterada.
+
+### Gate diferencial remoto — GO-readiness (21/12/2026)
+
+**Estado: executado, evidência preservada; não é um GO de paridade nem de
+release público.** O workflow
+[`parity-differential.yml`](../.github/workflows/parity-differential.yml) foi
+disparado manualmente sobre `main` no commit
+`4b7d782a0c46aa55dc5064d9478fa85994c5fef8`. A execução GitHub Actions
+[#2](https://github.com/gventurasistemas/Buildra/actions/runs/50913306862)
+terminou com **Success** em 1m19s:
+
+- `unit` passou; localmente, o build equivalente
+  `dotnet build DataBuildra.slnx --configuration Release --no-restore
+  --warnaserror -m:1` também passou com 0 avisos/0 erros. O recorte local de
+  `DataBuildra.Tests` com o filtro do job `unit` passou 255/255.
+- `differential-duckdb` passou. O artefato
+  `parity-duckdb-results` está preservado no run (3,36 KB;
+  `sha256:8918afea85e614d2e08891cc003f131890214024ee1ca987b8328a48bffe61f7`).
+- `differential-postgresql-not-tested` passou como job de publicação de
+  status, com resultado **PostgreSQL: not-tested**: não existe fixture dbt
+  PostgreSQL de referência fixa. O artefato
+  `parity-postgresql-status` está preservado (236 bytes;
+  `sha256:71d4df7f77926828f655d8ca6f14b3117b823581393a9a5884ff1a73caf83fa4`).
+- `differential-sqlserver-not-tested` passou como job de publicação de
+  status, com resultado **SQL Server: not-tested**: não existe fixture dbt
+  SQL Server de referência fixa. O artefato
+  `parity-sqlserver-status` está preservado (235 bytes;
+  `sha256:35bec6089a5399f62696f3d8dbd18c850b6e8355ea61d4a56dec1038fb36c19e`).
+
+O workflow é reprodutível no commit informado: fixa URLs e SHA-256 para dbt
+OSS 2.0.11 e MiniJinja 2.5.0, executa a suite DuckDB e publica os artefatos
+mesmo em falha (`if: always()`). Os três resultados são classificações de
+evidência, não uma conversão de `not-tested` em aprovação. Os avisos de
+depreciação Node.js 20 de actions de terceiros foram observados no run e não
+invalidaram os jobs.
+
+**Bloqueios externos/documentais:** `git pull --ff-only origin main` não pôde
+consultar o remoto localmente por falha de DNS (`Could not resolve host:
+github.com`); contudo `main` e `origin/main` já apontavam para o mesmo commit
+`4b7d782`, confirmado também na execução remota. O arquivo solicitado
+`output/pdf/go-readiness-gaps-and-acceptance.pdf` não existe neste checkout
+nem no diretório pai, portanto não pôde ser auditado. A especificação
+`docs/specs/prompt-10-parity-release-gate.md` existe e confirma o NO-GO de
+paridade. A tabela canônica registra P41.39 como **GO técnico** no run remoto
+#19; este registro não o altera. GO técnico de engenharia, GO de paridade e
+GO de release público permanecem decisões distintas; esta etapa não autoriza
+publicação, tag, push ou release.
+
+**Próxima etapa proposta (não iniciada):** disponibilizar o PDF ausente e
+definir fixtures dbt de referência fixas para PostgreSQL e SQL Server; então
+executar um gate diferencial que possa classificá-los como `passed` ou
+`failed`, sem modificar a matriz atual enquanto forem `not-tested`.
+
+### Retomada do bloqueio PostgreSQL — fixture diferencial (21/12/2026)
+
+**Estado: bloqueado externamente; PostgreSQL permanece `not-tested`
+diferencialmente.** A prioridade 1 (workflow remoto) já está aceita no run
+[#2](https://github.com/gventurasistemas/Buildra/actions/runs/50913306862),
+logo esta retomada tratou exclusivamente o primeiro bloqueio restante, a
+fixture PostgreSQL.
+
+Foi executada uma sonda real do executável oficial fixado em
+`docs/REFERENCE_ENVIRONMENT.md` (`dbt-oss 2.0.11`) contra a fixture sintética
+`tests/Fixtures/p41-11-dbt-postgres`, com `target` e logs em diretório
+temporário e removidos ao fim. O comando `dbt parse` retornou exit code 1 e
+`dbt1005`: o adapter `postgres` não é suportado por padrão nessa distribuição;
+ela lista DuckDB, Snowflake, BigQuery, Databricks, Redshift, Salesforce e
+ClickHouse e só oferece adapters experimentais sob opt-in explícito. Portanto
+não houve `compile`, `run`, nem comparação DataBuildra-versus-dbt para
+PostgreSQL. A viabilidade do modo experimental foi verificada na continuação
+abaixo; ele não é, por si, evidência de uma fixture oficial estável.
+
+Os testes proporcionais de guardas do harness passaram 7/7, sem ignorados:
+comparadores de SQL/schema/linhas, normalização restrita, diferenças de
+exit/DAG/artefato, status `not-tested` e recusa de fabricar referência ausente.
+Isso valida a classificação, não uma célula de paridade. Nenhum resultado
+nativo de PostgreSQL foi convertido em diferencial.
+
+**Próxima etapa (não iniciada):** provisionar uma distribuição oficial/fixada
+do dbt que suporte PostgreSQL de forma estável, com hash, versão, fixture
+sintética e banco descartável; então executar os dois motores e comparar SQL,
+schema, multiset e artefatos. Até isso ocorrer, o estado é **GO técnico P41.39,
+NO-GO de paridade e NO-GO de release público**. SQL Server continua o próximo
+bloqueio na ordem de prioridade, sem alteração de status nesta etapa.
+
+**Continuação da sonda experimental:** com
+`DBT_ALLOW_EXPERIMENTAL_ADAPTERS=true`, o mesmo executável concluiu `dbt parse`
+da fixture PostgreSQL com exit code 0 e manifest de adapter `postgres`. Foi
+então criado o container local e descartável
+`databuildra-parity-pg-probe` a partir da imagem já presente
+`postgres:17-alpine`, na porta exclusiva 55433, banco `warehouse` e credenciais
+sintéticas. O `dbt run` iniciou, resolveu o driver PostgreSQL
+`0.21.0+dbt0.21.0`, mas terminou com exit code 1 antes de criar o schema
+`analytics`: `dbt1308`, `Error with dynamic library: LoadLibraryExW failed`.
+O container, a cópia temporária da fixture e os logs foram removidos no fim.
+
+Este é um bloqueio verificável da distribuição de referência Windows: não há
+`run`, SQL materializado, schema/linhas ou artefatos de resultado para
+comparar com DataBuildra. PostgreSQL continua `not-tested` diferencialmente;
+o adapter nativo não foi executado isoladamente nem contado como substituto.
+Para avançar, é necessária uma distribuição oficial fixada que carregue o
+driver PostgreSQL e execute `parse`/`compile`/`run` em banco descartável antes
+de construir a comparação entre os dois motores.
+
+**Sonda Linux da mesma referência:** o asset oficial Linux do dbt OSS 2.0.11
+foi baixado temporariamente e conferido contra o SHA-256 já fixado no workflow
+(`BF468F6F43F6D64EB636C2DD9DEB7D1EB17F7C57A09D509C0836B44C60688B4C`).
+Em imagem SDK .NET 10, o `run` falhou por `libpq.so.5` ausente. Em imagem local
+`postgres:17`, onde `libpq.so.5` foi confirmado, o driver carregou, mas o
+mesmo `dbt run` retornou `dbt1308`/`UnknownIssuer`. A repetição contra um
+PostgreSQL 17 novo, descartável e iniciado com `ssl=off` preservou exatamente
+essa falha. Os três containers, as cópias de fixture, logs e assets baixados
+foram removidos; nenhum schema/modelo foi materializado.
+
+Assim, nem os executáveis oficiais Windows/Linux disponíveis conseguem
+produzir uma execução PostgreSQL observável nesse harness. O bloqueio não é
+uma aprovação parcial: até haver uma referência que complete `run`, PostgreSQL
+permanece `not-tested` diferencialmente e o comparador de dois motores não é
+executado.
+
+### Remediação parcial PostgreSQL — execução diferencial bilateral (21/12/2026)
+
+**Estado: concluída somente a célula mínima; PostgreSQL global permanece
+`partial`.** Foi usado, fora do runtime do produto, um ambiente temporário e
+isolado com `dbt-core 1.12.3`, `dbt-postgres 1.11.0` e `psycopg2-binary 2.9.13`.
+Contra PostgreSQL 17 descartável, os dois motores executaram a mesma cópia de
+`tests/Fixtures/p41-11-dbt-postgres`, com schemas separados `reference_pg` e
+`native_pg`. O dbt recebeu `sslmode: disable` apenas no profile temporário.
+
+Os comandos `dbt run` e `dotnet ... DataBuildra.Cli.dll run --apply` retornaram
+respectivamente exit code 0 e 0. A comparação observável registrou SQL
+compilado igual (`select 1 as id`), schema igual (`id: integer`) e multiset
+igual (`1`). Foram produzidos e inspecionados os artefatos de referência
+`manifest.json`, `run_results.json` e `compiled/p411/models/orders.sql`, e os
+artefatos nativos `manifest.json`, `run_results.json`, `state.db` e
+`compiled/orders.sql`. O container `databuildra-parity-pg-differential-final`,
+as cópias dos projetos, logs e schemas foram removidos ao término; os nomes e
+o resultado dos artefatos ficam registrados aqui, e os artefatos do gate remoto
+continuam preservados no run #2.
+
+Esta evidência substitui apenas a afirmação anterior de que não havia execução
+PostgreSQL observável: ela não invalida as falhas verificadas do dbt OSS 2.0.11
+nem converte contratos nativos em diferenciais. A célula mínima PostgreSQL é
+`partial`; incremental, testes, seeds, snapshots, erros, DAG e demais cenários
+continuam `not-tested`. SQL Server permanece `not-tested` e DuckDB permanece
+parcial.
+
+Validação posterior: `dotnet build DataBuildra.slnx --configuration Release
+--no-restore --warnaserror -m:1` passou com 0 avisos e 0 erros. Os sete guardas
+independentes de ambiente do harness passaram (7/7, 0 ignorados), cobrindo
+comparador SQL/schema/linhas, normalização restrita, diferenças de
+exit/DAG/artefatos e o status explícito `not-tested`. A classe completa do
+harness também foi executada: 7/15 passaram e 8/15 falharam somente porque as
+variáveis do ambiente de referência dbt v2 DuckDB não estavam configuradas
+(`DATABUILDRA_DBT_REFERENCE_*`); isso é um bloqueio de ambiente registrado, não
+uma falha convertida em aprovação. `git diff --check` passou.
+
+**Próxima etapa (não iniciada):** provisionar uma fixture diferencial SQL
+Server com referência dbt fixada e banco descartável, classificando-a somente
+como `passed`, `failed` ou `not-tested` após execução real nos dois motores.
+O estado segue **GO técnico P41.39; NO-GO de paridade; NO-GO de release
+público**.
+
+Na retomada SQL Server, o build Release repetiu sucesso com 0 avisos/0 erros
+e `git diff --check` passou. A classe completa `CompatibilityHarnessTests`
+foi executada novamente: 7/15 passaram e 8/15 falharam de forma explícita
+pela ausência das variáveis `DATABUILDRA_DBT_REFERENCE_*` da referência dbt
+DuckDB; não houve teste ignorado nem conversão dessas falhas em aprovação.
+
+### Bloqueio SQL Server — fixture diferencial (21/12/2026)
+
+O próximo bloqueio foi investigado sem reabrir etapas concluídas. A máquina
+não possui imagem Docker local de SQL Server/MSSQL, não há conexão descartável
+autorizada configurada e não existe fixture dbt SQL Server fixada no checkout.
+Assim, não foi possível executar os dois motores nem produzir SQL, schema,
+linhas ou artefatos comparáveis. SQL Server permanece **not-tested**; nenhum
+resultado native foi convertido em differential.
+
+Esta etapa não alterou `../dbt-main`, não criou tag/release/pacote e não mudou
+a decisão de paridade. Para avançar, é necessária uma imagem/instância SQL
+Server descartável autorizada, credenciais sintéticas e uma distribuição dbt
+com adapter SQL Server fixado e verificável.
+
+### Bloqueio seguinte — ampliação DuckDB (21/12/2026)
+
+Após o bloqueio externo de SQL Server, a próxima prioridade é ampliar as
+células DuckDB parciais. A etapa não pode começar neste checkout porque o
+ambiente local não possui as variáveis `DATABUILDRA_DBT_REFERENCE_*` exigidas
+pela referência dbt OSS 2.0.11. A execução da classe completa do harness
+retornou falhas explícitas por referência indisponível (8/15), sem testes
+ignorados e sem fabricar resultado. As células DuckDB permanecem `partial`;
+nenhuma foi promovida.
+
+O próximo avanço requer provisionar a referência já fixada em
+`docs/REFERENCE_ENVIRONMENT.md` e então executar uma célula DuckDB ainda
+parcial, preservando seus artefatos e comparando os dois motores.
+
+### Tentativa de fixture SQL Server — referência bloqueada (21/12/2026)
+
+Foi obtida a imagem oficial `mcr.microsoft.com/mssql/server:2022-latest`
+(digest `sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff`)
+e um contêiner Developer descartável iniciou com sucesso na porta 15433.
+Também foi preparada uma cópia temporária de
+`tests/Fixtures/p41-11-dbt-sqlserver` para schemas separados.
+
+A execução bilateral não pôde começar porque a referência dbt SQL Server
+falhou antes do `parse`: `dbt-core 1.10.15`/`dbt-sqlserver 1.9.0` não ficou
+executável no único Python disponível (3.14.2), terminando com
+`mashumaro.exceptions.UnserializableField`; a dependência `pyodbc` do adapter
+também não possui wheel compatível e falhou na instalação padrão. O
+DataBuildra isoladamente não foi contado como diferencial. O contêiner e o
+venv temporário foram removidos. SQL Server permanece **not-tested**.
+
+Para avançar, é necessário um runtime Python suportado pelo adapter (ou uma
+distribuição dbt SQL Server fixada e verificável) que execute `parse`, `compile`
+e `run` contra a instância descartável.
+
+### Fixture SQL Server — execução bilateral com falha (21/12/2026)
+
+O runtime foi corrigido usando `dbt-core 1.12.3`, `dbt-sqlserver 1.12.3` e o
+backend `mssql-python`, todos em venv temporário. A imagem SQL Server 2022
+Developer foi iniciada novamente em contêiner descartável; a fixture
+`tests/Fixtures/p41-11-dbt-sqlserver` foi copiada para perfis separados.
+
+Execução real: `dbt run` retornou **exit code 0**; `DataBuildra.Cli run
+--apply --log-format json` retornou **exit code 1** ao materializar `orders`,
+com erro `SqlException`. Como os dois motores foram executados e os resultados
+divergiram, a célula SQL Server agora é **failed**, não `passed`. O erro nativo
+não foi mascarado e o contêiner/cópias temporárias foram removidos.
+
+Próxima ação: diagnosticar a causa da `SqlException` no adapter/connection
+profile e repetir a mesma fixture somente após uma correção verificável. A
+falha não autoriza GO de paridade. Esse registro foi superseded pela execução
+seguinte com schema `dbo`; a falha permanece como diagnóstico histórico, não
+como estado final da célula.
+
+### Fixture SQL Server — célula mínima aprovada (21/12/2026)
+
+A causa foi isolada no profile temporário: o schema inexistente não era criado
+automaticamente pelo caminho nativo. Com o schema existente `dbo`, a execução
+foi repetida bilateralmente no SQL Server 2022 descartável usando dbt
+`1.12.3`/`dbt-sqlserver 1.12.3` com `mssql-python`.
+
+Resultado verificável: dbt `run` exit **0** e DataBuildra `run --apply` exit
+**0**. O SQL compilado dos dois lados foi `select 1 as id`; o banco registrou
+`dbo.orders:id:int` e `row=1`. Foram observados artefatos dbt
+`manifest.json`, `run_results.json`, `compiled/p411sql/models/orders.sql` e
+`run/p411sql/models/orders.sql`, além de `manifest.json`, `run_results.json`,
+`state.db` e `compiled/orders.sql` do DataBuildra. Esta célula mínima é
+**passed**; não representa paridade ampla SQL Server. O contêiner e as cópias
+temporárias foram removidos.
+
+### Reexecução configurada DuckDB — referência real (21/12/2026)
+
+O executável oficial fixado `dbt-oss 2.0.11` foi configurado pelas variáveis
+`DATABUILDRA_DBT_REFERENCE_*`, apontando para o ambiente verificado em
+`E:\03-Projetos\DBT\reference-environments`. A classe completa
+`DataBuildra.CompatibilityTests.CompatibilityHarnessTests` foi executada com
+`dotnet test ... --filter "FullyQualifiedName~CompatibilityHarnessTests"`:
+**15/15 passaram, 0 ignorados**, em 28 segundos.
+
+Esta execução confirma que as células DuckDB configuradas têm referência real
+e são reproduzíveis neste ambiente. A matriz permanece `partial` onde o
+comparador registra diferenças de DAG/artefatos ou onde o cenário ainda é
+estreito; nenhum `partial` foi promovido a paridade global. Os artefatos
+temporários da execução foram tratados pelo harness, e o asset oficial/hash
+continuam identificados em `docs/REFERENCE_ENVIRONMENT.md`.
+
+### Reexecução do gate diferencial remoto — Run #2 (22/12/2026)
+
+O workflow existente foi reexecutado no GitHub Actions, sem nova branch, no
+commit `4b7d782a0c46aa55dc5064d9478fa85994c5fef8`:
+https://github.com/gventurasistemas/Buildra/actions/runs/50913306862
+
+Resultado: **Success**, duração 1m12s. `unit` e `differential-duckdb`
+passaram; os jobs PostgreSQL e SQL Server publicaram explicitamente
+`not-tested`, pois o workflow versionado ainda não executa as novas fixtures
+locais desses adapters. Artefatos republicados e preservados:
+
+- `parity-duckdb-results`, 3,35 KB, SHA-256
+  `53b54128a82fa79b212380cb32a7d57a8146dc4d728a4b89417759d3a9c4a173`;
+- `parity-postgresql-status`, 236 bytes, SHA-256
+  `0e8f35ae5b07b4c21055d0e86f4499fa729d6b1af6a46302d37135dc305e6a72`;
+- `parity-sqlserver-status`, 235 bytes, SHA-256
+  `75a12fe2b0cd80cc4915f6de6425c71cc8e6aeb1054c38fd59a720a169454822`.
+
+O gate remoto é reprodutível e verde como workflow, mas não promove os status
+`not-tested` nem a matriz DuckDB `partial` a paridade global.
+
+### Bloqueio de integração CI das fixtures multi-adapter (22/12/2026)
+
+A inspeção do workflow após o re-run confirma que
+`.github/workflows/parity-differential.yml` ainda possui somente a suíte
+diferencial DuckDB. PostgreSQL e SQL Server continuam jobs de publicação
+explícita `not-tested`; não há harness versionado no CI para consumir as
+fixtures bilaterais locais e emitir SQL, schema, dados e artefatos comparáveis.
+
+As provas locais de PostgreSQL e da célula mínima SQL Server permanecem
+registradas, mas não foram convertidas em resultado remoto. A branch atual não
+possui upstream próprio para publicar uma alteração do workflow, e esta etapa
+não fará push, release ou publicação. O próximo avanço requer versionar um
+harness CI seguro para os dois adapters e executá-lo em um novo run remoto.
