@@ -1,0 +1,66 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('postgres','sqlserver')][string]$Adapter,
+    [Parameter(Mandatory)][string]$Fixture,
+    [Parameter(Mandatory)][string]$DbtExecutable,
+    [Parameter(Mandatory)][string]$DataBuildraCli,
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [Parameter(Mandatory)][string]$ReferenceSnapshot,
+    [Parameter(Mandatory)][string]$CandidateSnapshot,
+    [string]$DbtTarget = 'dev'
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+$result = [ordered]@{ adapter = $Adapter; status = 'not-tested'; reference_exit = $null; candidate_exit = $null; sql_equal = $false; schema_equal = $false; rows_equal = $false; artifacts = @(); reason = $null }
+
+function Invoke-Captured([string]$File, [string[]]$Arguments, [string]$Log) {
+    & $File @Arguments *> $Log
+    return $LASTEXITCODE
+}
+
+try {
+    if (!(Test-Path -LiteralPath $Fixture) -or !(Test-Path -LiteralPath $DbtExecutable) -or !(Test-Path -LiteralPath $DataBuildraCli)) {
+        throw 'Differential prerequisite is unavailable.'
+    }
+    $root = Join-Path $OutputDirectory 'workspace'
+    $reference = Join-Path $root 'reference'
+    $candidate = Join-Path $root 'candidate'
+    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    Copy-Item -LiteralPath $Fixture -Destination $reference -Recurse
+    Copy-Item -LiteralPath $Fixture -Destination $candidate -Recurse
+
+    $referenceTarget = Join-Path $reference 'target-reference'
+    $candidateTarget = Join-Path $candidate 'target'
+    $result.reference_exit = Invoke-Captured $DbtExecutable @('run','--project-dir',$reference,'--profiles-dir',$reference,'--target',$DbtTarget,'--target-path',$referenceTarget,'--no-send-anonymous-usage-stats','--log-level','error') (Join-Path $OutputDirectory 'reference.log')
+    $result.candidate_exit = Invoke-Captured 'dotnet' @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
+
+    if ($result.reference_exit -ne 0 -or $result.candidate_exit -ne 0) { throw 'One differential engine failed.' }
+    $referenceSql = (Get-ChildItem (Join-Path $referenceTarget 'compiled') -Filter '*.sql' -Recurse | Select-Object -First 1 | Get-Content -Raw).Trim()
+    $candidateSql = (Get-ChildItem (Join-Path $candidateTarget 'compiled') -Filter '*.sql' -Recurse | Select-Object -First 1 | Get-Content -Raw).Trim()
+    $result.sql_equal = $referenceSql -eq $candidateSql
+    if (!(Test-Path -LiteralPath $ReferenceSnapshot) -or !(Test-Path -LiteralPath $CandidateSnapshot)) { throw 'Schema/row snapshots are required.' }
+    $referenceData = Get-Content -LiteralPath $ReferenceSnapshot -Raw | ConvertFrom-Json
+    $candidateData = Get-Content -LiteralPath $CandidateSnapshot -Raw | ConvertFrom-Json
+    $result.schema_equal = (ConvertTo-Json $referenceData.schema -Depth 20 -Compress) -eq (ConvertTo-Json $candidateData.schema -Depth 20 -Compress)
+    $result.rows_equal = (ConvertTo-Json @($referenceData.rows) -Depth 20 -Compress) -eq (ConvertTo-Json @($candidateData.rows) -Depth 20 -Compress)
+    if (!$result.schema_equal -or !$result.rows_equal) { throw 'Schema or row comparison diverged.' }
+    $result.artifacts = @(
+        (Get-ChildItem $referenceTarget -File -Recurse | ForEach-Object { "reference/$($_.FullName.Substring($referenceTarget.Length + 1).Replace('\','/'))" }),
+        (Get-ChildItem $candidateTarget -File -Recurse | ForEach-Object { "candidate/$($_.FullName.Substring($candidateTarget.Length + 1).Replace('\','/'))" })
+    )
+    if (!$result.sql_equal -or !$result.schema_equal -or !$result.rows_equal) { throw 'Differential comparison diverged.' }
+    $result.status = 'passed'
+}
+catch {
+    if ($result.reference_exit -ne $null -or $result.candidate_exit -ne $null) { $result.status = 'failed' }
+    $result.reason = $_.Exception.Message
+}
+finally {
+    $result | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $OutputDirectory 'status.json')
+    if (Test-Path (Join-Path $OutputDirectory 'workspace')) { Remove-Item -LiteralPath (Join-Path $OutputDirectory 'workspace') -Recurse -Force }
+}
+
+if ($result.status -eq 'failed') { exit 1 }
+if ($result.status -eq 'not-tested') { exit 2 }

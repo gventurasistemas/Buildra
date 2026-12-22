@@ -1728,3 +1728,17 @@ SQL Server status SHA-256
 `d3567a92c3e6bac7ac545486ae65175f4a18ef445bbd7bcdaf71998fae5c2f12`.
 
 O gate remoto está verde como CI, mas a paridade global continua NO-GO.
+
+### Harness bilateral versionado — primeira implementação (22/12/2026)
+
+Foi criado `scripts/run-adapter-differential.ps1`. O harness executa dbt e
+DataBuildra separadamente, captura exit codes/logs, compara SQL compilado e
+exige snapshots JSON físicos (`schema` e `rows`) de ambos os motores antes de
+permitir `passed`. Divergência de processo, SQL, schema ou linhas resulta em
+`failed`; pré-requisito ausente resulta em `not-tested`. O harness também lista
+os artefatos produzidos e remove a cópia temporária do projeto.
+
+O build Release passou com 0 avisos/erros e `git diff --check` passou. A
+integração do script aos jobs PostgreSQL/SQL Server do workflow e a geração dos
+snapshots por `psql`/`sqlcmd` ainda são a próxima subetapa; portanto nenhum
+resultado remoto novo foi declarado.
