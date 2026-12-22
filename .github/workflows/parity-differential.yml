@@ -128,7 +128,14 @@ jobs:
       - name: Report PostgreSQL differential status
         if: always()
         shell: pwsh
-        run: if (Test-Path results/postgresql/status.json) { Get-Content results/postgresql/status.json }
+        run: |
+          if (Test-Path results/postgresql/status.json) {
+            $s = Get-Content results/postgresql/status.json -Raw | ConvertFrom-Json
+            "adapter=$($s.adapter) status=$($s.status) reason=$($s.reason)"
+            "reference_exit=$($s.reference_exit) candidate_exit=$($s.candidate_exit) sql_equal=$($s.sql_equal) schema_equal=$($s.schema_equal) rows_equal=$($s.rows_equal)"
+            if (Test-Path results/postgresql/reference.log) { '--- reference.log (tail)'; Get-Content results/postgresql/reference.log -Tail 30 }
+            if (Test-Path results/postgresql/candidate.log) { '--- candidate.log (tail)'; Get-Content results/postgresql/candidate.log -Tail 30 }
+          } else { 'status.json missing' }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: parity-postgresql-results, path: results }
@@ -223,7 +230,14 @@ jobs:
       - name: Report SQL Server differential status
         if: always()
         shell: pwsh
-        run: if (Test-Path results/sqlserver/status.json) { Get-Content results/sqlserver/status.json }
+        run: |
+          if (Test-Path results/sqlserver/status.json) {
+            $s = Get-Content results/sqlserver/status.json -Raw | ConvertFrom-Json
+            "adapter=$($s.adapter) status=$($s.status) reason=$($s.reason)"
+            "reference_exit=$($s.reference_exit) candidate_exit=$($s.candidate_exit) sql_equal=$($s.sql_equal) schema_equal=$($s.schema_equal) rows_equal=$($s.rows_equal)"
+            if (Test-Path results/sqlserver/reference.log) { '--- reference.log (tail)'; Get-Content results/sqlserver/reference.log -Tail 30 }
+            if (Test-Path results/sqlserver/candidate.log) { '--- candidate.log (tail)'; Get-Content results/sqlserver/candidate.log -Tail 30 }
+          } else { 'status.json missing' }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: parity-sqlserver-results, path: results }
