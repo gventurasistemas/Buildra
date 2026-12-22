@@ -1907,3 +1907,13 @@ rows. O build Release passou com 0 avisos/erros. A execução local focal não f
 considerada resultado de paridade porque o executável dbt fixado não está
 disponível neste ambiente; a validação permanece pendente no workflow remoto.
 Próximo passo: executar o workflow e preservar o artefato desta célula.
+
+### Run remoto #47 — bloqueado pelo CI (22/12/2026)
+
+O [Run #47](https://github.com/gventurasistemas/Buildra/actions/runs/51169683961)
+foi disparado pelo commit `f0dfa84`, mas terminou em `failed` porque os jobs
+obrigatórios de CI falharam no build com `--warnaserror` em Ubuntu e Windows.
+Consequentemente o job diferencial não produziu artefatos e a célula
+incremental permanece `not-tested` remotamente. O build local Release sem
+avisos/erros passou; a causa detalhada do build remoto ainda precisa ser
+extraída/corrigida antes de repetir o gate.
