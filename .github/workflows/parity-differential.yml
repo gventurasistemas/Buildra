@@ -51,6 +51,10 @@ jobs:
           --health-cmd "pg_isready -U databuildra -d warehouse"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.14' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.12.3 dbt-postgres==1.12.3 psycopg2-binary==2.9.10
       - name: Publish explicit blocked status
         shell: bash
         run: |
@@ -74,6 +78,10 @@ jobs:
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -C -Q 'SELECT 1'"
           --health-interval 10s --health-timeout 5s --health-retries 30
     steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.14' }
+      - name: Install fixed SQL Server dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.12.3 dbt-sqlserver==1.12.3 mssql-python==1.20.0
       - name: Publish explicit blocked status
         shell: bash
         run: |
