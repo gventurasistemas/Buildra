@@ -1944,6 +1944,22 @@ O resultado é uma aprovação de escopo da célula incremental, não uma decis�
 paridade global. Próxima etapa: ampliar a próxima célula parcial DuckDB e depois
 reexecutar o gate completo.
 
+### Run remoto #57 — gate completo com seed/snapshot bilateral (22/12/2026)
+
+O [Run #57](https://github.com/gventurasistemas/Buildra/actions/runs/51185270573)
+executou o commit `7c224b8` com os quatro jobs (`unit`, `differential-duckdb`,
+`differential-postgresql` e `differential-sqlserver`) em `Success`. Os artefatos
+foram preservados: DuckDB `sha256:9f05acac16a3769c9b9b0fd94a019b44636e7671c3b7c475d68e4e10f659fbba`,
+PostgreSQL `sha256:9ac58959857e922cb6a830b7376f95951fddae8abbe0acba388e65ade8c17cfd`
+e SQL Server `sha256:ec4fb8dca990d9a3dc1997ee65730fd36bd8b91f950dd13f9dd0e4646458b234`.
+Seed e snapshot foram executados bilateralmente no fixture DuckDB; esta é uma
+aprovação de escopo, não uma promoção da matriz inteira. A próxima etapa é
+validar a célula DuckDB de testes/recuperação de falha.
+
+O registro local desta evidência foi commitado em `a2cb07e`; o push subsequente
+foi bloqueado por indisponibilidade de resolução de `github.com` neste ambiente.
+O commit precisa ser publicado antes de qualquer nova execução remota.
+
 ### Run remoto #54 — reexecução reproduzível do gate (22/12/2026)
 
 O [Run #54](https://github.com/gventurasistemas/Buildra/actions/runs/51178699158)
