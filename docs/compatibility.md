@@ -5,24 +5,26 @@ compatibilidade declarada: a matriz continua exigindo evidência por versão,
 adapter e cenário, e o escopo diferencial comprovado permanece dbt OSS 2.0.11
 com DuckDB conforme as limitações abaixo.
 
-Last updated: 14/12/2026. No broad dbt compatibility is claimed. P28.01 audit is recorded in `docs/COMPATIBILITY_AUDIT.md` and its roadmap in `docs/COMPATIBILITY_ROADMAP.md`. `../dbt-main` is a read-only workspace declaring 2.0.11 but without Git metadata and divergent from the official tree. For P28.02 only, an isolated official dbt OSS 2.0.11 executable is configured for differential tests; identity, hashes and limits are in `docs/REFERENCE_ENVIRONMENT.md`. No local v1 source is available. P28-HF.01 found compatibility tests that silently return when reference configuration is absent; until P28-HF.11 removes those false-positive paths, only runs with the required environment configured count as evidence. Status definitions: `supported`, `partial`, `unsupported`, `not-tested`.
+Last updated: 21/12/2026. No broad dbt compatibility is claimed. P28.01 audit is recorded in `docs/COMPATIBILITY_AUDIT.md` and its roadmap in `docs/COMPATIBILITY_ROADMAP.md`. `../dbt-main` is a read-only workspace declaring 2.0.11 but without Git metadata and divergent from the official tree. For P28.02 only, an isolated official dbt OSS 2.0.11 executable is configured for differential tests; identity, hashes and limits are in `docs/REFERENCE_ENVIRONMENT.md`. A temporary, isolated dbt Core 1.12.3 plus dbt-postgres 1.11.0 reference was used only for the PostgreSQL differential scenario recorded below; it is not a product runtime dependency or broad v1 claim. P28-HF.01 found compatibility tests that silently return when reference configuration is absent; until P28-HF.11 removes those false-positive paths, only runs with the required environment configured count as evidence. Status definitions: `supported`, `partial`, `unsupported`, `not-tested`.
 
 | Reference | Adapter | Feature/scenario | DataBuildra state | Compatibility status | Evidence / gap |
 |---|---|---|---|---|---|
 | Native | SQL Server | Literal `ref`/`source`, offline compile | Starter source + offline smoke | not-tested | Native behavior only; no differential fixture. |
 | Native | SQL Server | Model DAG and stable order | Starter source + unit test | not-tested | No reference comparison. |
-| Native | SQL Server | V1 session, TLS, quoting, catalog, staging/swap tables and ephemeral CTE | Source + unit tests | not-tested | Real SQL Server contract suite and DDL validation blocked: no authorized disposable connection/schema. |
+| dbt Core 1.12.3 + dbt-sqlserver 1.12.3 | SQL Server | View mínima `select 1 as id` | Fixture `tests/Fixtures/p41-11-dbt-sqlserver` em SQL Server 2022 descartável, schema existente `dbo` | partial | Execução bilateral passou: dbt e DataBuildra exit 0; SQL `select 1 as id`, schema `dbo.orders:id:int` e linha `1` coincidiram; artefatos de ambos observados. Escopo é uma única célula, não paridade ampla. |
 | Native | SQL Server | Source metadata and freshness SLA | Source + unit tests | not-tested | Native UTC evaluator and generated `MAX(loaded_at)` query; no differential fixture or database execution. |
 | Native | Any | Local packages, lockfile and plugin SDK | Source + unit/CLI smoke | not-tested | Native local-only contract; no remote registry, Git source or dbt comparison. |
-| Native | PostgreSQL | Session, catálogo, transação, view/table/incremental | Fonte + PostgreSQL 17 descartável | partial | P28.24 validou staging, promoção, upsert e rollback; não há diferencial dbt PostgreSQL nem execução SQL Server autorizada. |
+| dbt Core 1.12.3 + dbt-postgres 1.11.0 | PostgreSQL | View mínima `select 1 as id` | Execução diferencial descartável em PostgreSQL 17, schemas `reference_pg` e `native_pg` | partial | Ambos os `run` retornaram 0; SQL compilado, schema (`id: integer`) e multiset (`1`) coincidiram. Foram observados `manifest.json`, `run_results.json` e SQL compilado em ambos os lados. P28.24 também validou contratos nativos mais amplos. O dbt OSS 2.0.11 continua inadequado para este adapter neste ambiente (`dbt1005`/`dbt1308`); este único cenário v1 não constitui paridade PostgreSQL integral. |
 | dbt v2 observable 2.0.11 | DuckDB | Incremental `delete+insert` com chave | Execução diferencial descartável | partial | Duas cargas reais do dbt OSS foram comparadas a duas cargas do adapter nativo por schema e multiset final. |
 | Native | DuckDB | View/table/incremental | Fonte + fixture física descartável | partial | P28.24 valida append, upsert, delete+insert, schema estrito, chaves nulas/duplicadas/compostas, rollback e full-refresh. |
 | dbt v2 observable 2.0.11 | Any | Parse/compile/run/build | Reference inventory/architecture only | not-tested | P28 read-only audit: missing pinned commit, installed CLI/runtime and differential fixture execution. |
-| dbt v1 | Any | Any | No local reference | not-tested | Source, commit and executable runtime unavailable. |
+| dbt v1 | PostgreSQL | Demais cenários | Referência isolada somente para o view mínimo | not-tested | Apenas o cenário explícito acima foi executado; incremental, testes, seeds, snapshots, erros, DAG e demais artefatos não foram comparados. |
 
 Planned import/export, Jinja subset, artifacts, state selection and adapters remain `not-tested` until P28 publishes fixtures and normalized results. Native artifacts must not be renamed to imply dbt compatibility.
 
 P28.02 supplies a local harness with tested comparators (`docs/COMPATIBILITY_HARNESS.md`) and one real dbt OSS 2.0.11 differential fixture: a materialized model has matching normalized SQL, two-column schema and one data row in a disposable DuckDB database. This is evidence only for that fixture; the remaining matrix stays `not-tested` until each capability has a published, repeatable differential suite.
+
+On 21/12/2026 the configured `DataBuildra.CompatibilityTests.CompatibilityHarnessTests` suite was re-run against the fixed official dbt OSS 2.0.11 executable with all 15 tests passing and none ignored. This confirms the configured DuckDB reference is available and executable; it does not promote the matrix's narrow or DAG/artifact-divergent cells from `partial` to global parity.
 
 Prompt 3 restricts comparison normalization to SQL line endings/trailing whitespace, an explicitly named isolated DuckDB catalog, order-insensitive row multisets/DAG edges, and UTC instants. Type, value, multiplicity, dependency and artifact-set differences remain failures. This policy does not expand any supported cell.
 
@@ -66,9 +68,9 @@ P28.28 adds a deliberately narrow dbt manifest v12 reader and native SQLite stat
 
 P28.29 adds a dbt OSS 2.0.11 DuckDB differential fixture with two `table` models linked by `ref`. It compares the manifest DAG/configuration and the isolated materialized aggregate schema/multiset. This revealed and fixed adapter-aware relation quoting in offline compilation. Seeds, snapshots, generic/singular tests and failure recovery remain untested differentially and are not claimed equivalent.
 
-The P28.29 seed fixture runs the same CSV through `dbt seed` and the native DuckDB loader, comparing schema and row multiset. It found and corrected 32-bit integer inference; snapshots, dbt tests and recovery behavior remain untested differentially.
+The P28.29 seed fixture runs the same CSV through `dbt seed` and the native DuckDB loader, comparing schema and row multiset. It found and corrected 32-bit integer inference. Run #57 executed the seed and snapshot fixtures bilaterally and preserved artifact `parity-duckdb-results` (sha256:9f05acac16a3769c9b9b0fd94a019b44636e7671c3b7c475d68e4e10f659fbba); this is scoped evidence only. dbt tests and recovery behavior remain untested differentially.
 
-The P28.29 snapshot fixture compares two check-strategy versions of one key in isolated DuckDB databases. It normalizes the distinct internal validity-column names and verifies the observable key, checksum and active-version multiset. Generic/singular dbt tests and recovery behavior remain untested differentially.
+The P28.29 snapshot fixture compares two check-strategy versions of one key in isolated DuckDB databases. It normalizes the distinct internal validity-column names and verifies the observable key, checksum and active-version multiset. Run #57 re-executed this bilateral fixture successfully. Generic/singular dbt tests and recovery behavior remain untested differentially.
 
 The P28.29 negative-quality fixture compares a `not_null` failure and subsequent repair in dbt DuckDB and the native DuckDB quality adapter. The audited differential scope is dbt OSS 2.0.11 with DuckDB only; PostgreSQL and SQL Server are explicitly not executed and are not counted as equivalent.
 
@@ -150,3 +152,29 @@ global parity and release. A passed result belongs only to its observable
 matrix cell. DuckDB evidence remains partial, PostgreSQL and SQL Server remain
 `not-tested` differentially, and the new CI workflow has not yet produced a
 remote run artifact.
+
+Run remoto #39 (commit `e721901`) atualizou somente as células observadas:
+PostgreSQL passou bilateralmente no fixture mínimo e teve artefato preservado;
+SQL Server executou ambos os motores e teve SQL compilado igual, mas a leitura
+do snapshot falhou por texto adicional emitido pelo `sqlcmd`. Portanto SQL
+Server permanece `failed` e a decisão global continua **NO-GO**. A correção
+seguinte limita a saída do `sqlcmd` com `SET NOCOUNT ON`; nenhuma célula é
+promovida antes de uma nova execução real.
+Run #40 confirmou PostgreSQL como `passed`; SQL Server permaneceu `not-tested`
+porque o `sqlcmd` rejeitou a combinação de opções `-W` e `-y 0` antes da captura
+do snapshot. A próxima execução remove `-W` e preserva `SET NOCOUNT ON`; a
+decisão global continua **NO-GO** até schema e rows serem comparados.
+Run remoto #42 (commit `d5f6df7`) concluiu o workflow diferencial com status
+`Success`. PostgreSQL e SQL Server passaram em execução bilateral real do
+fixture mínimo: ambos os processos retornaram exit 0, o SQL compilado foi
+igual, e os snapshots de schema e rows foram iguais. Os artefatos publicados
+foram preservados com os digests registrados em `docs/status.md`. Isso promove
+somente essas células observáveis; DuckDB continua parcial e a decisão global
+permanece **NO-GO** para paridade e release.
+
+Run remoto #53 (commit `115fc33`) passou em unit, DuckDB, PostgreSQL e SQL
+Server. A célula DuckDB incremental `delete+insert` foi executada bilateralmente
+em duas cargas, com exit code 0 e comparação final de schema/rows; artefatos e
+digests estão registrados em `docs/status.md`. Esta é uma aprovação de escopo,
+não paridade global: ainda existem células DuckDB parciais/not-tested e a
+decisão global permanece **NO-GO** para paridade e release.

@@ -270,11 +270,14 @@ public static class DbtJinjaRenderer
             PreHooks: values.TryGetValue("pre_hook", out var preHook) ? Strings(preHook) : default,
             PostHooks: values.TryGetValue("post_hook", out var postHook) ? Strings(postHook) : default,
             OnSchemaChange: values.TryGetValue("on_schema_change", out var onSchemaChange) ? Text(onSchemaChange) : null));
-        return JinjaValue.None;
+        // dbt's expression form is `{{ config(...) }}`. It records metadata but
+        // emits no SQL token; returning Undefined prevents the sentinel value
+        // from reaching the SQL source validator.
+        return JinjaValue.Undefined;
     }
 
     private static Materialization ParseMaterialization(string value) => value switch { "view" => Materialization.View, "table" => Materialization.Table, "ephemeral" => Materialization.Ephemeral, "incremental" => Materialization.Incremental, _ => throw new JinjaValueException("Unsupported materialized configuration.") };
-    private static IncrementalStrategy ParseStrategy(string value) => value switch { "append" => IncrementalStrategy.Append, "upsert" => IncrementalStrategy.Upsert, "delete_insert" => IncrementalStrategy.DeleteInsert, _ => throw new JinjaValueException("Unsupported incremental_strategy configuration.") };
+    private static IncrementalStrategy ParseStrategy(string value) => value switch { "append" => IncrementalStrategy.Append, "upsert" => IncrementalStrategy.Upsert, "delete_insert" or "delete+insert" => IncrementalStrategy.DeleteInsert, _ => throw new JinjaValueException("Unsupported incremental_strategy configuration.") };
     private static bool Boolean(JinjaValue value) => value.Kind == JinjaValueKind.Boolean ? value.Boolean : throw new JinjaValueException("Expected boolean argument.");
     private static ImmutableArray<string> Strings(JinjaValue value) => value.Kind switch { JinjaValueKind.Text => [value.Text], JinjaValueKind.List => value.List.Select(Text).ToImmutableArray(), _ => throw new JinjaValueException("Expected text or list of text.") };
 

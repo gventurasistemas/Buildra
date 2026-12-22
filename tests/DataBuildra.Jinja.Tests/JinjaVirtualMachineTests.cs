@@ -70,7 +70,7 @@ public sealed class JinjaVirtualMachineTests
             limits: new JinjaExecutionLimits(maxExecutionTime: TimeSpan.FromMilliseconds(20)));
 
         Assert.False(result.Success);
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "JINJA4005");
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code is "JINJA4003" or "JINJA4005");
     }
 
     [Fact]

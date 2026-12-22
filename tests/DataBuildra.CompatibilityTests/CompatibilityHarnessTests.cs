@@ -136,22 +136,29 @@ public sealed class CompatibilityHarnessTests
         try
         {
             await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2824_reference\nprofile: p2824_reference\nmodel-paths: [\"models\"]\n");
-            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2824_reference:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2824_reference:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
             await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "{{ config(materialized='incremental', unique_key='id', incremental_strategy='delete+insert') }}\n{% if is_incremental() %}\nselect 1 as id, 11 as amount union all select 2 as id, 20 as amount\n{% else %}\nselect 1 as id, 10 as amount\n{% endif %}\n");
 
-            await RunDbtAsync(options.ExecutablePath, fixture, CancellationToken.None);
-            await RunDbtAsync(options.ExecutablePath, fixture, CancellationToken.None);
+            var referenceCommands = new[]
+            {
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-1", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-2", CancellationToken.None)
+            };
             var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
 
-            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
-            await adapter.MaterializeAsync(Incremental("SELECT 1 AS id, 10 AS amount", IncrementalStrategy.Append, []), CancellationToken.None);
-            await adapter.MaterializeAsync(Incremental("SELECT 1 AS id, 11 AS amount UNION ALL SELECT 2, 20", IncrementalStrategy.DeleteInsert, ["id"]), CancellationToken.None);
+            var nativeCommands = new[]
+            {
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply"),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply")
+            };
             var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
 
             var report = CompatibilityComparer.Compare(
                 new CompatibilitySnapshot("incremental", "incremental-delete-insert", reference.Schema, reference.Rows, null),
                 new CompatibilitySnapshot("incremental", "incremental-delete-insert", candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, $"{report.ToJson()} reference={System.Text.Json.JsonSerializer.Serialize(reference.Schema)} candidate={System.Text.Json.JsonSerializer.Serialize(candidate.Schema)}");
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+            Assert.Equal(referenceCommands.Select(command => command.Command), nativeCommands.Select(command => command.Command));
         }
         finally
         {
@@ -210,8 +217,9 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_seed:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
             var csv = Path.Combine(fixture, "seeds", "orders.csv");
             await File.WriteAllTextAsync(csv, "id,active,amount\n1,true,10.5\n2,false,20.0\n");
+            var inputHashes = await HashProjectInputsAsync(fixture);
 
-            await RunDbtAsync(options.ExecutablePath, fixture, "seed", CancellationToken.None);
+            var referenceCommand = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "seed", "dev", "reference-target", CancellationToken.None);
             var document = await SeedCsv.ReadAsync(fixture, csv, CancellationToken.None);
             var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
             await adapter.ReplaceSeedAsync(document, "analytics", CancellationToken.None);
@@ -219,6 +227,8 @@ public sealed class CompatibilityHarnessTests
             var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, active, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
             var report = CompatibilityComparer.Compare(new CompatibilitySnapshot("seed", "seed orders", reference.Schema, reference.Rows, null), new CompatibilitySnapshot("seed", "seed orders", candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, $"{report.ToJson()} reference={System.Text.Json.JsonSerializer.Serialize(reference.Schema)} candidate={System.Text.Json.JsonSerializer.Serialize(candidate.Schema)}");
+            Assert.Equal(0, referenceCommand.ExitCode);
+            Assert.Equal(inputHashes, await HashProjectInputsAsync(fixture));
         }
         finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
     }
@@ -237,9 +247,10 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_snapshot:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
             var snapshot = Path.Combine(fixture, "snapshots", "history.sql");
             await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='check', check_cols=['checksum'], target_schema='snap') }}\nselect 1 as id, 'a' as checksum\n{% endsnapshot %}\n");
-            await RunDbtAsync(options.ExecutablePath, fixture, "snapshot", CancellationToken.None);
+            var inputHashes = await HashProjectInputsAsync(fixture);
+            var firstReferenceCommand = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-1", CancellationToken.None);
             await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='check', check_cols=['checksum'], target_schema='snap') }}\nselect 1 as id, 'b' as checksum\n{% endsnapshot %}\n");
-            await RunDbtAsync(options.ExecutablePath, fixture, "snapshot", CancellationToken.None);
+            var secondReferenceCommand = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-2", CancellationToken.None);
             var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
             await adapter.ApplySnapshotAsync("snap", "history", "SELECT 1 AS id, 'a' AS checksum", "id", "checksum", SnapshotDeletePolicy.Ignore, CancellationToken.None);
             await adapter.ApplySnapshotAsync("snap", "history", "SELECT 1 AS id, 'b' AS checksum", "id", "checksum", SnapshotDeletePolicy.Ignore, CancellationToken.None);
@@ -247,6 +258,8 @@ public sealed class CompatibilityHarnessTests
             var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, checksum, valid_to_utc IS NULL AS active FROM snap.history ORDER BY checksum", CancellationToken.None);
             var report = CompatibilityComparer.Compare(new CompatibilitySnapshot("snapshot-check", "snapshot history", reference.Schema, reference.Rows, null), new CompatibilitySnapshot("snapshot-check", "snapshot history", candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(new[] { firstReferenceCommand, secondReferenceCommand }, command => Assert.Equal(0, command.ExitCode));
+            Assert.Equal(inputHashes["dbt_project.yml"], (await HashProjectInputsAsync(fixture))["dbt_project.yml"]);
         }
         finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
     }
@@ -331,6 +344,9 @@ public sealed class CompatibilityHarnessTests
                 new CompatibilitySnapshot("hf02-dbt-import", NormalizeIsolatedDuckDbCatalog(referenceSql, referenceDatabase), reference.Schema, reference.Rows, null),
                 new CompatibilitySnapshot("hf02-dbt-import", nativeSql, candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+            Assert.Equal(["compile", "parse", "run", "test"], referenceCommands.Select(command => command.Command).Order());
+            Assert.Equal(["compile", "parse", "run", "test"], nativeCommands.Select(command => command.Command).Order());
             Assert.Equal(inputHashes, await HashProjectInputsAsync(fixture));
 
             var harnessReport = DifferentialHarness.Compare(
@@ -361,12 +377,19 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(fixture, "models", "consumer.sql"), "select id from {{ ref('base') }} where '{{ this }}' is not null\n");
             var inputHashes = await HashProjectInputsAsync(fixture);
 
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "parse", "reference", "reference-target", CancellationToken.None);
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None);
-            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
-            await RunDataBuildraCliAsync("parse", "--project-dir", fixture);
-            await RunDataBuildraCliAsync("compile", "--project-dir", fixture);
-            await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply");
+            var referenceCommands = new[]
+            {
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "parse", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None)
+            };
+            var nativeCommands = new[]
+            {
+                await RunDataBuildraCliAsync("parse", "--project-dir", fixture),
+                await RunDataBuildraCliAsync("compile", "--project-dir", fixture),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply")
+            };
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
 
             var referenceSql = await File.ReadAllTextAsync(Path.Combine(fixture, "reference-target", "compiled", "imported_relations", "models", "consumer.sql"));
             var nativeSql = await File.ReadAllTextAsync(Path.Combine(fixture, "target", "compiled", "consumer.sql"));

@@ -14,9 +14,9 @@ Data da decisão: 21/12/2026. Referência: dbt OSS 2.0.11, commit
 | Incremental `delete+insert`, duas cargas | DuckDB | `ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync` | partial | Demais estratégias e rollback são `not-tested`. |
 | Seed e snapshot `check` | DuckDB | testes configurados dos Prompts 6 | partial | Freshness diferencial e demais estratégias são `not-tested`. |
 | Falha e recuperação `not_null` | DuckDB | `ConfiguredDbtReferenceMatchesNativeTestFailureAndRecoveryAsync` | partial | `unique`, singular, hooks e store failures são `not-tested`. |
-| Matriz dbt por adapter | PostgreSQL | nenhuma fixture dbt PostgreSQL fixada | not-tested | Bloqueia GO de paridade multi-adapter. |
-| Matriz dbt por adapter | SQL Server | nenhuma fixture dbt SQL Server fixada | not-tested | Bloqueia GO de paridade multi-adapter. |
-| Execução automatizada do gate | CI remoto | `.github/workflows/parity-differential.yml` criado, sem run remoto | not-tested | Bloqueia GO: definição de CI não é evidência de execução. |
+| Modelo view mínimo (`select 1 as id`) | PostgreSQL | dbt Core 1.12.3 + dbt-postgres 1.11.0, fixture `tests/Fixtures/p41-11-dbt-postgres`, PostgreSQL 17 descartável; ambos os motores executaram `run` em schemas isolados | partial | SQL, schema (`id: integer`) e multiset (`1`) iguais; artefatos de ambos observados. Não cobre a matriz PostgreSQL nem remove o bloqueio multi-adapter. |
+| Modelo view mínimo (`select 1 as id`) | SQL Server | dbt Core 1.12.3 + dbt-sqlserver 1.12.3, fixture `tests/Fixtures/p41-11-dbt-sqlserver`, SQL Server 2022 descartável, schema `dbo` | passed | dbt e DataBuildra retornaram exit 0; SQL, schema `dbo.orders:id:int`, linha `1` e artefatos observados coincidiram. O `passed` é somente desta célula; não abre paridade global. |
+| Execução automatizada do gate | CI remoto | [Run #2](https://github.com/gventurasistemas/Buildra/actions/runs/50913306862) em `4b7d782`; DuckDB executado e três artefatos preservados | passed | Necessário, mas não remove as células de adapter `not-tested` nem as células DuckDB `partial`. |
 
 `passed` nesta tabela só significa que a evidência daquela célula passou. Não
 promove uma célula `partial` ou `not-tested`, nem autoriza uma alegação global
@@ -25,10 +25,11 @@ de paridade.
 ## Decisão
 
 **NO-GO — paridade global e release.** O gate não abre enquanto houver células
-obrigatórias sem execução diferencial. Em particular, é preciso prover e
-executar fixtures dbt oficiais fixadas para PostgreSQL e SQL Server, ampliar e
-executar a matriz DuckDB fora do sandbox, e obter uma execução remota
-bem-sucedida do workflow diferencial com seus artefatos.
+obrigatórias sem execução diferencial ou apenas parcial. Em particular, é
+preciso ampliar a fixture PostgreSQL, prover e executar a fixture dbt SQL
+Server e ampliar/executar a matriz DuckDB fora do sandbox. A execução remota
+do workflow diferencial e seus artefatos já foram obtidos, mas não substituem
+as células de adapter ainda parciais ou sem comparação real.
 
 O NO-GO também preserva a decisão independente de `docs/RELEASE_AUDIT.md`.
 Esta etapa não criou release, tag, push, publicação de pacote, nem execução em
@@ -37,6 +38,6 @@ produção.
 ## Próxima ação condicionada
 
 Não há novo prompt nesta série. A retomada só é autorizada como remediação de
-uma célula `not-tested` ou `partial`, começando pelas fixtures oficiais de
-PostgreSQL e SQL Server; cada nova execução deve atualizar esta matriz com
+uma célula `not-tested` ou `partial`, começando pela fixture SQL Server e pela
+ampliação da PostgreSQL; cada nova execução deve atualizar esta matriz com
 comando, resultado e artefato verificável.

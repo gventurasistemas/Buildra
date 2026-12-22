@@ -226,7 +226,7 @@ public sealed class ProjectLoader : IProjectLoader
         return new DataTest(column, kind, ParseSeverity(test.Severity), test.AcceptedValues, test.RelatedModel, test.RelatedColumn, test.StoreFailures);
     }
 
-    private static IncrementalStrategy ParseStrategy(string? strategy) => strategy switch { null or "append" => IncrementalStrategy.Append, "upsert" => IncrementalStrategy.Upsert, "delete_insert" => IncrementalStrategy.DeleteInsert, _ => throw new BuildException("Unsupported incremental strategy.") };
+    private static IncrementalStrategy ParseStrategy(string? strategy) => strategy switch { null or "append" => IncrementalStrategy.Append, "upsert" => IncrementalStrategy.Upsert, "delete_insert" or "delete+insert" => IncrementalStrategy.DeleteInsert, _ => throw new BuildException("Unsupported incremental strategy.") };
 
     private static FreshnessPolicy? CreateFreshness(SourceFreshnessConfig? config)
     {

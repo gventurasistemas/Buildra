@@ -1,0 +1,95 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('postgres','sqlserver')][string]$Adapter,
+    [Parameter(Mandatory)][string]$Fixture,
+    [Parameter(Mandatory)][string]$DbtExecutable,
+    [Parameter(Mandatory)][string]$DataBuildraCli,
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [Parameter(Mandatory)][string]$ReferenceSnapshot,
+    [Parameter(Mandatory)][string]$CandidateSnapshot,
+    [string]$ReferenceProfiles,
+    [string]$CandidateProfiles,
+    [string]$DotnetExecutable = 'dotnet',
+    [string]$DbtTarget = 'dev'
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+$OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
+$result = [ordered]@{ adapter = $Adapter; status = 'not-tested'; reference_exit = $null; candidate_exit = $null; sql_equal = $false; schema_equal = $false; rows_equal = $false; artifacts = @(); reason = $null }
+
+function Invoke-Captured([string]$File, [string[]]$Arguments, [string]$Log) {
+    & $File @Arguments *> $Log
+    return $LASTEXITCODE
+}
+
+try {
+    if (!(Test-Path -LiteralPath $Fixture) -or !(Test-Path -LiteralPath $DbtExecutable) -or !(Test-Path -LiteralPath $DataBuildraCli)) {
+        throw 'Differential prerequisite is unavailable.'
+    }
+    if ($DotnetExecutable -ne 'dotnet' -and !(Test-Path -LiteralPath $DotnetExecutable)) { throw 'Configured dotnet executable is unavailable.' }
+    $root = Join-Path $OutputDirectory 'workspace'
+    $reference = Join-Path $root 'reference'
+    $candidate = Join-Path $root 'candidate'
+    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    Copy-Item -LiteralPath $Fixture -Destination $reference -Recurse
+    Copy-Item -LiteralPath $Fixture -Destination $candidate -Recurse
+    if ($ReferenceProfiles) { Copy-Item -LiteralPath $ReferenceProfiles -Destination (Join-Path $reference 'profiles.yml') -Force }
+    if ($CandidateProfiles) { Copy-Item -LiteralPath $CandidateProfiles -Destination (Join-Path $candidate 'profiles.yml') -Force }
+
+    $referenceTarget = Join-Path $reference 'target-reference'
+    $candidateTarget = Join-Path $candidate 'target'
+    Push-Location $reference
+    try {
+        $result.reference_exit = Invoke-Captured $DbtExecutable @('run','--project-dir','.','--profiles-dir','.','--target',$DbtTarget,'--target-path','target-reference','--no-send-anonymous-usage-stats','--log-level','error') (Join-Path $OutputDirectory 'reference.log')
+        if ($result.reference_exit -eq 0) {
+            $compileExit = Invoke-Captured $DbtExecutable @('compile','--project-dir','.','--profiles-dir','.','--target',$DbtTarget,'--target-path','target-reference','--no-send-anonymous-usage-stats','--log-level','error') (Join-Path $OutputDirectory 'reference-compile.log')
+            if ($compileExit -ne 0) { $result.reference_exit = $compileExit }
+        }
+    }
+    finally { Pop-Location }
+    $result.candidate_exit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
+    if ($result.candidate_exit -eq 0) {
+        $compileCandidateExit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'compile','--project-dir',$candidate,'--log-format','json') (Join-Path $OutputDirectory 'candidate-compile.log')
+        if ($compileCandidateExit -ne 0) { $result.candidate_exit = $compileCandidateExit }
+    }
+
+    if ($result.reference_exit -ne 0 -or $result.candidate_exit -ne 0) { throw 'One differential engine failed.' }
+    $referenceSqlFile = Get-ChildItem (Join-Path $referenceTarget 'compiled') -Filter 'orders.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    $candidateSqlFile = Get-ChildItem (Join-Path $candidateTarget 'compiled') -Filter 'orders.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    $referenceSql = if ($null -ne $referenceSqlFile) { (Get-Content $referenceSqlFile.FullName -Raw).Trim() } else {
+        $manifest = Get-Content (Join-Path $referenceTarget 'manifest.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+        $node = $manifest.nodes.PSObject.Properties | Where-Object { ![string]::IsNullOrWhiteSpace($_.Value.compiled_code) } | Select-Object -First 1
+        if ($null -eq $node) { throw 'Compiled SQL artifact is missing.' }
+        $node.Value.compiled_code.Trim()
+    }
+    if ($null -eq $candidateSqlFile) { throw 'Compiled SQL artifact is missing.' }
+    $candidateSql = (Get-Content $candidateSqlFile.FullName -Raw).Trim()
+    $result.sql_equal = $referenceSql -eq $candidateSql
+    if (!$result.sql_equal) { throw 'Compiled SQL diverged.' }
+    if (!(Test-Path -LiteralPath $ReferenceSnapshot) -or !(Test-Path -LiteralPath $CandidateSnapshot)) { throw 'Schema/row snapshots are required.' }
+    $referenceData = Get-Content -LiteralPath $ReferenceSnapshot -Raw | ConvertFrom-Json
+    $candidateData = Get-Content -LiteralPath $CandidateSnapshot -Raw | ConvertFrom-Json
+    if ($null -eq $referenceData.schema -or $null -eq $referenceData.rows -or $null -eq $candidateData.schema -or $null -eq $candidateData.rows) { throw 'Snapshots must contain schema and rows arrays.' }
+    $result.schema_equal = (ConvertTo-Json $referenceData.schema -Depth 20 -Compress) -eq (ConvertTo-Json $candidateData.schema -Depth 20 -Compress)
+    $result.rows_equal = (ConvertTo-Json @($referenceData.rows) -Depth 20 -Compress) -eq (ConvertTo-Json @($candidateData.rows) -Depth 20 -Compress)
+    if (!$result.schema_equal) { throw 'Schema comparison diverged.' }
+    if (!$result.rows_equal) { throw 'Row comparison diverged.' }
+    $result.artifacts = @(
+        (Get-ChildItem $referenceTarget -File -Recurse | ForEach-Object { "reference/$($_.FullName.Substring($referenceTarget.Length + 1).Replace('\','/'))" }),
+        (Get-ChildItem $candidateTarget -File -Recurse | ForEach-Object { "candidate/$($_.FullName.Substring($candidateTarget.Length + 1).Replace('\','/'))" })
+    )
+    $result.status = 'passed'
+}
+catch {
+    if ($result.reference_exit -ne $null -or $result.candidate_exit -ne $null) { $result.status = 'failed' }
+    $result.reason = $_.Exception.Message
+}
+finally {
+    $result | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $OutputDirectory 'status.json')
+    Write-Output ($result | ConvertTo-Json -Depth 6 -Compress)
+}
+
+if ($result.status -eq 'failed') { exit 1 }
+if ($result.status -eq 'not-tested') { exit 2 }
