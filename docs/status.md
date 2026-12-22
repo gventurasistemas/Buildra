@@ -1756,3 +1756,10 @@ O build Release passou com 0 avisos/erros e `git diff --check` passou. A
 integração do script aos jobs PostgreSQL/SQL Server do workflow e a geração dos
 snapshots por `psql`/`sqlcmd` ainda são a próxima subetapa; portanto nenhum
 resultado remoto novo foi declarado.
+
+O run [#12](https://github.com/gventurasistemas/Buildra/actions/runs/51060640587)
+avançou além do build, mas falhou na instalação porque o PyPI não publica
+`dbt-postgres==1.12.3` (`No matching distribution found`). O commit `f62d6c0`
+fixa PostgreSQL em `dbt-core==1.10.10`/`dbt-postgres==1.10.10`, versão observada
+como publicada no próprio log. Um novo run remoto é necessário; nenhum adapter
+foi promovido a `passed`.
