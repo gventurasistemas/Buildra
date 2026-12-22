@@ -1863,3 +1863,14 @@ Este run remove o bloqueio de execução remota dos dois adapters mínimos. O
 estado global ainda é **NO-GO de paridade** e **NO-GO de release**: a matriz
 DuckDB continua parcial e precisa ser ampliada/reexecutada antes de qualquer
 decisão global. O **GO técnico P41.39** permanece preservado.
+### DuckDB — ampliação da primeira célula parcial iniciada (22/12/2026)
+
+Etapa em andamento: ampliar a célula de importação com `ref`, `source`, SQL,
+schema, dados e testes. A fixture existente já executa dbt OSS 2.0.11 e
+DataBuildra em DuckDB descartável e comprova SQL, schema, rows e comandos com
+exit 0. O bloqueio restante é de evidência do harness: o DAG e o conjunto de
+artefatos nativos não são idênticos aos artefatos dbt e o comparador corretamente
+retorna `failed`. A próxima alteração deve criar uma comparação semântica
+versionada para dependências observáveis e um conjunto explícito de artefatos
+equivalentes; diferenças nativas permanecerão registradas, sem serem convertidas
+em `passed`. Nenhuma célula foi promovida nesta etapa.
