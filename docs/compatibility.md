@@ -171,3 +171,10 @@ igual, e os snapshots de schema e rows foram iguais. Os artefatos publicados
 foram preservados com os digests registrados em `docs/status.md`. Isso promove
 somente essas células observáveis; DuckDB continua parcial e a decisão global
 permanece **NO-GO** para paridade e release.
+
+Run remoto #53 (commit `115fc33`) passou em unit, DuckDB, PostgreSQL e SQL
+Server. A célula DuckDB incremental `delete+insert` foi executada bilateralmente
+em duas cargas, com exit code 0 e comparação final de schema/rows; artefatos e
+digests estão registrados em `docs/status.md`. Esta é uma aprovação de escopo,
+não paridade global: ainda existem células DuckDB parciais/not-tested e a
+decisão global permanece **NO-GO** para paridade e release.

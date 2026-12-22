@@ -1931,3 +1931,15 @@ PostgreSQL `sha256:be3eb419a0b52d901bb23d9f817fd33fdceccf9a5ff560b6ab943af4afa4b
 e SQL Server `sha256:87007cd6aa6f51e23c9b1dd2db8fec68cdbb26cd6be5c3a14c279a3c31a6c32f`.
 A célula incremental continua `failed`; o próximo passo é corrigir a execução
 de modelos incrementais no CLI, sem promoção por evidência incompleta.
+
+### Run remoto #53 — incremental `delete+insert` aprovada (22/12/2026)
+
+O [Run #53](https://github.com/gventurasistemas/Buildra/actions/runs/51177777873)
+executou com sucesso no commit `115fc33`. Unit, DuckDB, PostgreSQL e SQL Server
+passaram. A célula DuckDB incremental executou as duas cargas bilaterais e
+preservou o artefato `sha256:86314b31676b3c84d88a31771390bb4527f95155409e46473b34e614ef8546e6`;
+PostgreSQL: `sha256:28881c2aabf1c0dd2e31dce9b4a129085c0deb4f22195fd3ce66a5099847cf6c`;
+SQL Server: `sha256:fd8f0589407e42338ee03d68dc6384393a084788e0a77c85992d7f66c9d90533`.
+O resultado é uma aprovação de escopo da célula incremental, não uma decisão de
+paridade global. Próxima etapa: ampliar a próxima célula parcial DuckDB e depois
+reexecutar o gate completo.
