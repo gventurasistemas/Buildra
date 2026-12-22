@@ -43,6 +43,10 @@ try {
     Push-Location $reference
     try {
         $result.reference_exit = Invoke-Captured $DbtExecutable @('run','--project-dir','.','--profiles-dir','.','--target',$DbtTarget,'--target-path','target-reference','--no-send-anonymous-usage-stats','--log-level','error') (Join-Path $OutputDirectory 'reference.log')
+        if ($result.reference_exit -eq 0) {
+            $compileExit = Invoke-Captured $DbtExecutable @('compile','--project-dir','.','--profiles-dir','.','--target',$DbtTarget,'--target-path','target-reference','--no-send-anonymous-usage-stats','--log-level','error') (Join-Path $OutputDirectory 'reference-compile.log')
+            if ($compileExit -ne 0) { $result.reference_exit = $compileExit }
+        }
     }
     finally { Pop-Location }
     $result.candidate_exit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
