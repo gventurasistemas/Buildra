@@ -1911,9 +1911,11 @@ Próximo passo: executar o workflow e preservar o artefato desta célula.
 ### Run remoto #47 — bloqueado pelo CI (22/12/2026)
 
 O [Run #47](https://github.com/gventurasistemas/Buildra/actions/runs/51169683961)
-foi disparado pelo commit `f0dfa84`, mas terminou em `failed` porque os jobs
-obrigatórios de CI falharam no build com `--warnaserror` em Ubuntu e Windows.
-Consequentemente o job diferencial não produziu artefatos e a célula
-incremental permanece `not-tested` remotamente. O build local Release sem
-avisos/erros passou; a causa detalhada do build remoto ainda precisa ser
-extraída/corrigida antes de repetir o gate.
+foi disparado pelo commit `f0dfa84` e terminou com `differential-duckdb`
+falhando, enquanto PostgreSQL e SQL Server concluíram com sucesso. O artefato
+DuckDB foi preservado (`sha256:de4d6c53af962d407e41ec070f4135f33273cf7e51fe956fd4b10611d9c5661f`);
+os artefatos PostgreSQL e SQL Server também foram preservados (`sha256:1e9446b800981d209087259e65e89615ff5e5c5f14e169e0dcaf583d5c64fcfc` e
+`sha256:a4eec8a2fa083872d9d899c828f2eb0daff855eeac4a07968576f0583c641f92`).
+A célula incremental permanece `failed`, não `passed`; o próximo bloqueio é
+extrair a mensagem de falha da suíte DuckDB e corrigir somente a causa
+reproduzível. O build local Release com `--warnaserror` passou com 0 avisos/erros.
