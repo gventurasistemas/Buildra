@@ -62,6 +62,7 @@ catch {
 }
 finally {
     $result | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $OutputDirectory 'status.json')
+    Write-Output ($result | ConvertTo-Json -Depth 6 -Compress)
     if (Test-Path (Join-Path $OutputDirectory 'workspace')) { Remove-Item -LiteralPath (Join-Path $OutputDirectory 'workspace') -Recurse -Force }
 }
 
