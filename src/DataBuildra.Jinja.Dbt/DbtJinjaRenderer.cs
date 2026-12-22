@@ -270,7 +270,10 @@ public static class DbtJinjaRenderer
             PreHooks: values.TryGetValue("pre_hook", out var preHook) ? Strings(preHook) : default,
             PostHooks: values.TryGetValue("post_hook", out var postHook) ? Strings(postHook) : default,
             OnSchemaChange: values.TryGetValue("on_schema_change", out var onSchemaChange) ? Text(onSchemaChange) : null));
-        return JinjaValue.None;
+        // dbt's expression form is `{{ config(...) }}`. It records metadata but
+        // emits no SQL token; returning Undefined prevents the sentinel value
+        // from reaching the SQL source validator.
+        return JinjaValue.Undefined;
     }
 
     private static Materialization ParseMaterialization(string value) => value switch { "view" => Materialization.View, "table" => Materialization.Table, "ephemeral" => Materialization.Ephemeral, "incremental" => Materialization.Incremental, _ => throw new JinjaValueException("Unsupported materialized configuration.") };
