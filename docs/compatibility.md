@@ -160,3 +160,7 @@ do snapshot falhou por texto adicional emitido pelo `sqlcmd`. Portanto SQL
 Server permanece `failed` e a decisão global continua **NO-GO**. A correção
 seguinte limita a saída do `sqlcmd` com `SET NOCOUNT ON`; nenhuma célula é
 promovida antes de uma nova execução real.
+Run #40 confirmou PostgreSQL como `passed`; SQL Server permaneceu `not-tested`
+porque o `sqlcmd` rejeitou a combinação de opções `-W` e `-y 0` antes da captura
+do snapshot. A próxima execução remove `-W` e preserva `SET NOCOUNT ON`; a
+decisão global continua **NO-GO** até schema e rows serem comparados.
