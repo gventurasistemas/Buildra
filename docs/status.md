@@ -1874,3 +1874,9 @@ retorna `failed`. A próxima alteração deve criar uma comparação semântica
 versionada para dependências observáveis e um conjunto explícito de artefatos
 equivalentes; diferenças nativas permanecerão registradas, sem serem convertidas
 em `passed`. Nenhuma célula foi promovida nesta etapa.
+Validação desta subetapa: o teste focal foi ampliado para exigir exit code 0 nos
+quatro comandos (`parse`, `compile`, `run`, `test`) de ambos os lados e preservar
+as hashes dos inputs. `dotnet build DataBuildra.slnx -c Release --no-restore
+-p:NuGetAudit=false -m:1` passou com 0 avisos/erros. O ambiente local não possui
+o executável dbt fixado, portanto a execução bilateral desta célula permanece
+reservada ao workflow remoto e nenhuma promoção foi declarada.

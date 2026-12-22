@@ -331,6 +331,9 @@ public sealed class CompatibilityHarnessTests
                 new CompatibilitySnapshot("hf02-dbt-import", NormalizeIsolatedDuckDbCatalog(referenceSql, referenceDatabase), reference.Schema, reference.Rows, null),
                 new CompatibilitySnapshot("hf02-dbt-import", nativeSql, candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+            Assert.Equal(["compile", "parse", "run", "test"], referenceCommands.Select(command => command.Command).Order());
+            Assert.Equal(["compile", "parse", "run", "test"], nativeCommands.Select(command => command.Command).Order());
             Assert.Equal(inputHashes, await HashProjectInputsAsync(fixture));
 
             var harnessReport = DifferentialHarness.Compare(
