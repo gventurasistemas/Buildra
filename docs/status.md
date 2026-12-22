@@ -1769,6 +1769,12 @@ confirmou que `dbt-postgres==1.10.10` também não está publicado. O commit
 `086f41a` fixa o par PostgreSQL em `1.8.2`, listado como disponível no log do
 PyPI. PostgreSQL continua pendente até novo run bilateral.
 
+O commit `514f1da` corrige apenas os contextos de snapshot: PostgreSQL agora
+descobre a relação `orders` entre os schemas preparados antes de consultar, e
+SQL Server executa `sqlcmd` dentro do container de serviço (o runner não possui
+`/opt/mssql-tools18/bin/sqlcmd`). O próximo run é obrigatório para validar a
+execução; nenhum status foi promovido antecipadamente.
+
 O run [#17](https://github.com/gventurasistemas/Buildra/actions/runs/51061556645),
 no commit `f8b9496`, instalou o dbt PostgreSQL e executou a preparação, mas o
 snapshot falhou com `relation "reference_pg.orders" does not exist`. O job
