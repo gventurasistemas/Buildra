@@ -100,16 +100,25 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-reference --no-send-anonymous-usage-stats --log-level error
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
       - name: Snapshot PostgreSQL schema and rows
         shell: bash
         run: |
           set -euo pipefail
-          for side in reference candidate; do
-            schema="$(psql "$DATABASE_URL" -At -c "SELECT table_schema FROM information_schema.tables WHERE table_name='orders' AND table_schema IN ('${side}_pg','analytics') ORDER BY CASE table_schema WHEN '${side}_pg' THEN 0 ELSE 1 END LIMIT 1;")"
-            test -n "$schema"
-            psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders));" > "results/${side}.json"
-          done
+          schema="$(psql "$DATABASE_URL" -At -c "SELECT table_schema FROM information_schema.tables WHERE table_name='orders' ORDER BY 1 LIMIT 1;")"
+          test -n "$schema"
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders));" > results/reference.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Execute PostgreSQL candidate
+        shell: pwsh
+        run: dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
+      - name: Snapshot PostgreSQL candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          schema="$(psql "$DATABASE_URL" -At -c "SELECT table_schema FROM information_schema.tables WHERE table_name='orders' ORDER BY 1 LIMIT 1;")"
+          test -n "$schema"
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders));" > results/candidate.json
         env:
           DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
       - name: Compare PostgreSQL differential results
@@ -186,16 +195,23 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-reference --no-send-anonymous-usage-stats --log-level error
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
       - name: Snapshot SQL Server schema and rows
         shell: bash
         run: |
           set -euo pipefail
-          for side in reference candidate; do
-            container_id="$(docker ps -q --filter name=sqlserver | head -n 1)"
-            test -n "$container_id"
-            docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > "results/${side}.json"
-          done
+          container_id="$(docker ps -q --filter name=sqlserver | head -n 1)"
+          test -n "$container_id"
+          docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > results/reference.json
+      - name: Execute SQL Server candidate
+        shell: pwsh
+        run: dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
+      - name: Snapshot SQL Server candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps -q --filter name=sqlserver | head -n 1)"
+          test -n "$container_id"
+          docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > results/candidate.json
       - name: Compare SQL Server differential results
         shell: pwsh
         run: |
