@@ -1711,3 +1711,20 @@ registradas, mas não foram convertidas em resultado remoto. A branch atual não
 possui upstream próprio para publicar uma alteração do workflow, e esta etapa
 não fará push, release ou publicação. O próximo avanço requer versionar um
 harness CI seguro para os dois adapters e executá-lo em um novo run remoto.
+
+### Run remoto #3 — resultado final (22/12/2026)
+
+O run [#3](https://github.com/gventurasistemas/Buildra/actions/runs/51052826924)
+no commit `e6a1fcb2b7c290de89aca653a5bf9da153939663` terminou **Success** em
+1m16s. `unit` e `differential-duckdb` passaram. PostgreSQL e SQL Server
+terminaram como `not-tested`, conforme o workflow atual, pois ainda não há
+harness CI bilateral.
+
+Artefatos preservados: DuckDB SHA-256
+`9549954da095a23b5d35d5ba24037d18d57835070a18dc2de0494e8c17b66656`,
+PostgreSQL status SHA-256
+`f833fdf81cd9b99dff57a657701b443e3b443381846709fa5275ea086cccec07` e
+SQL Server status SHA-256
+`d3567a92c3e6bac7ac545486ae65175f4a18ef445bbd7bcdaf71998fae5c2f12`.
+
+O gate remoto está verde como CI, mas a paridade global continua NO-GO.
