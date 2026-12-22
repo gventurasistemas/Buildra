@@ -212,7 +212,7 @@ jobs:
           set -euo pipefail
           container_id="$(docker ps -q --filter name=sqlserver | head -n 1)"
           test -n "$container_id"
-          docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -y 0 -Y 0 -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > results/reference.json
+          docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > results/reference.json
       - name: Execute SQL Server candidate
         shell: pwsh
         run: dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
@@ -222,7 +222,7 @@ jobs:
           set -euo pipefail
           container_id="$(docker ps -q --filter name=sqlserver | head -n 1)"
           test -n "$container_id"
-          docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -y 0 -Y 0 -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > results/candidate.json
+          docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > results/candidate.json
       - name: Compare SQL Server differential results
         shell: pwsh
         run: |
