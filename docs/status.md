@@ -1812,3 +1812,16 @@ e SQL Server `93a0a4c00a3863f2de7a7ab73575f936d7c6b66552b7ff983fc0bfc1e50c9c03`.
 Bloqueio atual: identificar nos logs/artifacts a mensagem dbt que causou o
 exit code 2 e corrigir somente esse erro. Estado: GO técnico preservado,
 NO-GO de paridade e NO-GO de release.
+### Run remoto #30 — engines executados, comparação ainda bloqueada (22/12/2026)
+
+Após o commit `bae3425`, o [Run #30](https://github.com/gventurasistemas/Buildra/actions/runs/51080312776)
+executou `unit` e `differential-duckdb` com sucesso. PostgreSQL e SQL Server
+concluíram execução e snapshot, mas os jobs diferenciais terminaram `failed`
+no passo do harness; nenhum adapter foi promovido a `passed`. Artefatos
+preservados: DuckDB `a0cdad0a93339ce07e35070bd87ab11d7402cab6b70524cad4482555a1bec890`,
+PostgreSQL `3657ee236a8b47d075fd304c31f8c1a62aa176ea809909ad8abc2ef451cc7c63`
+e SQL Server `96f610f0cac62e99cb063c470499d6df80a9c04feab1869bb3d98cdb57ab0364`.
+
+Bloqueio atual: ler o `status.json`/logs detalhados dos artefatos do Run #30
+para identificar se a falha é de SQL compilado, schema ou rows antes de nova
+alteração. Estado permanece GO técnico, NO-GO de paridade e NO-GO de release.
