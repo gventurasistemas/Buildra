@@ -1795,3 +1795,20 @@ foram publicados, porém sem comparação bilateral válida; ambos continuam
 O commit `0777434` passou a incluir views na descoberta do snapshot PostgreSQL, pois a fixture materializa `orders` como view. O workflow executou no GitHub em [Run #23](https://github.com/gventurasistemas/Buildra/actions/runs/51068946041), mas terminou `failed`: `unit` e `differential-duckdb` passaram; PostgreSQL e SQL Server falharam antes de comparação bilateral válida. Artefatos preservados: DuckDB `ae141b6ad5f8bcfd357f7ef6bfca847a64dae543c8f8dfc388b5f3a365750d63`, PostgreSQL `04b0f9fd8abee2d73f5d1210f9967fb5409c83d2c6f662bceb5e3ee59f570f02`, SQL Server `92d22b485d65527a89324a3f970dc183b2c10ecea4906ff2ce19a3d80ff6f894`.
 
 Nenhum adapter foi promovido a `passed`; estado permanece NO-GO de paridade. Próxima etapa: obter os logs detalhados dos snapshots e corrigir somente o primeiro erro reproduzível.
+
+### Run remoto #27 — harness executado, adapters não-testados (22/12/2026)
+
+O commit `2b30cbf` executou o workflow no GitHub em [Run #27](https://github.com/gventurasistemas/Buildra/actions/runs/51072180708).
+`unit` e `differential-duckdb` passaram. PostgreSQL e SQL Server executaram as
+etapas de preparação, execução e snapshot, mas o harness bilateral terminou
+`not-tested` porque o `dbt` encerrou com código 2 antes de gerar os resultados
+comparáveis (`reference_exit`/`candidate_exit` nulos; `sql_equal`,
+`schema_equal` e `rows_equal` falsos). Portanto nenhum adapter foi marcado
+como `passed` ou `failed` por divergência de dados. Artefatos preservados:
+DuckDB `f3cf92262c2780980f60799a7875e6da0d92c758163d4ea6e97d6cf87c22e95b`,
+PostgreSQL `ab01cb5e4a1a4085b8a12234aa194ee9b4e5d35de7c02acf61295caa1e5e0b69`
+e SQL Server `93a0a4c00a3863f2de7a7ab73575f936d7c6b66552b7ff983fc0bfc1e50c9c03`.
+
+Bloqueio atual: identificar nos logs/artifacts a mensagem dbt que causou o
+exit code 2 e corrigir somente esse erro. Estado: GO técnico preservado,
+NO-GO de paridade e NO-GO de release.
