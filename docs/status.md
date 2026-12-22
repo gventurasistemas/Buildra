@@ -1960,6 +1960,17 @@ O registro local desta evidência foi commitado em `a2cb07e`; o push subsequente
 foi bloqueado por indisponibilidade de resolução de `github.com` neste ambiente.
 O commit precisa ser publicado antes de qualquer nova execução remota.
 
+### Run remoto #58 — gate pós-merge (22/12/2026)
+
+Após o merge do PR #12 no commit `4567b60`, o [Run #58](https://github.com/gventurasistemas/Buildra/actions/runs/51188003753)
+concluiu com `Success` no commit `bb7c28d`. Os quatro jobs (`unit`,
+`differential-duckdb`, `differential-postgresql` e `differential-sqlserver`)
+passaram. Artefatos preservados: DuckDB `sha256:1c9ccc80596b49d46bdcd588101cb2455ba37a75f33524d5a8a2e8a965949cc4`,
+PostgreSQL `sha256:94dc19f5a08ab46b93f1d3446163f4c16afd28018b188cf0500a06388cf4cb68`
+e SQL Server `sha256:e7102ad70f88bbf06da024de85de39ff250492ae603d0a987c253d4b9d7cc227`.
+Isso confirma o gate remoto pós-merge, mas não promove a matriz global além das
+células explicitamente auditadas.
+
 ### Run remoto #54 — reexecução reproduzível do gate (22/12/2026)
 
 O [Run #54](https://github.com/gventurasistemas/Buildra/actions/runs/51178699158)

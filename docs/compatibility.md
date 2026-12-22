@@ -72,6 +72,8 @@ The P28.29 seed fixture runs the same CSV through `dbt seed` and the native Duck
 
 The P28.29 snapshot fixture compares two check-strategy versions of one key in isolated DuckDB databases. It normalizes the distinct internal validity-column names and verifies the observable key, checksum and active-version multiset. Run #57 re-executed this bilateral fixture successfully. Generic/singular dbt tests and recovery behavior remain untested differentially.
 
+Run #58 is the post-merge differential gate (`bb7c28d`): all four jobs passed and the DuckDB, PostgreSQL and SQL Server result artifacts were preserved. This confirms reproducibility after integration; it does not convert the remaining partial cells into global parity.
+
 The P28.29 negative-quality fixture compares a `not_null` failure and subsequent repair in dbt DuckDB and the native DuckDB quality adapter. The audited differential scope is dbt OSS 2.0.11 with DuckDB only; PostgreSQL and SQL Server are explicitly not executed and are not counted as equivalent.
 
 P28.30 re-ran the complete Release gate after the final compatibility and
