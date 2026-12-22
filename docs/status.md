@@ -1891,3 +1891,19 @@ Próxima célula em andamento: projeto, alias, schema, `this` e macro/var local.
 O teste focal foi ampliado para registrar e exigir exit code 0 em `parse`,
 `compile` e `run` nos dois CLIs, além de comparar SQL, schema, rows e hashes de
 entrada. A equivalência de DAG/artefatos ainda não é promovida por esta etapa.
+### Run remoto #46 — segunda célula DuckDB validada (22/12/2026)
+
+O commit `76c612f` executou no [Run #46](https://github.com/gventurasistemas/Buildra/actions/runs/51166804285) com status `Success`. A célula de projeto, alias, schema, `this` e macro/var local foi executada nos dois CLIs, com SQL, schema, rows, exit codes e hashes de entrada verificados. Artefatos preservados: DuckDB `sha256:4175dd42b8fe0b2644247cd7dde579f255d3aced8655c737f77e25490e44c787`, PostgreSQL `sha256:7294a5c34f4fbdd9bd7f70e27430b067358f4053d64e5fafd9b1e113647c13c6` e SQL Server `sha256:9be4c2e4e49bc5ec12f63c83199b4f7e8acacdb320483c5a5b72888e3995d958`.
+
+As diferenças de DAG/artefatos nativos continuam fora da promoção de paridade.
+Próxima célula ativa: incremental `delete+insert` em duas cargas.
+
+### Incremental `delete+insert` — evidência bilateral preparada (22/12/2026)
+
+A fixture foi ajustada para executar duas cargas reais de `run` no dbt de
+referência (`reference` target) e duas cargas reais no CLI nativo (`native`
+target), cada uma exigindo exit code 0 antes da comparação final de schema e
+rows. O build Release passou com 0 avisos/erros. A execução local focal não foi
+considerada resultado de paridade porque o executável dbt fixado não está
+disponível neste ambiente; a validação permanece pendente no workflow remoto.
+Próximo passo: executar o workflow e preservar o artefato desta célula.

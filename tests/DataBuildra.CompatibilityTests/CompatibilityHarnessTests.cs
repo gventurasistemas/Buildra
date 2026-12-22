@@ -136,22 +136,29 @@ public sealed class CompatibilityHarnessTests
         try
         {
             await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2824_reference\nprofile: p2824_reference\nmodel-paths: [\"models\"]\n");
-            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2824_reference:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2824_reference:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
             await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "{{ config(materialized='incremental', unique_key='id', incremental_strategy='delete+insert') }}\n{% if is_incremental() %}\nselect 1 as id, 11 as amount union all select 2 as id, 20 as amount\n{% else %}\nselect 1 as id, 10 as amount\n{% endif %}\n");
 
-            await RunDbtAsync(options.ExecutablePath, fixture, CancellationToken.None);
-            await RunDbtAsync(options.ExecutablePath, fixture, CancellationToken.None);
+            var referenceCommands = new[]
+            {
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-1", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-2", CancellationToken.None)
+            };
             var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
 
-            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
-            await adapter.MaterializeAsync(Incremental("SELECT 1 AS id, 10 AS amount", IncrementalStrategy.Append, []), CancellationToken.None);
-            await adapter.MaterializeAsync(Incremental("SELECT 1 AS id, 11 AS amount UNION ALL SELECT 2, 20", IncrementalStrategy.DeleteInsert, ["id"]), CancellationToken.None);
+            var nativeCommands = new[]
+            {
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply"),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply")
+            };
             var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
 
             var report = CompatibilityComparer.Compare(
                 new CompatibilitySnapshot("incremental", "incremental-delete-insert", reference.Schema, reference.Rows, null),
                 new CompatibilitySnapshot("incremental", "incremental-delete-insert", candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, $"{report.ToJson()} reference={System.Text.Json.JsonSerializer.Serialize(reference.Schema)} candidate={System.Text.Json.JsonSerializer.Serialize(candidate.Schema)}");
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+            Assert.Equal(referenceCommands.Select(command => command.Command), nativeCommands.Select(command => command.Command));
         }
         finally
         {
