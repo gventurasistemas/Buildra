@@ -217,8 +217,9 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_seed:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
             var csv = Path.Combine(fixture, "seeds", "orders.csv");
             await File.WriteAllTextAsync(csv, "id,active,amount\n1,true,10.5\n2,false,20.0\n");
+            var inputHashes = await HashProjectInputsAsync(fixture);
 
-            await RunDbtAsync(options.ExecutablePath, fixture, "seed", CancellationToken.None);
+            var referenceCommand = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "seed", "dev", "reference-target", CancellationToken.None);
             var document = await SeedCsv.ReadAsync(fixture, csv, CancellationToken.None);
             var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
             await adapter.ReplaceSeedAsync(document, "analytics", CancellationToken.None);
@@ -226,6 +227,8 @@ public sealed class CompatibilityHarnessTests
             var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, active, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
             var report = CompatibilityComparer.Compare(new CompatibilitySnapshot("seed", "seed orders", reference.Schema, reference.Rows, null), new CompatibilitySnapshot("seed", "seed orders", candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, $"{report.ToJson()} reference={System.Text.Json.JsonSerializer.Serialize(reference.Schema)} candidate={System.Text.Json.JsonSerializer.Serialize(candidate.Schema)}");
+            Assert.Equal(0, referenceCommand.ExitCode);
+            Assert.Equal(inputHashes, await HashProjectInputsAsync(fixture));
         }
         finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
     }
@@ -244,9 +247,10 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_snapshot:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
             var snapshot = Path.Combine(fixture, "snapshots", "history.sql");
             await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='check', check_cols=['checksum'], target_schema='snap') }}\nselect 1 as id, 'a' as checksum\n{% endsnapshot %}\n");
-            await RunDbtAsync(options.ExecutablePath, fixture, "snapshot", CancellationToken.None);
+            var inputHashes = await HashProjectInputsAsync(fixture);
+            var firstReferenceCommand = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-1", CancellationToken.None);
             await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='check', check_cols=['checksum'], target_schema='snap') }}\nselect 1 as id, 'b' as checksum\n{% endsnapshot %}\n");
-            await RunDbtAsync(options.ExecutablePath, fixture, "snapshot", CancellationToken.None);
+            var secondReferenceCommand = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-2", CancellationToken.None);
             var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
             await adapter.ApplySnapshotAsync("snap", "history", "SELECT 1 AS id, 'a' AS checksum", "id", "checksum", SnapshotDeletePolicy.Ignore, CancellationToken.None);
             await adapter.ApplySnapshotAsync("snap", "history", "SELECT 1 AS id, 'b' AS checksum", "id", "checksum", SnapshotDeletePolicy.Ignore, CancellationToken.None);
@@ -254,6 +258,8 @@ public sealed class CompatibilityHarnessTests
             var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, checksum, valid_to_utc IS NULL AS active FROM snap.history ORDER BY checksum", CancellationToken.None);
             var report = CompatibilityComparer.Compare(new CompatibilitySnapshot("snapshot-check", "snapshot history", reference.Schema, reference.Rows, null), new CompatibilitySnapshot("snapshot-check", "snapshot history", candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(new[] { firstReferenceCommand, secondReferenceCommand }, command => Assert.Equal(0, command.ExitCode));
+            Assert.Equal(inputHashes["dbt_project.yml"], (await HashProjectInputsAsync(fixture))["dbt_project.yml"]);
         }
         finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
     }
