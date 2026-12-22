@@ -47,21 +47,25 @@ try {
     $result.candidate_exit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
 
     if ($result.reference_exit -ne 0 -or $result.candidate_exit -ne 0) { throw 'One differential engine failed.' }
-    $referenceSql = (Get-ChildItem (Join-Path $referenceTarget 'compiled') -Filter '*.sql' -Recurse | Select-Object -First 1 | Get-Content -Raw).Trim()
-    $candidateSql = (Get-ChildItem (Join-Path $candidateTarget 'compiled') -Filter '*.sql' -Recurse | Select-Object -First 1 | Get-Content -Raw).Trim()
+    $referenceSqlFile = Get-ChildItem (Join-Path $referenceTarget 'compiled') -Filter '*.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    $candidateSqlFile = Get-ChildItem (Join-Path $candidateTarget 'compiled') -Filter '*.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $referenceSqlFile -or $null -eq $candidateSqlFile) { throw 'Compiled SQL artifact is missing.' }
+    $referenceSql = (Get-Content $referenceSqlFile.FullName -Raw).Trim()
+    $candidateSql = (Get-Content $candidateSqlFile.FullName -Raw).Trim()
     $result.sql_equal = $referenceSql -eq $candidateSql
+    if (!$result.sql_equal) { throw 'Compiled SQL diverged.' }
     if (!(Test-Path -LiteralPath $ReferenceSnapshot) -or !(Test-Path -LiteralPath $CandidateSnapshot)) { throw 'Schema/row snapshots are required.' }
     $referenceData = Get-Content -LiteralPath $ReferenceSnapshot -Raw | ConvertFrom-Json
     $candidateData = Get-Content -LiteralPath $CandidateSnapshot -Raw | ConvertFrom-Json
     if ($null -eq $referenceData.schema -or $null -eq $referenceData.rows -or $null -eq $candidateData.schema -or $null -eq $candidateData.rows) { throw 'Snapshots must contain schema and rows arrays.' }
     $result.schema_equal = (ConvertTo-Json $referenceData.schema -Depth 20 -Compress) -eq (ConvertTo-Json $candidateData.schema -Depth 20 -Compress)
     $result.rows_equal = (ConvertTo-Json @($referenceData.rows) -Depth 20 -Compress) -eq (ConvertTo-Json @($candidateData.rows) -Depth 20 -Compress)
-    if (!$result.schema_equal -or !$result.rows_equal) { throw 'Schema or row comparison diverged.' }
+    if (!$result.schema_equal) { throw 'Schema comparison diverged.' }
+    if (!$result.rows_equal) { throw 'Row comparison diverged.' }
     $result.artifacts = @(
         (Get-ChildItem $referenceTarget -File -Recurse | ForEach-Object { "reference/$($_.FullName.Substring($referenceTarget.Length + 1).Replace('\','/'))" }),
         (Get-ChildItem $candidateTarget -File -Recurse | ForEach-Object { "candidate/$($_.FullName.Substring($candidateTarget.Length + 1).Replace('\','/'))" })
     )
-    if (!$result.sql_equal -or !$result.schema_equal -or !$result.rows_equal) { throw 'Differential comparison diverged.' }
     $result.status = 'passed'
 }
 catch {
