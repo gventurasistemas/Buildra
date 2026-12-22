@@ -1943,3 +1943,12 @@ SQL Server: `sha256:fd8f0589407e42338ee03d68dc6384393a084788e0a77c85992d7f66c9d9
 O resultado é uma aprovação de escopo da célula incremental, não uma decisão de
 paridade global. Próxima etapa: ampliar a próxima célula parcial DuckDB e depois
 reexecutar o gate completo.
+
+### Run remoto #54 — reexecução reproduzível do gate (22/12/2026)
+
+O [Run #54](https://github.com/gventurasistemas/Buildra/actions/runs/51178699158)
+reexecutou o mesmo commit do gate com status `Success`. Os quatro jobs (`unit`,
+`differential-duckdb`, `differential-postgresql` e `differential-sqlserver`)
+concluíram com sucesso e os artefatos foram publicados. Esta execução confirma
+a reprodutibilidade do gate vigente, mas não amplia a matriz: seed/snapshot
+DuckDB continua `partial` e a decisão global permanece NO-GO.
