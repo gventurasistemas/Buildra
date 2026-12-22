@@ -74,6 +74,8 @@ The P28.29 snapshot fixture compares two check-strategy versions of one key in i
 
 Run #58 is the post-merge differential gate (`bb7c28d`): all four jobs passed and the DuckDB, PostgreSQL and SQL Server result artifacts were preserved. This confirms reproducibility after integration; it does not convert the remaining partial cells into global parity.
 
+The downloaded DuckDB artifact from Run #58 contains a completed `.trx` with 15/15 compatibility tests passed, including the bilateral test-failure/recovery fixture. This closes that scoped DuckDB cell only; it does not claim broad adapter parity.
+
 The P28.29 negative-quality fixture compares a `not_null` failure and subsequent repair in dbt DuckDB and the native DuckDB quality adapter. The audited differential scope is dbt OSS 2.0.11 with DuckDB only; PostgreSQL and SQL Server are explicitly not executed and are not counted as equivalent.
 
 P28.30 re-ran the complete Release gate after the final compatibility and

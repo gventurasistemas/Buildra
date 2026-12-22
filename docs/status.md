@@ -1971,6 +1971,13 @@ e SQL Server `sha256:e7102ad70f88bbf06da024de85de39ff250492ae603d0a987c253d4b9d7
 Isso confirma o gate remoto pós-merge, mas não promove a matriz global além das
 células explicitamente auditadas.
 
+O ZIP `parity-duckdb-results` do Run #58 foi baixado e auditado. O `.trx` contém
+15 testes executados, 15 aprovados, 0 falhas e 0 não-executados, incluindo
+`ConfiguredDbtReferenceMatchesNativeTestFailureAndRecoveryAsync`, seed,
+snapshot, DAG, incremental e os comparadores de não-fabricação. A célula
+DuckDB de testes/recuperação passa neste escopo bilateral; a matriz global
+continua sem promoção.
+
 ### Run remoto #54 — reexecução reproduzível do gate (22/12/2026)
 
 O [Run #54](https://github.com/gventurasistemas/Buildra/actions/runs/51178699158)
