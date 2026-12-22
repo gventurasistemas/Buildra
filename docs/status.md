@@ -1763,3 +1763,8 @@ avançou além do build, mas falhou na instalação porque o PyPI não publica
 fixa PostgreSQL em `dbt-core==1.10.10`/`dbt-postgres==1.10.10`, versão observada
 como publicada no próprio log. Um novo run remoto é necessário; nenhum adapter
 foi promovido a `passed`.
+
+O run [#15](https://github.com/gventurasistemas/Buildra/actions/runs/51061087839)
+confirmou que `dbt-postgres==1.10.10` também não está publicado. O commit
+`086f41a` fixa o par PostgreSQL em `1.8.2`, listado como disponível no log do
+PyPI. PostgreSQL continua pendente até novo run bilateral.
