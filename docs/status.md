@@ -1825,3 +1825,9 @@ e SQL Server `96f610f0cac62e99cb063c470499d6df80a9c04feab1869bb3d98cdb57ab0364`.
 Bloqueio atual: ler o `status.json`/logs detalhados dos artefatos do Run #30
 para identificar se a falha é de SQL compilado, schema ou rows antes de nova
 alteração. Estado permanece GO técnico, NO-GO de paridade e NO-GO de release.
+
+### Run remoto #33 — bloqueio de caminho corrigido (22/12/2026)
+
+O commit `6e9dc71` executou no GitHub em [Run #33](https://github.com/gventurasistemas/Buildra/actions/runs/51084032520). `unit` e `differential-duckdb` passaram; PostgreSQL e SQL Server permaneceram `not-tested`. O `status.json` do PostgreSQL registrou caminho duplicado (`results/postgresql/workspace/reference/results/postgresql/reference.log`), causado por `OutputDirectory` relativo durante o `Push-Location` do harness. Os artefatos foram publicados: DuckDB `ce7da94c8ee2880e2d96db5ea190687dd860ea798725caed0737ba147305cea5`, PostgreSQL `8fe49c412ba6170e875cc622f7aa05a75ef1931161ba7f7647502ec64fa085b8` e SQL Server `aab5e95c58d798d7b05724e47645bde5e472d1e69f88dd6ee6580fe112a578f9`.
+
+O commit `cc8788a` resolve apenas esse bloqueio, convertendo `OutputDirectory` em caminho absoluto antes da execução bilateral. Novo run remoto é obrigatório; nenhum adapter foi promovido a `passed`. Estado: GO técnico preservado, NO-GO de paridade e NO-GO de release.
