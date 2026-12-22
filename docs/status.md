@@ -1849,3 +1849,7 @@ diferencial local não foi considerada aprovação porque o ambiente dbt fixado 
 está provisionado nesta máquina. O próximo passo obrigatório é o run remoto do
 workflow e a leitura dos `status.json`/logs/artefatos publicados; PostgreSQL e
 SQL Server continuam sem promoção até execução bilateral real.
+
+### Run remoto #39 — PostgreSQL passed, SQL Server snapshot bloqueado (22/12/2026)
+
+O commit `e721901` executou no GitHub em [Run #39](https://github.com/gventurasistemas/Buildra/actions/runs/51133334064). `unit`, DuckDB e PostgreSQL passaram; PostgreSQL terminou com o harness bilateral bem-sucedido e artefato `parity-postgresql-results` preservado (digest `sha256:b3ba3a3537d6cea5dce6acff04e74a1f195c159c10adc039ea94802045a5a162`). SQL Server executou referência, candidato e comparação de SQL (`sql_equal=true`), mas falhou ao converter o snapshot porque `sqlcmd` adicionou texto após o JSON (`Additional text encountered after finished reading JSON content`). SQL Server permanece `failed`, sem promoção. O próximo passo é emitir o snapshot SQL Server com `SET NOCOUNT ON` e opções de saída sem truncamento, depois reexecutar o gate; não há alegação de paridade global.

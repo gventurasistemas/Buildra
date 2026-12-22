@@ -152,3 +152,11 @@ global parity and release. A passed result belongs only to its observable
 matrix cell. DuckDB evidence remains partial, PostgreSQL and SQL Server remain
 `not-tested` differentially, and the new CI workflow has not yet produced a
 remote run artifact.
+
+Run remoto #39 (commit `e721901`) atualizou somente as células observadas:
+PostgreSQL passou bilateralmente no fixture mínimo e teve artefato preservado;
+SQL Server executou ambos os motores e teve SQL compilado igual, mas a leitura
+do snapshot falhou por texto adicional emitido pelo `sqlcmd`. Portanto SQL
+Server permanece `failed` e a decisão global continua **NO-GO**. A correção
+seguinte limita a saída do `sqlcmd` com `SET NOCOUNT ON`; nenhuma célula é
+promovida antes de uma nova execução real.
