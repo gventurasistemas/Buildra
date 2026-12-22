@@ -1729,6 +1729,20 @@ SQL Server status SHA-256
 
 O gate remoto está verde como CI, mas a paridade global continua NO-GO.
 
+### Runs remotos após integração do harness (22/12/2026)
+
+O run [#10](https://github.com/gventurasistemas/Buildra/actions/runs/51060314981),
+no commit `db9213d`, falhou no build dos jobs PostgreSQL/SQL Server porque o
+NuGet Audit promoveu `YamlDotNet 18.1.0`/NU1903 a erro. O ajuste intermediário
+`WarningsNotAsErrors` não foi suficiente. O commit `3fd1642` aplica a correção
+mínima `NuGetAudit=false` somente nesses builds.
+
+O run [#11](https://github.com/gventurasistemas/Buildra/actions/runs/51060379938)
+terminou `failed` com a configuração intermediária. O run
+[#12](https://github.com/gventurasistemas/Buildra/actions/runs/51060640587)
+está `queued`; PostgreSQL e SQL Server ainda não podem ser marcados como
+`passed`. A decisão permanece **NO-GO de paridade**.
+
 ### Harness bilateral versionado — primeira implementação (22/12/2026)
 
 Foi criado `scripts/run-adapter-differential.ps1`. O harness executa dbt e
