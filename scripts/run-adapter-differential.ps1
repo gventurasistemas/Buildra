@@ -39,7 +39,11 @@ try {
 
     $referenceTarget = Join-Path $reference 'target-reference'
     $candidateTarget = Join-Path $candidate 'target'
-    $result.reference_exit = Invoke-Captured $DbtExecutable @('run','--project-dir',$reference,'--profiles-dir',$reference,'--target',$DbtTarget,'--target-path','target-reference','--no-send-anonymous-usage-stats','--log-level','error') (Join-Path $OutputDirectory 'reference.log')
+    Push-Location $reference
+    try {
+        $result.reference_exit = Invoke-Captured $DbtExecutable @('run','--project-dir','.','--profiles-dir','.','--target',$DbtTarget,'--target-path','target-reference','--no-send-anonymous-usage-stats','--log-level','error') (Join-Path $OutputDirectory 'reference.log')
+    }
+    finally { Pop-Location }
     $result.candidate_exit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
 
     if ($result.reference_exit -ne 0 -or $result.candidate_exit -ne 0) { throw 'One differential engine failed.' }
