@@ -16,6 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+$OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $result = [ordered]@{ adapter = $Adapter; status = 'not-tested'; reference_exit = $null; candidate_exit = $null; sql_equal = $false; schema_equal = $false; rows_equal = $false; artifacts = @(); reason = $null }
 
 function Invoke-Captured([string]$File, [string[]]$Arguments, [string]$Log) {
