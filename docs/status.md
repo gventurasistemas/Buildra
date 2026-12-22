@@ -1995,3 +1995,11 @@ verificado com 15/15 testes aprovados, 0 falhas e 0 não-executados. O GO técni
 P41.39 permanece preservado; a decisão continua **NO-GO de paridade** e
 **NO-GO de release**, pois a matriz global ainda contém células sem evidência
 bilateral completa.
+### Fixture DuckDB import/ref/DAG — execução bilateral local (22/12/2026)
+
+Com o ambiente oficial dbt OSS 2.0.11 configurado conforme
+`docs/REFERENCE_ENVIRONMENT.md`, o teste
+`ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync`
+passou localmente (1/1). A execução real cobriu os dois CLIs e as comparações
+de DAG, SQL, schema, rows e artefatos. A célula continua aguardando confirmação
+no workflow remoto antes de qualquer promoção documental da matriz.
