@@ -51,10 +51,56 @@ jobs:
           --health-cmd "pg_isready -U databuildra -d warehouse"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -m:1
       - uses: actions/setup-python@v5
         with: { python-version: '3.14' }
       - name: Install fixed PostgreSQL dbt reference
         run: python -m pip install --disable-pip-version-check dbt-core==1.12.3 dbt-postgres==1.12.3 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL differential fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate | Out-Null
+          Copy-Item tests/Fixtures/p41-11-dbt-postgres/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-11-dbt-postgres/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: candidate_pg
+                sslmode: disable
+          '@ | Set-Content results/candidate/profiles.yml
+      - name: Execute PostgreSQL reference and candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-reference --no-send-anonymous-usage-stats --log-level error
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
       - name: Publish explicit blocked status
         shell: bash
         run: |
@@ -78,10 +124,59 @@ jobs:
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -C -Q 'SELECT 1'"
           --health-interval 10s --health-timeout 5s --health-retries 30
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -m:1
       - uses: actions/setup-python@v5
         with: { python-version: '3.14' }
       - name: Install fixed SQL Server dbt reference
         run: python -m pip install --disable-pip-version-check dbt-core==1.12.3 dbt-sqlserver==1.12.3 mssql-python==1.20.0
+      - name: Prepare SQL Server differential fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate | Out-Null
+          Copy-Item tests/Fixtures/p41-11-dbt-sqlserver/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-11-dbt-sqlserver/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: sqlserver
+                server: localhost
+                port: 1433
+                database: master
+                schema: dbo
+                user: sa
+                password: DataBuildra_CI_SqlServer_2026!
+                backend: mssql-python
+                encrypt: true
+                trust_cert: true
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: sqlserver
+                server: localhost
+                port: 1433
+                database: master
+                schema: dbo
+                user: sa
+                password: DataBuildra_CI_SqlServer_2026!
+                encrypt: true
+                trust_server_certificate: true
+          '@ | Set-Content results/candidate/profiles.yml
+      - name: Execute SQL Server reference and candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-reference --no-send-anonymous-usage-stats --log-level error
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
       - name: Publish explicit blocked status
         shell: bash
         run: |
