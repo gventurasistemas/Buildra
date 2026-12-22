@@ -54,8 +54,13 @@ try {
     if ($result.reference_exit -ne 0 -or $result.candidate_exit -ne 0) { throw 'One differential engine failed.' }
     $referenceSqlFile = Get-ChildItem (Join-Path $referenceTarget 'compiled') -Filter '*.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
     $candidateSqlFile = Get-ChildItem (Join-Path $candidateTarget 'compiled') -Filter '*.sql' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -eq $referenceSqlFile -or $null -eq $candidateSqlFile) { throw 'Compiled SQL artifact is missing.' }
-    $referenceSql = (Get-Content $referenceSqlFile.FullName -Raw).Trim()
+    $referenceSql = if ($null -ne $referenceSqlFile) { (Get-Content $referenceSqlFile.FullName -Raw).Trim() } else {
+        $manifest = Get-Content (Join-Path $referenceTarget 'manifest.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+        $node = $manifest.nodes.PSObject.Properties | Select-Object -First 1
+        if ($null -eq $node -or [string]::IsNullOrWhiteSpace($node.Value.compiled_code)) { throw 'Compiled SQL artifact is missing.' }
+        $node.Value.compiled_code.Trim()
+    }
+    if ($null -eq $candidateSqlFile) { throw 'Compiled SQL artifact is missing.' }
     $candidateSql = (Get-Content $candidateSqlFile.FullName -Raw).Trim()
     $result.sql_equal = $referenceSql -eq $candidateSql
     if (!$result.sql_equal) { throw 'Compiled SQL diverged.' }
