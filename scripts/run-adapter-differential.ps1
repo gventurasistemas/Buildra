@@ -7,6 +7,8 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$ReferenceSnapshot,
     [Parameter(Mandatory)][string]$CandidateSnapshot,
+    [string]$ReferenceProfiles,
+    [string]$CandidateProfiles,
     [string]$DotnetExecutable = 'dotnet',
     [string]$DbtTarget = 'dev'
 )
@@ -32,6 +34,8 @@ try {
     New-Item -ItemType Directory -Force -Path $root | Out-Null
     Copy-Item -LiteralPath $Fixture -Destination $reference -Recurse
     Copy-Item -LiteralPath $Fixture -Destination $candidate -Recurse
+    if ($ReferenceProfiles) { Copy-Item -LiteralPath $ReferenceProfiles -Destination (Join-Path $reference 'profiles.yml') -Force }
+    if ($CandidateProfiles) { Copy-Item -LiteralPath $CandidateProfiles -Destination (Join-Path $candidate 'profiles.yml') -Force }
 
     $referenceTarget = Join-Path $reference 'target-reference'
     $candidateTarget = Join-Path $candidate 'target'
