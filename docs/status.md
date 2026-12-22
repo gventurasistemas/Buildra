@@ -1775,6 +1775,14 @@ SQL Server executa `sqlcmd` dentro do container de serviço (o runner não possu
 `/opt/mssql-tools18/bin/sqlcmd`). O próximo run é obrigatório para validar a
 execução; nenhum status foi promovido antecipadamente.
 
+O run [#19](https://github.com/gventurasistemas/Buildra/actions/runs/51067053692)
+confirmou que o `sqlcmd` passou a ser encontrado no container, mas ambos os
+jobs ainda falharam. PostgreSQL terminou no `test -n "$schema"`: nenhuma
+relação `orders` foi preservada em `reference_pg`, `candidate_pg` ou
+`analytics` no momento do snapshot. Isso requer separar a captura de cada
+lado antes da segunda execução; os artefatos foram preservados e nenhum
+adapter foi marcado como `passed`.
+
 O run [#17](https://github.com/gventurasistemas/Buildra/actions/runs/51061556645),
 no commit `f8b9496`, instalou o dbt PostgreSQL e executou a preparação, mas o
 snapshot falhou com `relation "reference_pg.orders" does not exist`. O job
