@@ -1789,3 +1789,9 @@ snapshot falhou com `relation "reference_pg.orders" does not exist`. O job
 SQL Server terminou com exit code 127. Os artefatos PostgreSQL e SQL Server
 foram publicados, porém sem comparação bilateral válida; ambos continuam
 `failed`/não-promovidos e a paridade permanece **NO-GO**.
+
+### Run remoto #23 — resultado verificável (22/12/2026)
+
+O commit `0777434` passou a incluir views na descoberta do snapshot PostgreSQL, pois a fixture materializa `orders` como view. O workflow executou no GitHub em [Run #23](https://github.com/gventurasistemas/Buildra/actions/runs/51068946041), mas terminou `failed`: `unit` e `differential-duckdb` passaram; PostgreSQL e SQL Server falharam antes de comparação bilateral válida. Artefatos preservados: DuckDB `ae141b6ad5f8bcfd357f7ef6bfca847a64dae543c8f8dfc388b5f3a365750d63`, PostgreSQL `04b0f9fd8abee2d73f5d1210f9967fb5409c83d2c6f662bceb5e3ee59f570f02`, SQL Server `92d22b485d65527a89324a3f970dc183b2c10ecea4906ff2ce19a3d80ff6f894`.
+
+Nenhum adapter foi promovido a `passed`; estado permanece NO-GO de paridade. Próxima etapa: obter os logs detalhados dos snapshots e corrigir somente o primeiro erro reproduzível.
