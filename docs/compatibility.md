@@ -182,3 +182,9 @@ em duas cargas, com exit code 0 e comparação final de schema/rows; artefatos e
 digests estão registrados em `docs/status.md`. Esta é uma aprovação de escopo,
 não paridade global: ainda existem células DuckDB parciais/not-tested e a
 decisão global permanece **NO-GO** para paridade e release.
+### Evidência remota — Run #195
+
+O [Run #195](https://github.com/gventurasistemas/Buildra/actions/runs/51198557240)
+do commit `86687a3` concluiu com sucesso em 2/2 jobs (Ubuntu e Windows).
+O artefato DuckDB auditado contém 15/15 testes aprovados. Isso valida apenas o
+escopo executado; não altera células que ainda não possuem execução bilateral.

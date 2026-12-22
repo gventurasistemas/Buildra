@@ -1986,3 +1986,12 @@ reexecutou o mesmo commit do gate com status `Success`. Os quatro jobs (`unit`,
 concluíram com sucesso e os artefatos foram publicados. Esta execução confirma
 a reprodutibilidade do gate vigente, mas não amplia a matriz: seed/snapshot
 DuckDB continua `partial` e a decisão global permanece NO-GO.
+### Run remoto #195 — auditoria DuckDB concluída (22/12/2026)
+
+O [Run #195](https://github.com/gventurasistemas/Buildra/actions/runs/51198557240)
+executou o commit `86687a3` com sucesso. A matriz CI teve 2/2 jobs aprovados
+(Ubuntu e Windows), sem falhas. O artefato da auditoria DuckDB foi baixado e
+verificado com 15/15 testes aprovados, 0 falhas e 0 não-executados. O GO técnico
+P41.39 permanece preservado; a decisão continua **NO-GO de paridade** e
+**NO-GO de release**, pois a matriz global ainda contém células sem evidência
+bilateral completa.
