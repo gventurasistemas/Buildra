@@ -274,7 +274,7 @@ public static class DbtJinjaRenderer
     }
 
     private static Materialization ParseMaterialization(string value) => value switch { "view" => Materialization.View, "table" => Materialization.Table, "ephemeral" => Materialization.Ephemeral, "incremental" => Materialization.Incremental, _ => throw new JinjaValueException("Unsupported materialized configuration.") };
-    private static IncrementalStrategy ParseStrategy(string value) => value switch { "append" => IncrementalStrategy.Append, "upsert" => IncrementalStrategy.Upsert, "delete_insert" => IncrementalStrategy.DeleteInsert, _ => throw new JinjaValueException("Unsupported incremental_strategy configuration.") };
+    private static IncrementalStrategy ParseStrategy(string value) => value switch { "append" => IncrementalStrategy.Append, "upsert" => IncrementalStrategy.Upsert, "delete_insert" or "delete+insert" => IncrementalStrategy.DeleteInsert, _ => throw new JinjaValueException("Unsupported incremental_strategy configuration.") };
     private static bool Boolean(JinjaValue value) => value.Kind == JinjaValueKind.Boolean ? value.Boolean : throw new JinjaValueException("Expected boolean argument.");
     private static ImmutableArray<string> Strings(JinjaValue value) => value.Kind switch { JinjaValueKind.Text => [value.Text], JinjaValueKind.List => value.List.Select(Text).ToImmutableArray(), _ => throw new JinjaValueException("Expected text or list of text.") };
 
