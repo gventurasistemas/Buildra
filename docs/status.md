@@ -1919,3 +1919,15 @@ os artefatos PostgreSQL e SQL Server também foram preservados (`sha256:1e9446b8
 A célula incremental permanece `failed`, não `passed`; o próximo bloqueio é
 extrair a mensagem de falha da suíte DuckDB e corrigir somente a causa
 reproduzível. O build local Release com `--warnaserror` passou com 0 avisos/erros.
+
+### Run remoto #51 — bloqueio de execução incremental nativa (22/12/2026)
+
+O commit `ca0ded7` corrigiu a grafia `delete+insert` e o CI obrigatório passou.
+No [Run #51](https://github.com/gventurasistemas/Buildra/actions/runs/51175693151),
+PostgreSQL e SQL Server passaram, mas DuckDB falhou no CLI nativo com
+`Only SELECT/CTE models are supported: orders` durante a primeira carga
+incremental. Artefatos preservados: DuckDB `sha256:4c02957cfd7d967f0f357b1bb64a9c3d6315cfd44fb8d0e18361fd94eb1401ec`,
+PostgreSQL `sha256:be3eb419a0b52d901bb23d9f817fd33fdceccf9a5ff560b6ab943af4afa4b0c1`
+e SQL Server `sha256:87007cd6aa6f51e23c9b1dd2db8fec68cdbb26cd6be5c3a14c279a3c31a6c32f`.
+A célula incremental continua `failed`; o próximo passo é corrigir a execução
+de modelos incrementais no CLI, sem promoção por evidência incompleta.
