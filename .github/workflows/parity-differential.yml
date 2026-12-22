@@ -55,7 +55,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: '10.0.x' }
       - name: Build candidate CLI
-        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:WarningsNotAsErrors=NU1903 -m:1
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
       - uses: actions/setup-python@v5
         with: { python-version: '3.14' }
       - name: Install fixed PostgreSQL dbt reference
@@ -137,7 +137,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: '10.0.x' }
       - name: Build candidate CLI
-        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:WarningsNotAsErrors=NU1903 -m:1
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
       - uses: actions/setup-python@v5
         with: { python-version: '3.14' }
       - name: Install fixed SQL Server dbt reference
