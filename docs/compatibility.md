@@ -164,3 +164,10 @@ Run #40 confirmou PostgreSQL como `passed`; SQL Server permaneceu `not-tested`
 porque o `sqlcmd` rejeitou a combinação de opções `-W` e `-y 0` antes da captura
 do snapshot. A próxima execução remove `-W` e preserva `SET NOCOUNT ON`; a
 decisão global continua **NO-GO** até schema e rows serem comparados.
+Run remoto #42 (commit `d5f6df7`) concluiu o workflow diferencial com status
+`Success`. PostgreSQL e SQL Server passaram em execução bilateral real do
+fixture mínimo: ambos os processos retornaram exit 0, o SQL compilado foi
+igual, e os snapshots de schema e rows foram iguais. Os artefatos publicados
+foram preservados com os digests registrados em `docs/status.md`. Isso promove
+somente essas células observáveis; DuckDB continua parcial e a decisão global
+permanece **NO-GO** para paridade e release.
