@@ -127,7 +127,7 @@ jobs:
                 schema: candidate_pg
                 timeout_seconds: 60
           '@ | Set-Content results/candidate/native-profiles/profiles.yml
-          $env:DATABUILDRA_PG_CANDIDATE = 'postgresql://databuildra:databuildra-parity@localhost:5432/warehouse'
+          $env:DATABUILDRA_PG_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_pg'
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll seed --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
           if ($LASTEXITCODE -ne 0) { throw "candidate seed failed with exit code $LASTEXITCODE" }
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --select seed:parity_seed --apply --log-format json
