@@ -2322,3 +2322,37 @@ convertidas em sucesso nem usadas para promover paridade. A evidência
 bilateral local específica do snapshot PostgreSQL permanece `partial`; o
 Prompt 1 continua aguardando o gate remoto autenticado e suas referências
 configuradas.
+
+### Prompt 1 — gate remoto bilateral concluído (23/12/2026)
+
+Após autenticação do GitHub CLI, a correção foi registrada no commit
+`19110c1fc35ee933d6ae95cf5ef7b6124e5923fc` e publicada somente na branch
+`feat/postgres-snapshot-parity-fixture`. O [Run #91 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126)
+foi executado pelo `pull_request` e terminou com sucesso em 1m59s. Os quatro
+jobs passaram: `unit`, `differential-duckdb`, `differential-postgresql` e
+`differential-sqlserver`.
+
+No [job PostgreSQL](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126/job/159046500399),
+o passo `Compare PostgreSQL differential results` registrou, com os dois
+motores executados, `reference_exit=0`, `candidate_exit=0`,
+`sql_equal=true`, `schema_equal=true`, `rows_equal=true` e
+`snapshot_equal=true`, com `status=passed` e `reason=null`. A comparação
+incluiu schema/tipos/nulabilidade, rows, snapshot ativo/histórico e os
+artefatos estruturados exigidos pelo comparador; não houve conversão de
+resultado nativo em diferencial. Os três artefatos foram preservados com os
+digests exibidos pelo GitHub: DuckDB
+`sha256:4f3930df9c3ded729d6f86bc735254c37c7c9d63a1703492e87cb5c1deac52de`,
+PostgreSQL `sha256:103acd26820271318e6dd99805a0fd1fa6124bfc28cfb627a5873ada0bab9a93`
+e SQL Server
+`sha256:38328f3501c6cec341c0aba0ed0009160b2414e26509b9a134c4e140747bc110`.
+
+Com isso, o aceite do Prompt 1 fica **concluído no escopo da fixture bilateral
+PostgreSQL e do gate executado no commit 19110c1**. Isso não promove a matriz
+global: a cobertura, o denominador e as demais células ainda precisam ser
+reconciliados. Próxima etapa: Prompt 2, inventário único das células e
+reconciliação das evidências.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+paridade do Prompt 1** no escopo comprovado desta fixture/gate; **NO-GO de
+paridade global e de release público** enquanto o Prompt 2 e os prompts
+seguintes não concluírem a matriz e a auditoria de release.

@@ -326,3 +326,22 @@ This is `partial` local bilateral evidence only. It remains unaccepted as a
 remote gate result until the workflow runs on the corrected branch with
 structured status and retained artifacts. No native result is counted as
 differential evidence.
+
+### Prompt 1 — remote bilateral gate on corrected branch
+
+The corrected branch commit `19110c1fc35ee933d6ae95cf5ef7b6124e5923fc` was
+validated by [Parity differential Run #91](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126),
+which passed `unit`, DuckDB, PostgreSQL and SQL Server. The PostgreSQL job
+comparison step reported `status=passed`, `reference_exit=0`,
+`candidate_exit=0`, `sql_equal=true`, `schema_equal=true`, `rows_equal=true`,
+`snapshot_equal=true` and `reason=null`. The [job log](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126/job/159046500399)
+shows the reference and candidate commands completed before comparison.
+
+The PostgreSQL snapshot cell is therefore accepted for this fixture and this
+commit. The run's retained artifact digests were PostgreSQL
+`sha256:103acd26820271318e6dd99805a0fd1fa6124bfc28cfb627a5873ada0bab9a93`,
+DuckDB `sha256:4f3930df9c3ded729d6f86bc735254c37c7c9d63a1703492e87cb5c1deac52de`
+and SQL Server
+`sha256:38328f3501c6cec341c0aba0ed0009160b2414e26509b9a134c4e140747bc110`.
+This result is not a global parity or public-release decision; native-only
+rows and unrelated historical cells remain classified independently.
