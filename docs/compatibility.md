@@ -281,3 +281,7 @@ O [Run #67](https://github.com/gventurasistemas/Buildra/actions/runs/51226938924
 O commit `8d0a38f` versiona um CSV de seed e um modelo consumidor, com captura nos snapshots de referência e candidato. O build local passou, mas a execução remota aguarda autenticação do GitHub CLI; a célula permanece `not-tested` até o gate bilateral concluir.
 
 O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) passou nos quatro jobs sobre `a5705f1` e publicou os três artefatos. A célula de qualidade PostgreSQL continua não-testada bilateralmente; não há promoção de paridade global.
+
+### Evidência adicional — Run #74
+
+O [Run #74](https://github.com/gventurasistemas/Buildra/actions/runs/51326525542) passou nos quatro jobs sobre `c72d723` e publicou os três artefatos. A fixture de seed PostgreSQL foi executada bilateralmente e passou. PostgreSQL ainda permanece parcial nas áreas não cobertas por fixtures específicas; não há promoção automática para GO de paridade.
