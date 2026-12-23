@@ -358,6 +358,42 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeRelationshipsFailureAndRecoveryAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-relationships-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_relationships\nprofile: p2829_relationships\nmodel-paths: [\"models\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_relationships:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            var parentPath = Path.Combine(fixture, "models", "customers.sql");
+            var childPath = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(parentPath, "select 1 as id\n");
+            await File.WriteAllTextAsync(childPath, "select 1 as customer_id union all select 2 as customer_id\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "schema.yml"), "version: 2\nmodels:\n  - name: orders\n    columns:\n      - name: customer_id\n        data_tests:\n          - relationships:\n              arguments:\n                to: ref('customers')\n                field: id\n");
+            Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var parent = new Model("customers", "models/customers.sql", new Relation("analytics", "customers"), Materialization.Table, "SELECT 1 AS id", []);
+            var child = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 1 AS customer_id UNION ALL SELECT 2 AS customer_id", []);
+            await adapter.MaterializeAsync(new CompiledModel(parent, parent.Sql, []), CancellationToken.None);
+            await adapter.MaterializeAsync(new CompiledModel(child, child.Sql, []), CancellationToken.None);
+            var relationship = new DataTest("customer_id", "relationships", RelatedModel: "customers", RelatedColumn: "id");
+            Assert.Equal(1, await adapter.CountFailuresAsync(child, relationship, CancellationToken.None));
+
+            await File.WriteAllTextAsync(childPath, "select 1 as customer_id union all select 1 as customer_id\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var repaired = child with { Sql = "SELECT 1 AS customer_id UNION ALL SELECT 1 AS customer_id" };
+            await adapter.MaterializeAsync(new CompiledModel(repaired, repaired.Sql, []), CancellationToken.None);
+            Assert.Equal(0, await adapter.CountFailuresAsync(repaired, relationship, CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeSingularFailureAndRecoveryAsync()
     {
         var options = RequireReferenceOptions();
