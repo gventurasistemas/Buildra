@@ -256,3 +256,7 @@ terminou com sucesso nos quatro jobs, com artefatos DuckDB, PostgreSQL e SQL
 Server publicados. A execução confirma a reprodutibilidade do gate corrigido,
 mas a matriz global continua parcial e não há promoção automática para GO de
 paridade.
+
+Próxima etapa priorizada: ampliar a fixture diferencial PostgreSQL além do
+`view` mínimo. As áreas de qualidade, incremental, seeds, snapshots, DAG e
+artefatos continuam sem evidência diferencial PostgreSQL específica.

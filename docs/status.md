@@ -2088,3 +2088,11 @@ PostgreSQL `sha256:665073d738e9919aa39ec289a0a2988e98e44f81f87a2434e9a00c1ae6530
 e SQL Server `sha256:b9f6e2ef8aaadde4303fce0bd0bdde5a3afaf1cd584b0983dff5e9f6b37b641c`.
 Isso confirma o gate corrigido e reprodutível; não promove a matriz global além
 das células explicitamente observadas.
+
+### Próximo bloqueio priorizado após o Run #60
+
+Com o gate completo verde, o primeiro bloqueio restante é ampliar a fixture
+diferencial PostgreSQL além do `view` mínimo. A célula atual continua `partial`:
+PostgreSQL não possui ainda execução diferencial bilateral para qualidade,
+incremental, seeds, snapshots, DAG e demais cenários. Nenhuma dessas áreas foi
+promovida por extrapolação do Run #60.
