@@ -215,3 +215,8 @@ evidência estreita; não há paridade global declarada.
 O Run #203 terminou com sucesso em 2/2 jobs, confirmando remotamente a fixture
 bilateral de teste singular com falha e recuperação. Esta é uma célula estreita;
 não há promoção de paridade global.
+### Run remoto #205 — pre-hook
+
+O Run #205 terminou com sucesso em 2/2 jobs e confirmou remotamente a fixture
+bilateral de `pre-hook` com marcador observável. Não há promoção de paridade
+global a partir dessa célula isolada.

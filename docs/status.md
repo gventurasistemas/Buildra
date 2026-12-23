@@ -2035,3 +2035,10 @@ O [Run #203](https://github.com/gventurasistemas/Buildra/actions/runs/5120614197
 executou o commit `ab44d27` com sucesso em 2m09s, com 2/2 jobs aprovados.
 Isso confirma remotamente a fixture DuckDB bilateral de teste singular com
 falha e recuperação. Hooks e demais cenários seguem sem evidência diferencial.
+### Run remoto #205 — pre-hook confirmado (22/12/2026)
+
+O [Run #205](https://github.com/gventurasistemas/Buildra/actions/runs/51207707129)
+executou o commit `c73a45e` com sucesso em 1m54s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `pre-hook` com marcador
+observável. A evidência permanece restrita à célula; a paridade global continua
+NO-GO.
