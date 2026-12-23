@@ -2108,3 +2108,7 @@ PostgreSQL e SQL Server foram executados bilateralmente. O bloqueio restante é
 ampliar PostgreSQL além de `view`/`orders_labeled`; qualidade, incremental,
 seeds, snapshots e DAG ainda requerem fixtures próprias. Estado: GO técnico
 preservado, NO-GO de paridade e NO-GO de release público.
+
+### Run remoto #65 — gate diferencial PostgreSQL corrigido (22/12/2026)
+
+O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) executou `a5705f1` com sucesso em 1m58s. Os quatro jobs passaram. Artefatos: DuckDB `sha256:96df2f70e96f2395d7ec8121bc15c722192306dee2293709ed013b84f7cc50bf`, PostgreSQL `sha256:a3d22b2eec308836245f21da1ca33ef0738c0267c3547ef49aae86b9e504b05d` e SQL Server `sha256:4274360a603f1297d8bbcc53aa46659eddbb5c4c29f6b8a9467b1cc2da1c81a7`. A célula de qualidade PostgreSQL permanece não-testada bilateralmente. Estado: GO técnico preservado, NO-GO de paridade global e NO-GO de release público.

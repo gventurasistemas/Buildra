@@ -265,3 +265,7 @@ artefatos continuam sem evidência diferencial PostgreSQL específica.
 O [Run #61](https://github.com/gventurasistemas/Buildra/actions/runs/51218810422)
 passou nos quatro jobs e publicou os três artefatos. A execução confirma o gate
 remoto reprodutível sobre `7baaf84`, sem promover células parciais por inferência.
+
+### Evidência adicional — Run #65
+
+O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) passou nos quatro jobs sobre `a5705f1` e publicou os três artefatos. A célula de qualidade PostgreSQL continua não-testada bilateralmente; não há promoção de paridade global.
