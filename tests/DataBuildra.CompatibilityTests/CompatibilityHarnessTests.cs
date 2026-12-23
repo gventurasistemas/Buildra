@@ -327,6 +327,37 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeAcceptedValuesFailureAndRecoveryAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-accepted-values-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_accepted_values\nprofile: p2829_accepted_values\nmodel-paths: [\"models\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_accepted_values:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            var modelPath = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(modelPath, "select 'ok' as state union all select 'bad' as state\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "schema.yml"), "version: 2\nmodels:\n  - name: orders\n    columns:\n      - name: state\n        data_tests:\n          - accepted_values:\n              arguments:\n                values: ['ok']\n");
+            Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 'ok' AS state UNION ALL SELECT 'bad' AS state", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            Assert.Equal(1, await adapter.CountFailuresAsync(model, new DataTest("state", "accepted_values", AcceptedValues: ["ok"]), CancellationToken.None));
+
+            await File.WriteAllTextAsync(modelPath, "select 'ok' as state union all select 'ok' as state\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var repaired = model with { Sql = "SELECT 'ok' AS state UNION ALL SELECT 'ok' AS state" };
+            await adapter.MaterializeAsync(new CompiledModel(repaired, repaired.Sql, []), CancellationToken.None);
+            Assert.Equal(0, await adapter.CountFailuresAsync(repaired, new DataTest("state", "accepted_values", AcceptedValues: ["ok"]), CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeSingularFailureAndRecoveryAsync()
     {
         var options = RequireReferenceOptions();
