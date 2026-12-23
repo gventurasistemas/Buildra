@@ -1960,6 +1960,24 @@ O registro local desta evidência foi commitado em `a2cb07e`; o push subsequente
 foi bloqueado por indisponibilidade de resolução de `github.com` neste ambiente.
 O commit precisa ser publicado antes de qualquer nova execução remota.
 
+### Run remoto #58 — gate pós-merge (22/12/2026)
+
+Após o merge do PR #12 no commit `4567b60`, o [Run #58](https://github.com/gventurasistemas/Buildra/actions/runs/51188003753)
+concluiu com `Success` no commit `bb7c28d`. Os quatro jobs (`unit`,
+`differential-duckdb`, `differential-postgresql` e `differential-sqlserver`)
+passaram. Artefatos preservados: DuckDB `sha256:1c9ccc80596b49d46bdcd588101cb2455ba37a75f33524d5a8a2e8a965949cc4`,
+PostgreSQL `sha256:94dc19f5a08ab46b93f1d3446163f4c16afd28018b188cf0500a06388cf4cb68`
+e SQL Server `sha256:e7102ad70f88bbf06da024de85de39ff250492ae603d0a987c253d4b9d7cc227`.
+Isso confirma o gate remoto pós-merge, mas não promove a matriz global além das
+células explicitamente auditadas.
+
+O ZIP `parity-duckdb-results` do Run #58 foi baixado e auditado. O `.trx` contém
+15 testes executados, 15 aprovados, 0 falhas e 0 não-executados, incluindo
+`ConfiguredDbtReferenceMatchesNativeTestFailureAndRecoveryAsync`, seed,
+snapshot, DAG, incremental e os comparadores de não-fabricação. A célula
+DuckDB de testes/recuperação passa neste escopo bilateral; a matriz global
+continua sem promoção.
+
 ### Run remoto #54 — reexecução reproduzível do gate (22/12/2026)
 
 O [Run #54](https://github.com/gventurasistemas/Buildra/actions/runs/51178699158)
@@ -1968,3 +1986,145 @@ reexecutou o mesmo commit do gate com status `Success`. Os quatro jobs (`unit`,
 concluíram com sucesso e os artefatos foram publicados. Esta execução confirma
 a reprodutibilidade do gate vigente, mas não amplia a matriz: seed/snapshot
 DuckDB continua `partial` e a decisão global permanece NO-GO.
+### Run remoto #195 — auditoria DuckDB concluída (22/12/2026)
+
+O [Run #195](https://github.com/gventurasistemas/Buildra/actions/runs/51198557240)
+executou o commit `86687a3` com sucesso. A matriz CI teve 2/2 jobs aprovados
+(Ubuntu e Windows), sem falhas. O artefato da auditoria DuckDB foi baixado e
+verificado com 15/15 testes aprovados, 0 falhas e 0 não-executados. O GO técnico
+P41.39 permanece preservado; a decisão continua **NO-GO de paridade** e
+**NO-GO de release**, pois a matriz global ainda contém células sem evidência
+bilateral completa.
+### Fixture DuckDB import/ref/DAG — execução bilateral local (22/12/2026)
+
+Com o ambiente oficial dbt OSS 2.0.11 configurado conforme
+`docs/REFERENCE_ENVIRONMENT.md`, o teste
+`ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync`
+passou localmente (1/1). A execução real cobriu os dois CLIs e as comparações
+de DAG, SQL, schema, rows e artefatos. A célula continua aguardando confirmação
+no workflow remoto antes de qualquer promoção documental da matriz.
+### Run remoto #197 — import/ref/DAG DuckDB confirmado (22/12/2026)
+
+O [Run #197](https://github.com/gventurasistemas/Buildra/actions/runs/51200635050)
+executou o commit `337e804` com sucesso em 3m01s, com 2/2 jobs da matriz CI
+(Ubuntu e Windows) aprovados. A fixture bilateral de importação/ref/DAG está
+confirmada remotamente; isso promove somente esta célula observada. O GO técnico
+P41.39 permanece preservado, enquanto a paridade global e o release continuam
+NO-GO por células ainda parciais ou não-testadas.
+### Fixture DuckDB projeto/alias/schema/this/macro — execução local (22/12/2026)
+
+Com dbt OSS 2.0.11 configurado, `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` passou (1/1). A execução bilateral cobriu parse, compile, run, SQL, schema, rows e hashes de entrada. A confirmação remota ainda é necessária antes da promoção da célula.
+### Runs remotos #198/#199 — confirmação de fixtures DuckDB (22/12/2026)
+
+Os Runs [#198](https://github.com/gventurasistemas/Buildra/actions/runs/51203500195)
+e [#199](https://github.com/gventurasistemas/Buildra/actions/runs/51203677762)
+concluíram com sucesso, ambos com 2/2 jobs CI aprovados. Isso confirma
+remotamente as evidências registradas nos commits `b45cab5` e `0e14736`,
+incluindo a fixture de projeto/alias/schema/`this`/macro-var. A promoção é
+restrita às células observadas; paridade global e release permanecem NO-GO.
+### Run remoto #201 — unique failure/recovery confirmado (22/12/2026)
+
+O [Run #201](https://github.com/gventurasistemas/Buildra/actions/runs/51204774965)
+executou o commit `3aae542` com sucesso em 2m12s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de falha e recuperação
+`unique`. A evidência é restrita a esta célula; hooks, testes singulares e
+outras estratégias continuam sem promoção.
+### Run remoto #203 — singular failure/recovery confirmado (22/12/2026)
+
+O [Run #203](https://github.com/gventurasistemas/Buildra/actions/runs/51206141973)
+executou o commit `ab44d27` com sucesso em 2m09s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de teste singular com
+falha e recuperação. Hooks e demais cenários seguem sem evidência diferencial.
+### Run remoto #205 — pre-hook confirmado (22/12/2026)
+
+O [Run #205](https://github.com/gventurasistemas/Buildra/actions/runs/51207707129)
+executou o commit `c73a45e` com sucesso em 1m54s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `pre-hook` com marcador
+observável. A evidência permanece restrita à célula; a paridade global continua
+NO-GO.
+### Run remoto #207 — post-hook confirmado (22/12/2026)
+
+O [Run #207](https://github.com/gventurasistemas/Buildra/actions/runs/51208536589)
+executou o commit `49672ea` com sucesso em 1m38s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `post-hook` com
+marcador observável. A evidência permanece restrita à célula; a paridade global
+continua NO-GO.
+### Run remoto #209 — store_failures confirmado (22/12/2026)
+
+O [Run #209](https://github.com/gventurasistemas/Buildra/actions/runs/51209331072)
+executou o commit `3a18499` com sucesso em 2m19s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `store_failures`,
+incluindo a falha `not_null` e a relação materializada `orders__not_null`.
+A evidência permanece restrita à célula observada; PostgreSQL e SQL Server não
+foram executados por este workflow e a paridade global continua NO-GO.
+### Run remoto #211 — accepted_values confirmado (22/12/2026)
+
+O [Run #211](https://github.com/gventurasistemas/Buildra/actions/runs/51212826277)
+executou o commit `ad901a6` com sucesso em 1m42s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `accepted_values`,
+incluindo falha observável e recuperação. A evidência permanece restrita à
+célula; a paridade global continua NO-GO.
+### Run remoto #213 — relationships confirmado (22/12/2026)
+
+O [Run #213](https://github.com/gventurasistemas/Buildra/actions/runs/51214575590)
+executou o commit `b43b2a5` com sucesso em 2m11s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `relationships`, com
+falha por chave ausente e recuperação. A evidência permanece restrita à célula;
+a paridade global continua NO-GO.
+### CI #215 — correção da fixture relationships validada (22/12/2026)
+
+O [CI #215](https://github.com/gventurasistemas/Buildra/actions/runs/51215857684)
+executou o commit `b3af674` com sucesso em 1m59s, com os 2/2 jobs de build
+aprovados. A correção limita-se ao schema da relação pai na fixture; o gate
+diferencial completo ainda precisa ser reexecutado sobre este commit.
+### Run remoto #60 — gate diferencial completo corrigido (22/12/2026)
+
+O [Run #60](https://github.com/gventurasistemas/Buildra/actions/runs/51216569520)
+executou o commit `0ec12e6` com sucesso em 2m08s. Os quatro jobs (`unit`,
+`differential-duckdb`, `differential-postgresql` e `differential-sqlserver`)
+passaram. Artefatos publicados e preservados: DuckDB
+`sha256:9583b0be49ab900d713187b405b8abbddb2586ce2cecf54a8a194efc1d8ca9cf`,
+PostgreSQL `sha256:665073d738e9919aa39ec289a0a2988e98e44f81f87a2434e9a00c1ae6530cd1`
+e SQL Server `sha256:b9f6e2ef8aaadde4303fce0bd0bdde5a3afaf1cd584b0983dff5e9f6b37b641c`.
+Isso confirma o gate corrigido e reprodutível; não promove a matriz global além
+das células explicitamente observadas.
+
+### Próximo bloqueio priorizado após o Run #60
+
+Com o gate completo verde, o primeiro bloqueio restante é ampliar a fixture
+diferencial PostgreSQL além do `view` mínimo. A célula atual continua `partial`:
+PostgreSQL não possui ainda execução diferencial bilateral para qualidade,
+incremental, seeds, snapshots, DAG e demais cenários. Nenhuma dessas áreas foi
+promovida por extrapolação do Run #60.
+### Run remoto #61 — gate diferencial completo após fixture PostgreSQL (22/12/2026)
+
+O [Run #61](https://github.com/gventurasistemas/Buildra/actions/runs/51218810422)
+executou o commit `7baaf84` em 2m07s com os quatro jobs aprovados: `unit`,
+`differential-duckdb`, `differential-postgresql` e `differential-sqlserver`.
+Artefatos preservados: DuckDB `sha256:00baaa52a1da0ed7bb27ed75d1b9f7938a8acb66130bb186e9d7f595bc372e94`,
+PostgreSQL `sha256:c481f097b937c1f1b07b667e6a45365c8b7d8c7a2eac1f4411bc7ea4c408cbe9`
+e SQL Server `sha256:0277ee15ad44c9317cc96674c6d73994772cd2faf6c5ba7292fdf50afb911842`.
+PostgreSQL e SQL Server foram executados bilateralmente. O bloqueio restante é
+ampliar PostgreSQL além de `view`/`orders_labeled`; qualidade, incremental,
+seeds, snapshots e DAG ainda requerem fixtures próprias. Estado: GO técnico
+preservado, NO-GO de paridade e NO-GO de release público.
+
+### Run remoto #66 — qualidade PostgreSQL bilateral (22/12/2026)
+
+O [Run #66](https://github.com/gventurasistemas/Buildra/actions/runs/51226314196) executou `45d3360` com os quatro jobs aprovados. Artefatos: DuckDB `sha256:4d01e5ded4d043755eef78ae6426204d36237c672db099e8e8dda2a738833f43`, PostgreSQL `sha256:e660661397f5ca77149a3d0dde77b2ca2ef2f1bc0363f33d6186530e19889363` e SQL Server `sha256:62545acb3cfbdb99dd96d004449cbb0ac690d3c5bab515f108f60c47b321cd87`. A célula `accepted_values` PostgreSQL foi executada bilateralmente e passou. A matriz global permanece parcial.
+
+### Run remoto #65 — gate diferencial PostgreSQL corrigido (22/12/2026)
+
+### Run remoto #67 — incremental PostgreSQL bilateral (22/12/2026)
+
+O [Run #67](https://github.com/gventurasistemas/Buildra/actions/runs/51226938924) executou `38bc9dd` com sucesso em 2m24s. Os quatro jobs passaram e os três artefatos foram publicados. A célula incremental PostgreSQL foi executada bilateralmente e passou. Próximo bloqueio: fixture diferencial PostgreSQL de seeds ou snapshots. Estado: GO técnico preservado, NO-GO de paridade global e NO-GO de release público.
+
+### Próxima etapa — fixture PostgreSQL de seed (22/12/2026)
+
+O commit `8d0a38f` adiciona `seeds/parity_seed.csv` e o modelo `seed_consumer`, além de incluir a tabela do seed nos snapshots bilateralmente. O build Release local passou com 0 avisos e 0 erros. A execução remota ainda não foi iniciada: `gh workflow run` foi bloqueado porque o GitHub CLI local não está autenticado. Portanto, PostgreSQL seed permanece `not-tested` até uma execução real no GitHub.
+
+O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) executou `a5705f1` com sucesso em 1m58s. Os quatro jobs passaram. Artefatos: DuckDB `sha256:96df2f70e96f2395d7ec8121bc15c722192306dee2293709ed013b84f7cc50bf`, PostgreSQL `sha256:a3d22b2eec308836245f21da1ca33ef0738c0267c3547ef49aae86b9e504b05d` e SQL Server `sha256:4274360a603f1297d8bbcc53aa46659eddbb5c4c29f6b8a9467b1cc2da1c81a7`. A célula de qualidade PostgreSQL permanece não-testada bilateralmente. Estado: GO técnico preservado, NO-GO de paridade global e NO-GO de release público.
+
+### Run remoto #74 — seed PostgreSQL bilateral (23/12/2026)
+
+O [Run #74](https://github.com/gventurasistemas/Buildra/actions/runs/51326525542) executou `c72d723` com sucesso em 1m53s. `unit`, `differential-duckdb`, `differential-postgresql` e `differential-sqlserver` passaram. Artefatos preservados: DuckDB `sha256:ee7d69445f9643207b26aea9f70067517ebc343bbab6a337949f3c0b64ba44aa`, PostgreSQL `sha256:fb46dabd3f13794949c120d2d6d8425a8293a098b076dda8918427b3dc960455` e SQL Server `sha256:ace82513a87a52b770e4945fe7b3b7062020bf60663125d351cec5b2f7c6bdf0`. A fixture de seed PostgreSQL foi executada bilateralmente e passou. Permanecem parciais as demais áreas PostgreSQL; estado: GO técnico, NO-GO de paridade global e NO-GO de release público.

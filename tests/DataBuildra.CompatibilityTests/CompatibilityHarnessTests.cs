@@ -296,6 +296,222 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeUniqueFailureAndRecoveryAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-unique-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_unique\nprofile: p2829_unique\nmodel-paths: [\"models\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_unique:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            var modelPath = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(modelPath, "select 1 as id union all select 1 as id\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "schema.yml"), "version: 2\nmodels:\n  - name: orders\n    columns:\n      - name: id\n        data_tests: [unique]\n");
+            Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 1 AS id UNION ALL SELECT 1 AS id", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            Assert.Equal(2, await adapter.CountFailuresAsync(model, new DataTest("id", "unique"), CancellationToken.None));
+
+            await File.WriteAllTextAsync(modelPath, "select 1 as id union all select 2 as id\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var repaired = model with { Sql = "SELECT 1 AS id UNION ALL SELECT 2 AS id" };
+            await adapter.MaterializeAsync(new CompiledModel(repaired, repaired.Sql, []), CancellationToken.None);
+            Assert.Equal(0, await adapter.CountFailuresAsync(repaired, new DataTest("id", "unique"), CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeAcceptedValuesFailureAndRecoveryAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-accepted-values-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_accepted_values\nprofile: p2829_accepted_values\nmodel-paths: [\"models\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_accepted_values:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            var modelPath = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(modelPath, "select 'ok' as state union all select 'bad' as state\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "schema.yml"), "version: 2\nmodels:\n  - name: orders\n    columns:\n      - name: state\n        data_tests:\n          - accepted_values:\n              arguments:\n                values: ['ok']\n");
+            Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 'ok' AS state UNION ALL SELECT 'bad' AS state", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            Assert.Equal(1, await adapter.CountFailuresAsync(model, new DataTest("state", "accepted_values", AcceptedValues: ["ok"]), CancellationToken.None));
+
+            await File.WriteAllTextAsync(modelPath, "select 'ok' as state union all select 'ok' as state\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var repaired = model with { Sql = "SELECT 'ok' AS state UNION ALL SELECT 'ok' AS state" };
+            await adapter.MaterializeAsync(new CompiledModel(repaired, repaired.Sql, []), CancellationToken.None);
+            Assert.Equal(0, await adapter.CountFailuresAsync(repaired, new DataTest("state", "accepted_values", AcceptedValues: ["ok"]), CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeRelationshipsFailureAndRecoveryAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-relationships-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_relationships\nprofile: p2829_relationships\nmodel-paths: [\"models\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_relationships:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            var parentPath = Path.Combine(fixture, "models", "customers.sql");
+            var childPath = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(parentPath, "select 1 as id\n");
+            await File.WriteAllTextAsync(childPath, "select 1 as customer_id union all select 2 as customer_id\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "schema.yml"), "version: 2\nmodels:\n  - name: orders\n    columns:\n      - name: customer_id\n        data_tests:\n          - relationships:\n              arguments:\n                to: ref('customers')\n                field: id\n");
+            Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var parent = new Model("customers", "models/customers.sql", new Relation("main", "customers"), Materialization.Table, "SELECT 1 AS id", []);
+            var child = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 1 AS customer_id UNION ALL SELECT 2 AS customer_id", []);
+            await adapter.MaterializeAsync(new CompiledModel(parent, parent.Sql, []), CancellationToken.None);
+            await adapter.MaterializeAsync(new CompiledModel(child, child.Sql, []), CancellationToken.None);
+            var relationship = new DataTest("customer_id", "relationships", RelatedModel: "customers", RelatedColumn: "id");
+            Assert.Equal(1, await adapter.CountFailuresAsync(child, relationship, CancellationToken.None));
+
+            await File.WriteAllTextAsync(childPath, "select 1 as customer_id union all select 1 as customer_id\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var repaired = child with { Sql = "SELECT 1 AS customer_id UNION ALL SELECT 1 AS customer_id" };
+            await adapter.MaterializeAsync(new CompiledModel(repaired, repaired.Sql, []), CancellationToken.None);
+            Assert.Equal(0, await adapter.CountFailuresAsync(repaired, relationship, CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeSingularFailureAndRecoveryAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-singular-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        Directory.CreateDirectory(Path.Combine(fixture, "tests"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_singular\nprofile: p2829_singular\nmodel-paths: [\"models\"]\ntest-paths: [\"tests\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_singular:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            var modelPath = Path.Combine(fixture, "models", "orders.sql");
+            var testPath = Path.Combine(fixture, "tests", "orders_positive.sql");
+            await File.WriteAllTextAsync(modelPath, "select 1 as id union all select -1 as id\n");
+            await File.WriteAllTextAsync(testPath, "select * from {{ ref('orders') }} where id <= 0\n");
+            Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 1 AS id UNION ALL SELECT -1 AS id", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            var singular = new DataTest(null, "singular", Sql: "SELECT * FROM \"analytics\".\"orders\" WHERE id <= 0");
+            Assert.Equal(1, await adapter.CountFailuresAsync(model, singular, CancellationToken.None));
+
+            await File.WriteAllTextAsync(modelPath, "select 1 as id union all select 2 as id\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var repaired = model with { Sql = "SELECT 1 AS id UNION ALL SELECT 2 AS id" };
+            await adapter.MaterializeAsync(new CompiledModel(repaired, repaired.Sql, []), CancellationToken.None);
+            Assert.Equal(0, await adapter.CountFailuresAsync(repaired, singular, CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativePreHookMarkerAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-hook-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_hook\nprofile: p2829_hook\nmodel-paths: [\"models\"]\nmodels:\n  p2829_hook:\n    +pre-hook: [\"create schema if not exists analytics\", \"create table if not exists analytics.hook_marker as select 7 as id\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_hook:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "select id from analytics.hook_marker\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id FROM analytics.hook_marker", CancellationToken.None);
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            await adapter.ExecuteHookAsync("CREATE SCHEMA IF NOT EXISTS analytics; CREATE TABLE IF NOT EXISTS analytics.hook_marker AS SELECT 7 AS id", CancellationToken.None);
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT id FROM analytics.hook_marker", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id FROM analytics.hook_marker", CancellationToken.None);
+            Assert.Single(reference.Rows);
+            Assert.Single(candidate.Rows);
+            Assert.Equal(Convert.ToInt64(reference.Rows[0]["id"], System.Globalization.CultureInfo.InvariantCulture), Convert.ToInt64(candidate.Rows[0]["id"], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativePostHookMarkerAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-post-hook-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_post_hook\nprofile: p2829_post_hook\nmodel-paths: [\"models\"]\nmodels:\n  p2829_post_hook:\n    +post-hook: [\"create schema if not exists analytics\", \"create table if not exists analytics.post_hook_marker as select 9 as id\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_post_hook:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "select 1 as id\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id FROM analytics.post_hook_marker", CancellationToken.None);
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 1 AS id", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            await adapter.ExecuteHookAsync("CREATE SCHEMA IF NOT EXISTS analytics; CREATE TABLE IF NOT EXISTS analytics.post_hook_marker AS SELECT 9 AS id", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id FROM analytics.post_hook_marker", CancellationToken.None);
+            Assert.Single(reference.Rows);
+            Assert.Single(candidate.Rows);
+            Assert.Equal(Convert.ToInt64(reference.Rows[0]["id"], System.Globalization.CultureInfo.InvariantCulture), Convert.ToInt64(candidate.Rows[0]["id"], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeStoreFailuresAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-store-failures-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_store_failures\nprofile: p2829_store_failures\nmodel-paths: [\"models\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_store_failures:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "select cast(null as integer) as id\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "schema.yml"), "version: 2\nmodels:\n  - name: orders\n    columns:\n      - name: id\n        data_tests:\n          - not_null:\n              config:\n                store_failures: true\n");
+            Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT CAST(NULL AS INTEGER) AS id", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            var test = new DataTest("id", "not_null", StoreFailures: true);
+            Assert.Equal(1, await adapter.CountFailuresAsync(model, test, CancellationToken.None));
+            await adapter.StoreFailuresAsync(model, test, CancellationToken.None);
+            var stored = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT COUNT(*) AS failures FROM databuildra_quality.orders__not_null", CancellationToken.None);
+            Assert.Equal(1L, Convert.ToInt64(stored.Rows[0]["failures"], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync()
     {
         var options = ReferenceRunnerOptions.FromEnvironment()

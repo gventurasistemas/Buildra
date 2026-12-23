@@ -72,6 +72,10 @@ The P28.29 seed fixture runs the same CSV through `dbt seed` and the native Duck
 
 The P28.29 snapshot fixture compares two check-strategy versions of one key in isolated DuckDB databases. It normalizes the distinct internal validity-column names and verifies the observable key, checksum and active-version multiset. Run #57 re-executed this bilateral fixture successfully. Generic/singular dbt tests and recovery behavior remain untested differentially.
 
+Run #58 is the post-merge differential gate (`bb7c28d`): all four jobs passed and the DuckDB, PostgreSQL and SQL Server result artifacts were preserved. This confirms reproducibility after integration; it does not convert the remaining partial cells into global parity.
+
+The downloaded DuckDB artifact from Run #58 contains a completed `.trx` with 15/15 compatibility tests passed, including the bilateral test-failure/recovery fixture. This closes that scoped DuckDB cell only; it does not claim broad adapter parity.
+
 The P28.29 negative-quality fixture compares a `not_null` failure and subsequent repair in dbt DuckDB and the native DuckDB quality adapter. The audited differential scope is dbt OSS 2.0.11 with DuckDB only; PostgreSQL and SQL Server are explicitly not executed and are not counted as equivalent.
 
 P28.30 re-ran the complete Release gate after the final compatibility and
@@ -178,3 +182,106 @@ em duas cargas, com exit code 0 e comparação final de schema/rows; artefatos e
 digests estão registrados em `docs/status.md`. Esta é uma aprovação de escopo,
 não paridade global: ainda existem células DuckDB parciais/not-tested e a
 decisão global permanece **NO-GO** para paridade e release.
+### Evidência remota — Run #195
+
+O [Run #195](https://github.com/gventurasistemas/Buildra/actions/runs/51198557240)
+do commit `86687a3` concluiu com sucesso em 2/2 jobs (Ubuntu e Windows).
+O artefato DuckDB auditado contém 15/15 testes aprovados. Isso valida apenas o
+escopo executado; não altera células que ainda não possuem execução bilateral.
+### Fixture DuckDB import/ref/DAG — execução bilateral local
+
+Com dbt OSS 2.0.11 configurado, `ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync` passou (1/1). A fixture executou referência e candidato reais e comparou DAG, SQL, schema, rows e hashes de artefatos. A evidência é restrita a esta célula e aguarda validação do workflow remoto; não constitui paridade global.
+### Run remoto #197 — confirmação da fixture import/ref/DAG
+
+O [Run #197](https://github.com/gventurasistemas/Buildra/actions/runs/51200635050)
+do commit `337e804` terminou com sucesso em 2/2 jobs (Ubuntu e Windows),
+confirmando remotamente a fixture bilateral DuckDB de importação/ref/DAG. A
+evidência permanece restrita à célula observada e não constitui paridade global.
+### Fixture DuckDB projeto/alias/schema/this/macro — evidência local
+
+O teste `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` passou (1/1) com referência dbt OSS 2.0.11 e candidato DataBuildra reais. A evidência é restrita à célula e aguarda confirmação no CI remoto.
+### Runs remotos #198/#199
+
+Os Runs #198 e #199 terminaram com sucesso em 2/2 jobs cada, confirmando
+remotamente as fixtures DuckDB de import/ref/DAG e de projeto/alias/schema/
+`this`/macro-var. A evidência continua restrita a essas células.
+### Run remoto #201 — unique failure/recovery
+
+O Run #201 terminou com sucesso em 2/2 jobs e confirmou a execução bilateral
+da fixture `unique` com falha e recuperação. Esta célula permanece uma
+evidência estreita; não há paridade global declarada.
+### Run remoto #203 — singular failure/recovery
+
+O Run #203 terminou com sucesso em 2/2 jobs, confirmando remotamente a fixture
+bilateral de teste singular com falha e recuperação. Esta é uma célula estreita;
+não há promoção de paridade global.
+### Run remoto #205 — pre-hook
+
+O Run #205 terminou com sucesso em 2/2 jobs e confirmou remotamente a fixture
+bilateral de `pre-hook` com marcador observável. Não há promoção de paridade
+global a partir dessa célula isolada.
+### Run remoto #207 — post-hook
+
+O Run #207 terminou com sucesso em 2/2 jobs e confirmou remotamente a fixture
+bilateral de `post-hook` com marcador observável. Não há promoção de paridade
+global a partir dessa célula isolada.
+### Run remoto #209 — store_failures
+
+O [Run #209](https://github.com/gventurasistemas/Buildra/actions/runs/51209331072)
+terminou com sucesso em 2/2 jobs, confirmando remotamente a fixture bilateral
+DuckDB de `store_failures` com materialização observável em
+`databuildra_quality.orders__not_null`. Esta evidência é restrita à célula;
+PostgreSQL e SQL Server permanecem sem execução diferencial correspondente.
+### Run remoto #211 — accepted_values
+
+O [Run #211](https://github.com/gventurasistemas/Buildra/actions/runs/51212826277)
+terminou com sucesso em 2/2 jobs, confirmando a fixture bilateral DuckDB de
+`accepted_values` com falha e recuperação. Esta evidência é restrita à célula;
+não há promoção de paridade global.
+### Run remoto #213 — relationships
+
+O [Run #213](https://github.com/gventurasistemas/Buildra/actions/runs/51214575590)
+terminou com sucesso em 2/2 jobs, confirmando a fixture bilateral DuckDB de
+`relationships` com falha e recuperação. Esta evidência é restrita à célula;
+não há promoção de paridade global.
+### CI #215 — correção da fixture relationships
+
+O CI #215 terminou com sucesso nos 2 jobs de build após a correção do schema da
+relação pai. Isso valida a compilação/testes da fixture, mas o gate diferencial
+completo ainda deve ser executado sobre o commit corrigido.
+### Run remoto #60 — gate diferencial completo corrigido
+
+O [Run #60](https://github.com/gventurasistemas/Buildra/actions/runs/51216569520)
+terminou com sucesso nos quatro jobs, com artefatos DuckDB, PostgreSQL e SQL
+Server publicados. A execução confirma a reprodutibilidade do gate corrigido,
+mas a matriz global continua parcial e não há promoção automática para GO de
+paridade.
+
+Próxima etapa priorizada: ampliar a fixture diferencial PostgreSQL além do
+`view` mínimo. As áreas de qualidade, incremental, seeds, snapshots, DAG e
+artefatos continuam sem evidência diferencial PostgreSQL específica.
+### Evidência adicional — Run #61
+
+O [Run #61](https://github.com/gventurasistemas/Buildra/actions/runs/51218810422)
+passou nos quatro jobs e publicou os três artefatos. A execução confirma o gate
+remoto reprodutível sobre `7baaf84`, sem promover células parciais por inferência.
+
+### Evidência adicional — Run #66
+
+O [Run #66](https://github.com/gventurasistemas/Buildra/actions/runs/51226314196) passou nos quatro jobs sobre `45d3360` e publicou os três artefatos. A célula PostgreSQL `accepted_values` agora tem execução bilateral real e está `passed`; as demais células PostgreSQL continuam parciais ou não-testadas.
+
+### Evidência adicional — Run #65
+
+### Evidência adicional — Run #67
+
+O [Run #67](https://github.com/gventurasistemas/Buildra/actions/runs/51226938924) passou nos quatro jobs sobre `38bc9dd` e publicou os três artefatos. A fixture `orders_incremental` foi executada bilateralmente em PostgreSQL e passou; as demais células continuam sem promoção por falta de evidência específica.
+
+### Próxima célula — PostgreSQL seed
+
+O commit `8d0a38f` versiona um CSV de seed e um modelo consumidor, com captura nos snapshots de referência e candidato. O build local passou, mas a execução remota aguarda autenticação do GitHub CLI; a célula permanece `not-tested` até o gate bilateral concluir.
+
+O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) passou nos quatro jobs sobre `a5705f1` e publicou os três artefatos. A célula de qualidade PostgreSQL continua não-testada bilateralmente; não há promoção de paridade global.
+
+### Evidência adicional — Run #74
+
+O [Run #74](https://github.com/gventurasistemas/Buildra/actions/runs/51326525542) passou nos quatro jobs sobre `c72d723` e publicou os três artefatos. A fixture de seed PostgreSQL foi executada bilateralmente e passou. PostgreSQL ainda permanece parcial nas áreas não cobertas por fixtures específicas; não há promoção automática para GO de paridade.
