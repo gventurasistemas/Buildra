@@ -2096,3 +2096,15 @@ diferencial PostgreSQL além do `view` mínimo. A célula atual continua `partia
 PostgreSQL não possui ainda execução diferencial bilateral para qualidade,
 incremental, seeds, snapshots, DAG e demais cenários. Nenhuma dessas áreas foi
 promovida por extrapolação do Run #60.
+### Run remoto #61 — gate diferencial completo após fixture PostgreSQL (22/12/2026)
+
+O [Run #61](https://github.com/gventurasistemas/Buildra/actions/runs/51218810422)
+executou o commit `7baaf84` em 2m07s com os quatro jobs aprovados: `unit`,
+`differential-duckdb`, `differential-postgresql` e `differential-sqlserver`.
+Artefatos preservados: DuckDB `sha256:00baaa52a1da0ed7bb27ed75d1b9f7938a8acb66130bb186e9d7f595bc372e94`,
+PostgreSQL `sha256:c481f097b937c1f1b07b667e6a45365c8b7d8c7a2eac1f4411bc7ea4c408cbe9`
+e SQL Server `sha256:0277ee15ad44c9317cc96674c6d73994772cd2faf6c5ba7292fdf50afb911842`.
+PostgreSQL e SQL Server foram executados bilateralmente. O bloqueio restante é
+ampliar PostgreSQL além de `view`/`orders_labeled`; qualidade, incremental,
+seeds, snapshots e DAG ainda requerem fixtures próprias. Estado: GO técnico
+preservado, NO-GO de paridade e NO-GO de release público.

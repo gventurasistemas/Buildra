@@ -260,3 +260,8 @@ paridade.
 Próxima etapa priorizada: ampliar a fixture diferencial PostgreSQL além do
 `view` mínimo. As áreas de qualidade, incremental, seeds, snapshots, DAG e
 artefatos continuam sem evidência diferencial PostgreSQL específica.
+### Evidência adicional — Run #61
+
+O [Run #61](https://github.com/gventurasistemas/Buildra/actions/runs/51218810422)
+passou nos quatro jobs e publicou os três artefatos. A execução confirma o gate
+remoto reprodutível sobre `7baaf84`, sem promover células parciais por inferência.
