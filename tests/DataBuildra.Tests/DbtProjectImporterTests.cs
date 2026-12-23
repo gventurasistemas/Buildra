@@ -58,6 +58,21 @@ public sealed class DbtProjectImporterTests
         Assert.Equal("dbt DuckDB path escapes the project directory.", error.Message);
     }
 
+    [Fact]
+    public void ImportsExecutableSnapshotDefinition()
+    {
+        using var fixture = new DbtFixture();
+        File.WriteAllText(Path.Combine(fixture.Root, "snapshots/orders.sql"), "{% snapshot orders %}\n{{ config(target_schema='snapshots', unique_key='id', strategy='timestamp', updated_at='updated_at') }}\nselect id, updated_at from raw.orders\n{% endsnapshot %}");
+
+        var imported = DbtProjectImporter.Import(fixture.Root);
+        var snapshot = Assert.Single(imported.Snapshots);
+        Assert.Equal("orders", snapshot.Name);
+        Assert.Equal("id", snapshot.UniqueKey);
+        Assert.Equal("timestamp", snapshot.Strategy);
+        Assert.Equal("updated_at", snapshot.ChangeColumn);
+        Assert.Contains("select id, updated_at", snapshot.SourceSql, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData("postgres", "postgres", "Host=localhost;Port=1433;Database=warehouse;Username=alice;Password=secret;Search Path=analytics")]
     [InlineData("sqlserver", "sqlserver", "Server=localhost,1433;Database=warehouse;User ID=alice;Password=secret;Encrypt=True;TrustServerCertificate=False")]

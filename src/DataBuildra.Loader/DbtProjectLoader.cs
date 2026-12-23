@@ -30,7 +30,15 @@ public static class DbtProjectLoader
         var modelEntries = EnumerateSql(imported).Select(path => CreateModel(imported, schema, modelMetadata, path)).ToArray();
         var models = modelEntries.Select(entry => entry.Model).ToArray();
         if (models.Length == 0) throw new BuildException("No SQL models found in supported dbt model paths.");
-        var project = new Project(Identifier.Require(imported.Name), imported.Root, Identifier.Require(imported.Profile), models, sourceRelations);
+        var snapshots = imported.Snapshots.ToDictionary(snapshot => snapshot.Name, snapshot => new SnapshotDefinition(
+            snapshot.Name,
+            new Relation(Identifier.Require(snapshot.TargetSchema ?? schema), snapshot.Name),
+            snapshot.SourceSql,
+            snapshot.UniqueKey,
+            snapshot.Strategy.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ? snapshot.ChangeColumn : snapshot.ChangeColumn,
+            snapshot.Strategy.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ? SnapshotStrategy.Timestamp : SnapshotStrategy.Check,
+            SnapshotDeletePolicy.Ignore), StringComparer.OrdinalIgnoreCase);
+        var project = new Project(Identifier.Require(imported.Name), imported.Root, Identifier.Require(imported.Profile), models, sourceRelations, SnapshotDefinitions: snapshots);
         var connection = adapter == "duckdb" ? BuildDuckDbConnection(imported.Root, target.Path!) : BuildServerConnection(target, adapter, allowedEnvironmentVariables);
         var macros = LoadMacros(imported);
         var compilation = new DbtJinjaCompilationOptions(imported.Vars, allowedEnvironmentVariables, macros: macros,

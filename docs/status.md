@@ -2128,3 +2128,21 @@ O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080
 ### Run remoto #74 — seed PostgreSQL bilateral (23/12/2026)
 
 O [Run #74](https://github.com/gventurasistemas/Buildra/actions/runs/51326525542) executou `c72d723` com sucesso em 1m53s. `unit`, `differential-duckdb`, `differential-postgresql` e `differential-sqlserver` passaram. Artefatos preservados: DuckDB `sha256:ee7d69445f9643207b26aea9f70067517ebc343bbab6a337949f3c0b64ba44aa`, PostgreSQL `sha256:fb46dabd3f13794949c120d2d6d8425a8293a098b076dda8918427b3dc960455` e SQL Server `sha256:ace82513a87a52b770e4945fe7b3b7062020bf60663125d351cec5b2f7c6bdf0`. A fixture de seed PostgreSQL foi executada bilateralmente e passou. Permanecem parciais as demais áreas PostgreSQL; estado: GO técnico, NO-GO de paridade global e NO-GO de release público.
+
+### Próxima etapa — importação de snapshots dbt (23/12/2026)
+
+Na branch `feat/postgres-snapshot-parity-fixture`, o importador passou a ler blocos
+dbt `{% snapshot %}` com `config(unique_key, strategy, updated_at, target_schema)`
+e convertê-los para `SnapshotDefinition`. O teste `DbtProjectImporterTests` passou
+com 7 casos; o build Release passou com 0 avisos e 0 erros. Ainda não há execução
+bilateral nem artefato remoto: o workflow diferencial permanece pendente de integrar
+`dbt snapshot` e o comando candidato, portanto a célula PostgreSQL snapshot continua
+`not-tested`.
+
+### Integração preparada — snapshot PostgreSQL bilateral (23/12/2026)
+
+O fixture PostgreSQL agora contém `snapshots/orders_snapshot.sql`; o workflow chama
+`dbt snapshot` na referência e `databuildra snapshot` no candidato e inclui
+`orders_snapshot` nos snapshots JSON comparáveis. Build Release e os 7 testes do
+importador passaram localmente. A execução GitHub ainda não foi feita nesta branch;
+logo a célula permanece `not-tested` até o gate remoto publicar os artefatos.

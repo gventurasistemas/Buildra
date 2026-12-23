@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 using DataBuildra.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -30,6 +31,7 @@ public static class DbtProjectImporter
         var tests = sources.SelectMany(source => source.Tables).SelectMany(table => table.Tests)
             .Concat(models.SelectMany(model => model.Tests)).ToImmutableArray();
         var configurations = ImportConfigurations(project);
+        var snapshots = ImportSnapshots(root, StringList(project, "snapshot-paths", "snapshots"));
 
         return new DbtImportedProject(
             root,
@@ -47,7 +49,38 @@ public static class DbtProjectImporter
             models,
             tests,
             configurations,
-            propertyFiles);
+            propertyFiles,
+            snapshots);
+    }
+
+    private static ImmutableArray<DbtImportedSnapshot> ImportSnapshots(string root, ImmutableArray<string> paths)
+    {
+        var result = ImmutableArray.CreateBuilder<DbtImportedSnapshot>();
+        foreach (var relative in paths)
+        {
+            var directory = Path.GetFullPath(Path.Combine(root, relative));
+            if (!directory.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(directory)) continue;
+            foreach (var path in Directory.EnumerateFiles(directory, "*.sql", SearchOption.AllDirectories).OrderBy(path => path, StringComparer.Ordinal))
+            {
+                var text = File.ReadAllText(path);
+                var match = Regex.Match(text, @"\{%\s*snapshot\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*%\}(?<body>.*?)\{%\s*endsnapshot\s*%\}", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+                if (!match.Success) throw new BuildException($"Invalid dbt snapshot file: {Path.GetFileName(path)}");
+                var body = match.Groups["body"].Value;
+                var config = Regex.Match(body, @"config\s*\((?<args>.*?)\)", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+                if (!config.Success) continue;
+                var args = config.Groups["args"].Value;
+                string Arg(string key, bool required = true)
+                {
+                    var found = Regex.Match(args, $"\\b{key}\\s*=\\s*['\\\"](?<value>[^'\\\"]+)['\\\"]", RegexOptions.IgnoreCase);
+                    if (found.Success) return found.Groups["value"].Value;
+                    if (required) throw new BuildException($"dbt snapshot '{match.Groups["name"].Value}' requires '{key}'.");
+                    return "";
+                }
+                var sql = Regex.Replace(body, @"config\s*\((?<args>.*?)\)", "", RegexOptions.Singleline | RegexOptions.IgnoreCase).Trim();
+                result.Add(new DbtImportedSnapshot(match.Groups["name"].Value, sql, Arg("unique_key"), Arg("strategy"), Arg("updated_at", false) is { Length: > 0 } updated ? updated : "updated_at", Arg("target_schema", false)));
+            }
+        }
+        return result.ToImmutable();
     }
 
     private static DbtImportedTarget ImportTarget(string root, string profile, string? requestedTarget)
@@ -209,7 +242,7 @@ public static class DbtProjectImporter
     }, StringComparer.Ordinal);
 }
 
-public sealed record DbtImportedProject(string Root, string Name, string Profile, DbtImportedTarget Target, ImmutableArray<string> ModelPaths, ImmutableArray<string> SeedPaths, ImmutableArray<string> MacroPaths, ImmutableArray<string> SnapshotPaths, ImmutableArray<string> TestPaths, ImmutableDictionary<string, string> Vars, ImmutableArray<string> Tags, ImmutableArray<DbtImportedSource> Sources, ImmutableArray<DbtImportedModel> Models, ImmutableArray<DbtImportedTest> Tests, ImmutableArray<DbtImportedResourceConfig> Configurations, ImmutableArray<string> PropertyFiles);
+public sealed record DbtImportedProject(string Root, string Name, string Profile, DbtImportedTarget Target, ImmutableArray<string> ModelPaths, ImmutableArray<string> SeedPaths, ImmutableArray<string> MacroPaths, ImmutableArray<string> SnapshotPaths, ImmutableArray<string> TestPaths, ImmutableDictionary<string, string> Vars, ImmutableArray<string> Tags, ImmutableArray<DbtImportedSource> Sources, ImmutableArray<DbtImportedModel> Models, ImmutableArray<DbtImportedTest> Tests, ImmutableArray<DbtImportedResourceConfig> Configurations, ImmutableArray<string> PropertyFiles, ImmutableArray<DbtImportedSnapshot> Snapshots);
 public sealed record DbtImportedTarget(string Name, string Type, string? Schema, string? Database, string? Path, ImmutableDictionary<string, string> Settings);
 public sealed record DbtImportedSource(string Name, string? Schema, ImmutableArray<string> Tags, ImmutableArray<DbtImportedSourceTable> Tables);
 public sealed record DbtImportedSourceTable(string Name, ImmutableArray<DbtImportedTest> Tests);
@@ -217,3 +250,4 @@ public sealed record DbtImportedModel(string Name, ImmutableArray<string> Tags, 
 public sealed record DbtImportedColumn(string Name, ImmutableArray<DbtImportedTest> Tests);
 public sealed record DbtImportedTest(string Name, ImmutableDictionary<string, string> Arguments);
 public sealed record DbtImportedResourceConfig(string Path, ImmutableDictionary<string, string> Settings);
+public sealed record DbtImportedSnapshot(string Name, string SourceSql, string UniqueKey, string Strategy, string ChangeColumn, string? TargetSchema);
