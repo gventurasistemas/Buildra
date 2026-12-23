@@ -100,6 +100,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-reference --no-send-anonymous-usage-stats --log-level error
+          dbt test --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-test-reference --no-send-anonymous-usage-stats --log-level error
       - name: Snapshot PostgreSQL schema and rows
         shell: bash
         run: |
@@ -111,7 +112,9 @@ jobs:
           DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
       - name: Execute PostgreSQL candidate
         shell: pwsh
-        run: dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
+        run: |
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --apply --log-format json
       - name: Snapshot PostgreSQL candidate
         shell: bash
         run: |
