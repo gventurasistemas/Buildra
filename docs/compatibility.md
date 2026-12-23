@@ -225,3 +225,10 @@ global a partir dessa célula isolada.
 O Run #207 terminou com sucesso em 2/2 jobs e confirmou remotamente a fixture
 bilateral de `post-hook` com marcador observável. Não há promoção de paridade
 global a partir dessa célula isolada.
+### Run remoto #209 — store_failures
+
+O [Run #209](https://github.com/gventurasistemas/Buildra/actions/runs/51209331072)
+terminou com sucesso em 2/2 jobs, confirmando remotamente a fixture bilateral
+DuckDB de `store_failures` com materialização observável em
+`databuildra_quality.orders__not_null`. Esta evidência é restrita à célula;
+PostgreSQL e SQL Server permanecem sem execução diferencial correspondente.
