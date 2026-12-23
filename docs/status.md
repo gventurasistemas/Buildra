@@ -2184,3 +2184,141 @@ PostgreSQL falhou novamente no passo `Execute PostgreSQL candidate`, durante o
 `snapshot:orders_snapshot`. A mudança para `timestamp` não eliminou a
 `PostgresException`; não há artefato PostgreSQL bilateral e a célula permanece
 `not-tested`.
+
+### Plano de retomada e evidência do Run #90 (23/12/2026)
+
+O [Run #90](https://github.com/gventurasistemas/Buildra/actions/runs/51426859309)
+executou `2c3c7cc`: `unit`, DuckDB e SQL Server passaram; PostgreSQL falhou em
+`Execute PostgreSQL candidate`. Foram publicados os três artefatos, inclusive
+`parity-postgresql-results` (SHA-256 `89e5f5133aed4659790587c93be5e898a88fb35ca9182e95bae22878d9bc5256`).
+Sua publicação não comprova comparação bilateral bem-sucedida. Corrige-se, assim,
+qualquer leitura anterior de que a ausência de comparação implica ausência de
+artefato: o conteúdo e o resultado da comparação ainda precisam ser auditados.
+O diagnóstico de ordenação do Run #84 é hipótese, não causa comprovada; o log
+do Run #85 apontou falha anterior no seed. O PDF anteriormente solicitado em
+`output/pdf/go-readiness-gaps-and-acceptance.pdf` não foi encontrado neste workspace.
+
+Criado `output/pdf/plano-prompts-paridade-release-go.pdf`, com fonte editável em
+`docs/PLANO_PROMPTS_PARIDADE_GO.md`. Próxima etapa: Prompt 1, diagnosticar o
+snapshot PostgreSQL e validar o harness bilateral. Preservados GO técnico P41.39,
+NO-GO de paridade e NO-GO de release público.
+
+### Prompt 1 — diagnóstico local do snapshot PostgreSQL (23/12/2026)
+
+Estado: **Em andamento; aceite ainda não concedido**. O estado remoto mais
+recente consultado foi o Run #90, commit `2c3c7cc`, com `unit`, DuckDB e SQL
+Server aprovados e `differential-postgresql` falhando no passo `Execute
+PostgreSQL candidate`. O artefato PostgreSQL foi publicado, mas o download
+anônimo retornou HTTP 401 e os logs do job retornaram HTTP 403; sua presença
+não foi contada como comparação bilateral.
+
+Reprodução local em PostgreSQL 17.12 descartável confirmou a causa: o
+importador removia `config(...)` mas deixava `{{  }}` no `SourceSql` do
+snapshot. A primeira instrução falhava em `CREATE TABLE ... AS SELECT` com
+`syntax error at or near "{"` (classe SQLSTATE 42601). O log preservou a
+instrução sem credenciais.
+
+Correções: o importador remove o bloco completo `{{ config(...) }}`; regressões
+exigem SQL sem template residual; a fixture usa `updated_at` e uma segunda
+carga com mudança; o comparador exige `orders_snapshot` e compara chave,
+valor e estado ativo/histórico; o workflow remove o seletor inválido e a
+injeção manual de `parity_seed`; o CLI expõe SQLSTATE e texto seguro para
+`PostgresException` direta.
+
+Evidência local: build Release passou com 0 avisos/0 erros, o filtro
+`DbtProjectImporterTests` passou 8/8 e `git diff --check` passou. No candidato,
+seed/run/snapshot da primeira carga retornaram 0, e a segunda run/snapshot
+retornou 0; a história observada teve uma versão inativa
+`2026-12-23T00:00:00+00:00` e uma ativa `2026-12-23T01:00:00+00:00`.
+
+Limite: o dbt PostgreSQL fixado não está disponível localmente; Python 3.14
+não instalou `psycopg2-binary==2.9.10` por ausência de wheel compatível e não
+há Python 3.11 instalado. Não houve comparação local dos dois motores nem
+promoção da célula. `gh auth status` confirmou ausência de login, portanto o
+gate remoto ainda não pode ser disparado. A célula PostgreSQL snapshot
+permanece `not-tested`; o estado continua **GO técnico P41.39 histórico,
+NO-GO de paridade e NO-GO de release público**.
+
+Próxima etapa: obter o ambiente fixado/autorização de CI, executar o gate
+remoto e auditar `status.json`, logs, schema, rows, histórico e digests.
+
+### Prompt 1 — proteção contra falso `passed` (23/12/2026)
+
+O comparador diferencial agora valida a existência dos snapshots antes de
+executar qualquer motor. A execução negativa com ambos os snapshots ausentes
+retornou exit code `2` e gravou `status=not-tested`, com `reference_exit` e
+`candidate_exit` nulos e motivo `Schema/row snapshots are required.`; não
+houve possibilidade de `passed` por artefato ausente.
+
+Após essa alteração, `dotnet build DataBuildra.slnx --configuration Release
+--no-restore --warnaserror -p:NuGetAudit=false -m:1` passou com 0 avisos/0
+erros, o filtro `DbtProjectImporterTests` passou 8/8 e `git diff --check`
+passou. O Prompt 1 ainda não está aceito: não existe execução local dos dois
+motores com a referência dbt fixada nem gate remoto sobre estas alterações.
+`gh auth status` continua retornando ausência de login. A célula PostgreSQL
+snapshot permanece `not-tested`; GO técnico P41.39 histórico, NO-GO de
+paridade e NO-GO de release público permanecem inalterados.
+
+Próxima ação: disponibilizar autenticação/runner para executar o workflow na
+branch existente, auditar os quatro jobs e preservar o artefato bilateral.
+
+### Prompt 1 — evidência bilateral local da correção (23/12/2026)
+
+Foi executada uma comparação real em PostgreSQL 17.12 descartável, com
+referência `dbt-core==1.8.2` + `dbt-postgres==1.8.2` em container Python 3.11
+e candidato DataBuildra no mesmo banco, em schemas isolados
+`reference_pg`/`candidate_pg`. Primeira carga: seed, run, snapshot e test
+retornaram exit code 0 nos dois motores. Segunda carga: o SQL de `orders` foi
+alterado de `2026-12-23T00:00:00Z` para `2026-12-23T01:00:00Z`; somente
+`orders` foi selecionado nos dois lados, e run/snapshot/test retornaram 0.
+
+O primeiro replay completo revelou uma divergência real: o incremental nativo
+ficou com duas linhas porque a segunda execução de todos os modelos usava
+append, enquanto dbt permaneceu com uma. Isso não foi normalizado. O workflow
+foi corrigido para selecionar somente `orders` no segundo ciclo, e a execução
+em banco limpo foi repetida.
+
+Comparação final verificável passou em schema (nome, tipo e nulabilidade),
+rows de `orders`, histórico de `orders_snapshot`, `orders_labeled`,
+`orders_incremental` e `parity_seed`. O histórico em ambos os lados foi
+`id=1` com a versão 00:00 inativa e a versão 01:00 ativa. Os snapshots
+normalizados locais têm o mesmo SHA-256
+`22CF3F4438A8573494C252090783FA7E53A2353299D5CC6E1A51C7F7A535BB90`.
+
+Essa é evidência diferencial local bilateral da célula, não é ainda aceite do
+Prompt 1 nem GO de paridade: o gate remoto não foi executado sobre as
+alterações locais, a branch continua sem commit novo e `gh auth status`
+permanece sem autenticação. A célula passa de `not-tested` para **partial**
+no escopo local observado, sem promoção a `passed` remoto. GO técnico P41.39
+histórico, NO-GO de paridade global e NO-GO de release público permanecem.
+
+Próxima ação: autenticar o runner, executar o workflow remoto com o segundo
+ciclo seletivo e auditar o `status.json` e os artefatos publicados. Se o gate
+remoto reproduzir a comparação, reavaliar o aceite do Prompt 1; caso contrário,
+registrar a falha e permanecer nesta etapa.
+
+### Retomada do Prompt 1 — checagem de bloqueio (23/12/2026)
+
+`git fetch --all --prune` confirmou que a branch continua alinhada ao remoto
+em `2c3c7cc`, com as alterações locais preservadas. `gh auth status` continua
+retornando ausência de login; não há novo run remoto para auditar. A evidência
+bilateral local permanece `partial`, o Prompt 1 não é promovido a concluído e
+o próximo passo continua sendo executar o gate remoto autenticado. Nenhuma
+alteração foi feita em `../dbt-main`, nenhum commit/tag/release foi criado.
+
+### Validação adicional — suíte completa local (23/12/2026)
+
+Foi executado `dotnet test DataBuildra.slnx --configuration Release
+--no-build --no-restore --logger 'console;verbosity=minimal'`. Resultado:
+`DataBuildra.Tests` teve 272 aprovados e 12 falhas, todas por ausência de
+`DATABUILDRA_POSTGRES_TEST_CONNECTION` nas suítes físicas PostgreSQL,
+Scheduler e Worker. `DataBuildra.CompatibilityTests` teve 7 aprovados e 15
+falhas porque o ambiente fixado dbt/MiniJinja não estava configurado. As
+suítes sem esse pré-requisito passaram: `DataBuildra.Jinja.Dbt.Tests` 16/16 e
+`DataBuildra.Jinja.Tests` 79/79.
+
+Essas falhas são bloqueios de infraestrutura reproduzíveis, não foram
+convertidas em sucesso nem usadas para promover paridade. A evidência
+bilateral local específica do snapshot PostgreSQL permanece `partial`; o
+Prompt 1 continua aguardando o gate remoto autenticado e suas referências
+configuradas.

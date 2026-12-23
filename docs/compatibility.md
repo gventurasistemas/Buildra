@@ -285,3 +285,44 @@ O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080
 ### Evidência adicional — Run #74
 
 O [Run #74](https://github.com/gventurasistemas/Buildra/actions/runs/51326525542) passou nos quatro jobs sobre `c72d723` e publicou os três artefatos. A fixture de seed PostgreSQL foi executada bilateralmente e passou. PostgreSQL ainda permanece parcial nas áreas não cobertas por fixtures específicas; não há promoção automática para GO de paridade.
+
+### Prompt 1 diagnostic update — PostgreSQL snapshot (23/12/2026)
+
+The latest remote Run #90 failed in `Execute PostgreSQL candidate`; its
+published PostgreSQL artifact was not treated as evidence because anonymous
+artifact download returned 401 and job-log download returned 403. A local
+PostgreSQL 17.12 disposable reproduction proved that the imported snapshot
+SQL retained `{{  }}` after `config(...)` removal, producing a syntax error
+near `{` (SQLSTATE class 42601). The importer and regression tests now remove
+the complete config block. The PostgreSQL fixture and comparator now require
+and compare a two-load snapshot history using key, change value and active
+state. This is local candidate evidence only: the fixed dbt reference could
+not be installed under the available Python 3.14, and no remote rerun has
+occurred. Therefore the PostgreSQL snapshot differential cell remains
+unaccepted for the remote gate; no native result is converted into
+differential evidence. The later local bilateral replay below supersedes the
+earlier local `not-tested` description only for the observed scenario.
+
+The comparator also has a verified negative path: when either required
+snapshot is absent it exits with code 2 and writes `status=not-tested` before
+running either engine. This prevents an uploaded or partial artifact from
+being promoted to `passed`. The remote PostgreSQL snapshot cell remains
+unaccepted until the fixed dbt reference and the remote bilateral gate execute
+on the corrected branch.
+
+### Local bilateral replay after Prompt 1 fix
+
+The corrected fixture was executed against PostgreSQL 17.12 with dbt Core
+1.8.2/dbt-postgres 1.8.2 and DataBuildra in isolated `reference_pg` and
+`candidate_pg` schemas. Both engines returned exit code 0 for seed, run,
+snapshot and test on the first load. After changing `orders.updated_at`, both
+selected only `orders` for the second run and returned exit code 0 for the
+second run, snapshot and test. Normalized comparisons passed for schema,
+rows, snapshot active/history, labeled model, incremental model and seed. The
+local reference and candidate snapshots share SHA-256
+`22CF3F4438A8573494C252090783FA7E53A2353299D5CC6E1A51C7F7A535BB90`.
+
+This is `partial` local bilateral evidence only. It remains unaccepted as a
+remote gate result until the workflow runs on the corrected branch with
+structured status and retained artifacts. No native result is counted as
+differential evidence.

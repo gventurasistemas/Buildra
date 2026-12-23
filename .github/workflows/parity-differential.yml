@@ -64,6 +64,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Force -Path results/reference,results/candidate | Out-Null
           Copy-Item tests/Fixtures/p41-11-dbt-postgres/* results/reference -Recurse -Force
           Copy-Item tests/Fixtures/p41-11-dbt-postgres/* results/candidate -Recurse -Force
@@ -99,9 +100,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           dbt seed --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-seed-reference --no-send-anonymous-usage-stats --log-level error
           dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-reference --no-send-anonymous-usage-stats --log-level error
           dbt snapshot --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-snapshot-reference --no-send-anonymous-usage-stats --log-level error
+          @'
+          select 1 as id, TIMESTAMPTZ '2026-12-23 01:00:00+00' as updated_at
+          '@ | Set-Content results/reference/models/orders.sql
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --select orders --target-path results/reference/target-reference-second --no-send-anonymous-usage-stats --log-level error
+          dbt snapshot --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-snapshot-reference-second --no-send-anonymous-usage-stats --log-level error
           dbt test --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-test-reference --no-send-anonymous-usage-stats --log-level error
       - name: Snapshot PostgreSQL schema and rows
         shell: bash
@@ -109,13 +116,14 @@ jobs:
           set -euo pipefail
           schema="reference_pg"
           test -n "$schema"
-          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders), 'orders_snapshot', (SELECT json_agg(json_build_object('id', id, 'updated_at', updated_at) ORDER BY id) FROM \"${schema}\".orders_snapshot), 'orders_labeled', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders_labeled'), 'orders_labeled_rows', (SELECT json_agg(json_build_object('id', id, 'state', state) ORDER BY id) FROM \"${schema}\".orders_labeled), 'orders_incremental', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders_incremental), 'parity_seed', (SELECT json_agg(json_build_object('id', id, 'label', label) ORDER BY id) FROM \"${schema}\".parity_seed));" > results/reference.json
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders), 'orders_snapshot', (SELECT json_agg(json_build_object('id', id, 'updated_at', updated_at, 'active', dbt_valid_to IS NULL) ORDER BY id, dbt_valid_from) FROM \"${schema}\".orders_snapshot), 'orders_labeled', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders_labeled'), 'orders_labeled_rows', (SELECT json_agg(json_build_object('id', id, 'state', state) ORDER BY id) FROM \"${schema}\".orders_labeled), 'orders_incremental', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders_incremental), 'parity_seed', (SELECT json_agg(json_build_object('id', id, 'label', label) ORDER BY id) FROM \"${schema}\".parity_seed));" > results/reference.json
         env:
           DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
       - name: Execute PostgreSQL candidate
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Force results/candidate/native-profiles | Out-Null
           @'
           warehouse:
@@ -130,21 +138,26 @@ jobs:
           $env:DATABUILDRA_PG_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_pg'
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll seed --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
           if ($LASTEXITCODE -ne 0) { throw "candidate seed failed with exit code $LASTEXITCODE" }
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --select seed:parity_seed --apply --log-format json
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll build --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
-          if ($LASTEXITCODE -ne 0) { throw "candidate build failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --select orders --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate first run failed with exit code $LASTEXITCODE" }
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll snapshot --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
           if ($LASTEXITCODE -ne 0) { throw "candidate snapshot failed with exit code $LASTEXITCODE" }
-          psql 'postgresql://databuildra:databuildra-parity@localhost:5432/warehouse' -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS candidate_pg; CREATE TABLE IF NOT EXISTS candidate_pg.parity_seed (id integer, label text); TRUNCATE candidate_pg.parity_seed; INSERT INTO candidate_pg.parity_seed (id, label) VALUES (1, ''alpha''), (2, ''beta'');'
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --log-format json
+          @'
+          select 1 as id, TIMESTAMPTZ '2026-12-23 01:00:00+00' as updated_at
+          '@ | Set-Content results/candidate/models/orders.sql
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate second run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll snapshot --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate second snapshot failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate test failed with exit code $LASTEXITCODE" }
       - name: Snapshot PostgreSQL candidate
         shell: bash
         run: |
           set -euo pipefail
           schema="candidate_pg"
           test -n "$schema"
-          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders), 'orders_snapshot', (SELECT json_agg(json_build_object('id', id, 'updated_at', updated_at) ORDER BY id) FROM \"${schema}\".orders_snapshot), 'orders_labeled', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders_labeled'), 'orders_labeled_rows', (SELECT json_agg(json_build_object('id', id, 'state', state) ORDER BY id) FROM \"${schema}\".orders_labeled), 'orders_incremental', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders_incremental), 'parity_seed', (SELECT json_agg(json_build_object('id', id, 'label', label) ORDER BY id) FROM \"${schema}\".parity_seed));" > results/candidate.json
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders), 'orders_snapshot', (SELECT json_agg(json_build_object('id', id, 'updated_at', updated_at, 'active', valid_to_utc IS NULL) ORDER BY id, valid_from_utc) FROM \"${schema}\".orders_snapshot), 'orders_labeled', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders_labeled'), 'orders_labeled_rows', (SELECT json_agg(json_build_object('id', id, 'state', state) ORDER BY id) FROM \"${schema}\".orders_labeled), 'orders_incremental', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders_incremental), 'parity_seed', (SELECT json_agg(json_build_object('id', id, 'label', label) ORDER BY id) FROM \"${schema}\".parity_seed));" > results/candidate.json
         env:
           DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
       - name: Compare PostgreSQL differential results
@@ -158,7 +171,7 @@ jobs:
           if (Test-Path results/postgresql/status.json) {
             $s = Get-Content results/postgresql/status.json -Raw | ConvertFrom-Json
             "adapter=$($s.adapter) status=$($s.status) reason=$($s.reason)"
-            "reference_exit=$($s.reference_exit) candidate_exit=$($s.candidate_exit) sql_equal=$($s.sql_equal) schema_equal=$($s.schema_equal) rows_equal=$($s.rows_equal)"
+            "reference_exit=$($s.reference_exit) candidate_exit=$($s.candidate_exit) sql_equal=$($s.sql_equal) schema_equal=$($s.schema_equal) rows_equal=$($s.rows_equal) snapshot_equal=$($s.snapshot_equal)"
             if (Test-Path results/postgresql/reference.log) { '--- reference.log (tail)'; Get-Content results/postgresql/reference.log -Tail 30 }
             if (Test-Path results/postgresql/candidate.log) { '--- candidate.log (tail)'; Get-Content results/postgresql/candidate.log -Tail 30 }
           } else { 'status.json missing' }

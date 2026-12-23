@@ -71,6 +71,7 @@ public sealed class DbtProjectImporterTests
         Assert.Equal("timestamp", snapshot.Strategy);
         Assert.Equal("updated_at", snapshot.ChangeColumn);
         Assert.Contains("select id, updated_at", snapshot.SourceSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("{{", snapshot.SourceSql, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -85,6 +86,7 @@ public sealed class DbtProjectImporterTests
         Assert.Equal("orders", snapshot.Key);
         Assert.Equal("analytics", snapshot.Value.Relation.Schema);
         Assert.Contains("analytics.orders", snapshot.Value.SourceSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("{{", snapshot.Value.SourceSql, StringComparison.Ordinal);
         Assert.Contains("test:orders", snapshot.Value.BuildDependencies!);
     }
 

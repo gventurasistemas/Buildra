@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
-$result = [ordered]@{ adapter = $Adapter; status = 'not-tested'; reference_exit = $null; candidate_exit = $null; sql_equal = $false; schema_equal = $false; rows_equal = $false; artifacts = @(); reason = $null }
+$result = [ordered]@{ adapter = $Adapter; status = 'not-tested'; reference_exit = $null; candidate_exit = $null; sql_equal = $false; schema_equal = $false; rows_equal = $false; snapshot_equal = $false; artifacts = @(); reason = $null }
 
 function Invoke-Captured([string]$File, [string[]]$Arguments, [string]$Log) {
     & $File @Arguments *> $Log
@@ -27,6 +27,9 @@ function Invoke-Captured([string]$File, [string[]]$Arguments, [string]$Log) {
 try {
     if (!(Test-Path -LiteralPath $Fixture) -or !(Test-Path -LiteralPath $DbtExecutable) -or !(Test-Path -LiteralPath $DataBuildraCli)) {
         throw 'Differential prerequisite is unavailable.'
+    }
+    if (!(Test-Path -LiteralPath $ReferenceSnapshot) -or !(Test-Path -LiteralPath $CandidateSnapshot)) {
+        throw 'Schema/row snapshots are required.'
     }
     if ($DotnetExecutable -ne 'dotnet' -and !(Test-Path -LiteralPath $DotnetExecutable)) { throw 'Configured dotnet executable is unavailable.' }
     $root = Join-Path $OutputDirectory 'workspace'
@@ -68,7 +71,6 @@ try {
     $candidateSql = (Get-Content $candidateSqlFile.FullName -Raw).Trim()
     $result.sql_equal = $referenceSql -eq $candidateSql
     if (!$result.sql_equal) { throw 'Compiled SQL diverged.' }
-    if (!(Test-Path -LiteralPath $ReferenceSnapshot) -or !(Test-Path -LiteralPath $CandidateSnapshot)) { throw 'Schema/row snapshots are required.' }
     $referenceData = Get-Content -LiteralPath $ReferenceSnapshot -Raw | ConvertFrom-Json
     $candidateData = Get-Content -LiteralPath $CandidateSnapshot -Raw | ConvertFrom-Json
     if ($null -eq $referenceData.schema -or $null -eq $referenceData.rows -or $null -eq $candidateData.schema -or $null -eq $candidateData.rows) { throw 'Snapshots must contain schema and rows arrays.' }
@@ -76,6 +78,11 @@ try {
     $result.rows_equal = (ConvertTo-Json @($referenceData.rows) -Depth 20 -Compress) -eq (ConvertTo-Json @($candidateData.rows) -Depth 20 -Compress)
     if (!$result.schema_equal) { throw 'Schema comparison diverged.' }
     if (!$result.rows_equal) { throw 'Row comparison diverged.' }
+    if ($Adapter -eq 'postgres') {
+        if ($null -eq $referenceData.orders_snapshot -or $null -eq $candidateData.orders_snapshot) { throw 'Snapshot history comparison is required.' }
+        $result.snapshot_equal = (ConvertTo-Json @($referenceData.orders_snapshot) -Depth 20 -Compress) -eq (ConvertTo-Json @($candidateData.orders_snapshot) -Depth 20 -Compress)
+        if (!$result.snapshot_equal) { throw 'Snapshot history diverged.' }
+    }
     $result.artifacts = @(
         (Get-ChildItem $referenceTarget -File -Recurse | ForEach-Object { "reference/$($_.FullName.Substring($referenceTarget.Length + 1).Replace('\','/'))" }),
         (Get-ChildItem $candidateTarget -File -Recurse | ForEach-Object { "candidate/$($_.FullName.Substring($candidateTarget.Length + 1).Replace('\','/'))" })

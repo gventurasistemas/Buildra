@@ -77,7 +77,7 @@ public static class DbtProjectImporter
                     if (required) throw new BuildException($"dbt snapshot '{match.Groups["name"].Value}' requires '{key}'.");
                     return "";
                 }
-                var sql = Regex.Replace(body, @"config\s*\((?<args>.*?)\)", "", RegexOptions.Singleline | RegexOptions.IgnoreCase).Trim();
+                var sql = Regex.Replace(body, @"\{\{\s*config\s*\((?<args>.*?)\)\s*\}\}", "", RegexOptions.Singleline | RegexOptions.IgnoreCase).Trim();
                 result.Add(new DbtImportedSnapshot(match.Groups["name"].Value, sql, Arg("unique_key"), Arg("strategy"), Arg("updated_at", false) is { Length: > 0 } updated ? updated : "updated_at", Arg("target_schema", false)));
             }
         }
