@@ -2029,3 +2029,9 @@ executou o commit `3aae542` com sucesso em 2m12s, com 2/2 jobs aprovados.
 Isso confirma remotamente a fixture DuckDB bilateral de falha e recuperação
 `unique`. A evidência é restrita a esta célula; hooks, testes singulares e
 outras estratégias continuam sem promoção.
+### Run remoto #203 — singular failure/recovery confirmado (22/12/2026)
+
+O [Run #203](https://github.com/gventurasistemas/Buildra/actions/runs/51206141973)
+executou o commit `ab44d27` com sucesso em 2m09s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de teste singular com
+falha e recuperação. Hooks e demais cenários seguem sem evidência diferencial.

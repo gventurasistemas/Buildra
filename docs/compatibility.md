@@ -210,3 +210,8 @@ remotamente as fixtures DuckDB de import/ref/DAG e de projeto/alias/schema/
 O Run #201 terminou com sucesso em 2/2 jobs e confirmou a execução bilateral
 da fixture `unique` com falha e recuperação. Esta célula permanece uma
 evidência estreita; não há paridade global declarada.
+### Run remoto #203 — singular failure/recovery
+
+O Run #203 terminou com sucesso em 2/2 jobs, confirmando remotamente a fixture
+bilateral de teste singular com falha e recuperação. Esta é uma célula estreita;
+não há promoção de paridade global.
