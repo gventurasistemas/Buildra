@@ -266,6 +266,10 @@ O [Run #61](https://github.com/gventurasistemas/Buildra/actions/runs/51218810422
 passou nos quatro jobs e publicou os três artefatos. A execução confirma o gate
 remoto reprodutível sobre `7baaf84`, sem promover células parciais por inferência.
 
+### Evidência adicional — Run #66
+
+O [Run #66](https://github.com/gventurasistemas/Buildra/actions/runs/51226314196) passou nos quatro jobs sobre `45d3360` e publicou os três artefatos. A célula PostgreSQL `accepted_values` agora tem execução bilateral real e está `passed`; as demais células PostgreSQL continuam parciais ou não-testadas.
+
 ### Evidência adicional — Run #65
 
 O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) passou nos quatro jobs sobre `a5705f1` e publicou os três artefatos. A célula de qualidade PostgreSQL continua não-testada bilateralmente; não há promoção de paridade global.

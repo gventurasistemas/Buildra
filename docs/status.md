@@ -2109,6 +2109,10 @@ ampliar PostgreSQL além de `view`/`orders_labeled`; qualidade, incremental,
 seeds, snapshots e DAG ainda requerem fixtures próprias. Estado: GO técnico
 preservado, NO-GO de paridade e NO-GO de release público.
 
+### Run remoto #66 — qualidade PostgreSQL bilateral (22/12/2026)
+
+O [Run #66](https://github.com/gventurasistemas/Buildra/actions/runs/51226314196) executou `45d3360` com os quatro jobs aprovados. Artefatos: DuckDB `sha256:4d01e5ded4d043755eef78ae6426204d36237c672db099e8e8dda2a738833f43`, PostgreSQL `sha256:e660661397f5ca77149a3d0dde77b2ca2ef2f1bc0363f33d6186530e19889363` e SQL Server `sha256:62545acb3cfbdb99dd96d004449cbb0ac690d3c5bab515f108f60c47b321cd87`. A célula `accepted_values` PostgreSQL foi executada bilateralmente e passou. A matriz global permanece parcial.
+
 ### Run remoto #65 — gate diferencial PostgreSQL corrigido (22/12/2026)
 
 O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) executou `a5705f1` com sucesso em 1m58s. Os quatro jobs passaram. Artefatos: DuckDB `sha256:96df2f70e96f2395d7ec8121bc15c722192306dee2293709ed013b84f7cc50bf`, PostgreSQL `sha256:a3d22b2eec308836245f21da1ca33ef0738c0267c3547ef49aae86b9e504b05d` e SQL Server `sha256:4274360a603f1297d8bbcc53aa46659eddbb5c4c29f6b8a9467b1cc2da1c81a7`. A célula de qualidade PostgreSQL permanece não-testada bilateralmente. Estado: GO técnico preservado, NO-GO de paridade global e NO-GO de release público.
