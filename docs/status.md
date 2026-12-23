@@ -2071,3 +2071,9 @@ executou o commit `b43b2a5` com sucesso em 2m11s, com 2/2 jobs aprovados.
 Isso confirma remotamente a fixture DuckDB bilateral de `relationships`, com
 falha por chave ausente e recuperação. A evidência permanece restrita à célula;
 a paridade global continua NO-GO.
+### CI #215 — correção da fixture relationships validada (22/12/2026)
+
+O [CI #215](https://github.com/gventurasistemas/Buildra/actions/runs/51215857684)
+executou o commit `b3af674` com sucesso em 1m59s, com os 2/2 jobs de build
+aprovados. A correção limita-se ao schema da relação pai na fixture; o gate
+diferencial completo ainda precisa ser reexecutado sobre este commit.

@@ -244,3 +244,8 @@ O [Run #213](https://github.com/gventurasistemas/Buildra/actions/runs/5121457559
 terminou com sucesso em 2/2 jobs, confirmando a fixture bilateral DuckDB de
 `relationships` com falha e recuperação. Esta evidência é restrita à célula;
 não há promoção de paridade global.
+### CI #215 — correção da fixture relationships
+
+O CI #215 terminou com sucesso nos 2 jobs de build após a correção do schema da
+relação pai. Isso valida a compilação/testes da fixture, mas o gate diferencial
+completo ainda deve ser executado sobre o commit corrigido.
