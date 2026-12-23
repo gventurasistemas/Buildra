@@ -164,6 +164,7 @@ public static class DbtProjectLoader
     {
         "not_null" => new DataTest(Identifier.Require(column), "not_null"),
         "unique" => new DataTest(Identifier.Require(column), "unique"),
+        "accepted_values" when test.Arguments.TryGetValue("values", out var values) => new DataTest(Identifier.Require(column), "accepted_values", AcceptedValues: values.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)),
         _ => throw new BuildException($"Unsupported dbt test '{test.Name}'.")
     };
 }

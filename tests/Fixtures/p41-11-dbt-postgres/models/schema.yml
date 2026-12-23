@@ -1,1 +1,9 @@
 version: 2
+
+models:
+  - name: orders_labeled
+    columns:
+      - name: state
+        tests:
+          - accepted_values:
+              values: ['ok']

@@ -147,7 +147,7 @@ public static class DbtProjectImporter
         var pair = mapping.Children.Single();
         var name = (pair.Key as YamlScalarNode)?.Value;
         if (string.IsNullOrWhiteSpace(name)) throw new BuildException("Invalid dbt test name in schema.yml.");
-        return new DbtImportedTest(name, pair.Value is YamlMappingNode values ? ScalarMap(Mapping(values, "schema.yml")) : ImmutableDictionary<string, string>.Empty);
+        return new DbtImportedTest(name, pair.Value is YamlMappingNode values ? ScalarMap(Mapping(values, "schema.yml"), allowSequences: true) : ImmutableDictionary<string, string>.Empty);
     }
 
     private static IEnumerable<string> EnumeratePropertyFiles(string root) => Directory.EnumerateFiles(root, "*.yml", new EnumerationOptions
@@ -201,7 +201,12 @@ public static class DbtProjectImporter
         };
     }
     private static ImmutableDictionary<string, string> ScalarMap(Dictionary<string, YamlNode> map, string key) => map.TryGetValue(key, out var node) ? ScalarMap(Mapping(node, "YAML")) : ImmutableDictionary<string, string>.Empty;
-    private static ImmutableDictionary<string, string> ScalarMap(Dictionary<string, YamlNode> map) => map.ToImmutableDictionary(pair => pair.Key, pair => pair.Value is YamlScalarNode scalar && scalar.Value is not null ? scalar.Value : throw new BuildException("Only scalar dbt vars and test arguments are supported."), StringComparer.Ordinal);
+    private static ImmutableDictionary<string, string> ScalarMap(Dictionary<string, YamlNode> map, bool allowSequences = false) => map.ToImmutableDictionary(pair => pair.Key, pair => pair.Value switch
+    {
+        YamlScalarNode scalar when scalar.Value is not null => scalar.Value,
+        YamlSequenceNode sequence when allowSequences => string.Join(",", sequence.Children.Select(item => item is YamlScalarNode scalar && scalar.Value is not null ? scalar.Value : throw new BuildException("Only scalar dbt vars and test arguments are supported."))),
+        _ => throw new BuildException("Only scalar dbt vars and test arguments are supported.")
+    }, StringComparer.Ordinal);
 }
 
 public sealed record DbtImportedProject(string Root, string Name, string Profile, DbtImportedTarget Target, ImmutableArray<string> ModelPaths, ImmutableArray<string> SeedPaths, ImmutableArray<string> MacroPaths, ImmutableArray<string> SnapshotPaths, ImmutableArray<string> TestPaths, ImmutableDictionary<string, string> Vars, ImmutableArray<string> Tags, ImmutableArray<DbtImportedSource> Sources, ImmutableArray<DbtImportedModel> Models, ImmutableArray<DbtImportedTest> Tests, ImmutableArray<DbtImportedResourceConfig> Configurations, ImmutableArray<string> PropertyFiles);
