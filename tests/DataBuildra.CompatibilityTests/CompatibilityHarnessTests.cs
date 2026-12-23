@@ -327,6 +327,40 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeSingularFailureAndRecoveryAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-singular-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        Directory.CreateDirectory(Path.Combine(fixture, "tests"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_singular\nprofile: p2829_singular\nmodel-paths: [\"models\"]\ntest-paths: [\"tests\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_singular:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            var modelPath = Path.Combine(fixture, "models", "orders.sql");
+            var testPath = Path.Combine(fixture, "tests", "orders_positive.sql");
+            await File.WriteAllTextAsync(modelPath, "select 1 as id union all select -1 as id\n");
+            await File.WriteAllTextAsync(testPath, "select * from {{ ref('orders') }} where id <= 0\n");
+            Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 1 AS id UNION ALL SELECT -1 AS id", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            var singular = new DataTest(null, "singular", Sql: "SELECT * FROM \"analytics\".\"orders\" WHERE id <= 0");
+            Assert.Equal(1, await adapter.CountFailuresAsync(model, singular, CancellationToken.None));
+
+            await File.WriteAllTextAsync(modelPath, "select 1 as id union all select 2 as id\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var repaired = model with { Sql = "SELECT 1 AS id UNION ALL SELECT 2 AS id" };
+            await adapter.MaterializeAsync(new CompiledModel(repaired, repaired.Sql, []), CancellationToken.None);
+            Assert.Equal(0, await adapter.CountFailuresAsync(repaired, singular, CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync()
     {
         var options = ReferenceRunnerOptions.FromEnvironment()
