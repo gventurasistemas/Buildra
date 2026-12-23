@@ -361,6 +361,34 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativePreHookMarkerAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p2829-hook-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p2829_hook\nprofile: p2829_hook\nmodel-paths: [\"models\"]\nmodels:\n  p2829_hook:\n    +pre-hook: [\"create schema if not exists analytics\", \"create table if not exists analytics.hook_marker as select 7 as id\"]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p2829_hook:\n  target: dev\n  outputs:\n    dev:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "select id from analytics.hook_marker\n");
+            Assert.Equal(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id FROM analytics.hook_marker", CancellationToken.None);
+
+            var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            await adapter.ExecuteHookAsync("CREATE SCHEMA IF NOT EXISTS analytics; CREATE TABLE IF NOT EXISTS analytics.hook_marker AS SELECT 7 AS id", CancellationToken.None);
+            var model = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT id FROM analytics.hook_marker", []);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id FROM analytics.hook_marker", CancellationToken.None);
+            Assert.Single(reference.Rows);
+            Assert.Single(candidate.Rows);
+            Assert.Equal(Convert.ToInt64(reference.Rows[0]["id"], System.Globalization.CultureInfo.InvariantCulture), Convert.ToInt64(candidate.Rows[0]["id"], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync()
     {
         var options = ReferenceRunnerOptions.FromEnvironment()
