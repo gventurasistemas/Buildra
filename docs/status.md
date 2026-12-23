@@ -2157,3 +2157,12 @@ modelo referenciado, permitindo que o grafo tentasse materializá-lo antes de
 `orders`. A correção adiciona `test:<ref>` em `SnapshotDefinition.BuildDependencies`.
 A célula PostgreSQL snapshot permanece `not-tested` até um novo run remoto com
 artefato bilateral publicado.
+
+### Run remoto #85 — ordenação ainda bloqueada (23/12/2026)
+
+O [Run #85](https://github.com/gventurasistemas/Buildra/actions/runs/51377259792)
+executou o commit `3863708`. `unit`, DuckDB e SQL Server passaram, mas
+`differential-postgresql` falhou novamente no passo `Execute PostgreSQL candidate`
+(job `158737419028`, exit code 1). Não houve publicação de artefato PostgreSQL
+bilateral; a célula permanece `not-tested` e a causa detalhada do log remoto ainda
+precisa ser obtida para a próxima correção.
