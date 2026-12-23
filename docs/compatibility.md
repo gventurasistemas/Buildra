@@ -276,4 +276,8 @@ O [Run #66](https://github.com/gventurasistemas/Buildra/actions/runs/51226314196
 
 O [Run #67](https://github.com/gventurasistemas/Buildra/actions/runs/51226938924) passou nos quatro jobs sobre `38bc9dd` e publicou os três artefatos. A fixture `orders_incremental` foi executada bilateralmente em PostgreSQL e passou; as demais células continuam sem promoção por falta de evidência específica.
 
+### Próxima célula — PostgreSQL seed
+
+O commit `8d0a38f` versiona um CSV de seed e um modelo consumidor, com captura nos snapshots de referência e candidato. O build local passou, mas a execução remota aguarda autenticação do GitHub CLI; a célula permanece `not-tested` até o gate bilateral concluir.
+
 O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) passou nos quatro jobs sobre `a5705f1` e publicou os três artefatos. A célula de qualidade PostgreSQL continua não-testada bilateralmente; não há promoção de paridade global.
