@@ -197,3 +197,6 @@ O [Run #197](https://github.com/gventurasistemas/Buildra/actions/runs/5120063505
 do commit `337e804` terminou com sucesso em 2/2 jobs (Ubuntu e Windows),
 confirmando remotamente a fixture bilateral DuckDB de importação/ref/DAG. A
 evidência permanece restrita à célula observada e não constitui paridade global.
+### Fixture DuckDB projeto/alias/schema/this/macro — evidência local
+
+O teste `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` passou (1/1) com referência dbt OSS 2.0.11 e candidato DataBuildra reais. A evidência é restrita à célula e aguarda confirmação no CI remoto.

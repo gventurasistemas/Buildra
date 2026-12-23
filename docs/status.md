@@ -2011,3 +2011,6 @@ executou o commit `337e804` com sucesso em 3m01s, com 2/2 jobs da matriz CI
 confirmada remotamente; isso promove somente esta célula observada. O GO técnico
 P41.39 permanece preservado, enquanto a paridade global e o release continuam
 NO-GO por células ainda parciais ou não-testadas.
+### Fixture DuckDB projeto/alias/schema/this/macro — execução local (22/12/2026)
+
+Com dbt OSS 2.0.11 configurado, `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` passou (1/1). A execução bilateral cobriu parse, compile, run, SQL, schema, rows e hashes de entrada. A confirmação remota ainda é necessária antes da promoção da célula.
