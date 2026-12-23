@@ -272,4 +272,8 @@ O [Run #66](https://github.com/gventurasistemas/Buildra/actions/runs/51226314196
 
 ### Evidência adicional — Run #65
 
+### Evidência adicional — Run #67
+
+O [Run #67](https://github.com/gventurasistemas/Buildra/actions/runs/51226938924) passou nos quatro jobs sobre `38bc9dd` e publicou os três artefatos. A fixture `orders_incremental` foi executada bilateralmente em PostgreSQL e passou; as demais células continuam sem promoção por falta de evidência específica.
+
 O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) passou nos quatro jobs sobre `a5705f1` e publicou os três artefatos. A célula de qualidade PostgreSQL continua não-testada bilateralmente; não há promoção de paridade global.

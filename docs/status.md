@@ -2115,4 +2115,8 @@ O [Run #66](https://github.com/gventurasistemas/Buildra/actions/runs/51226314196
 
 ### Run remoto #65 — gate diferencial PostgreSQL corrigido (22/12/2026)
 
+### Run remoto #67 — incremental PostgreSQL bilateral (22/12/2026)
+
+O [Run #67](https://github.com/gventurasistemas/Buildra/actions/runs/51226938924) executou `38bc9dd` com sucesso em 2m24s. Os quatro jobs passaram e os três artefatos foram publicados. A célula incremental PostgreSQL foi executada bilateralmente e passou. Próximo bloqueio: fixture diferencial PostgreSQL de seeds ou snapshots. Estado: GO técnico preservado, NO-GO de paridade global e NO-GO de release público.
+
 O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080) executou `a5705f1` com sucesso em 1m58s. Os quatro jobs passaram. Artefatos: DuckDB `sha256:96df2f70e96f2395d7ec8121bc15c722192306dee2293709ed013b84f7cc50bf`, PostgreSQL `sha256:a3d22b2eec308836245f21da1ca33ef0738c0267c3547ef49aae86b9e504b05d` e SQL Server `sha256:4274360a603f1297d8bbcc53aa46659eddbb5c4c29f6b8a9467b1cc2da1c81a7`. A célula de qualidade PostgreSQL permanece não-testada bilateralmente. Estado: GO técnico preservado, NO-GO de paridade global e NO-GO de release público.
