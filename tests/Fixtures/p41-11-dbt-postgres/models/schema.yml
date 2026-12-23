@@ -4,6 +4,7 @@ models:
   - name: orders_labeled
     columns:
       - name: state
-        tests:
+        data_tests:
           - accepted_values:
-              values: ['ok']
+              arguments:
+                values: ['ok']
