@@ -73,6 +73,7 @@ public static class DbtProjectImporter
                 {
                     var found = Regex.Match(args, $"\\b{key}\\s*=\\s*['\\\"](?<value>[^'\\\"]+)['\\\"]", RegexOptions.IgnoreCase);
                     if (found.Success) return found.Groups["value"].Value;
+                    if (key.Equals("target_schema", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(args, @"\btarget_schema\s*=\s*target\.schema\b", RegexOptions.IgnoreCase)) return "";
                     if (required) throw new BuildException($"dbt snapshot '{match.Groups["name"].Value}' requires '{key}'.");
                     return "";
                 }

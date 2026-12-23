@@ -32,7 +32,7 @@ public static class DbtProjectLoader
         if (models.Length == 0) throw new BuildException("No SQL models found in supported dbt model paths.");
         var snapshots = imported.Snapshots.ToDictionary(snapshot => snapshot.Name, snapshot => new SnapshotDefinition(
             snapshot.Name,
-            new Relation(Identifier.Require(snapshot.TargetSchema ?? schema), snapshot.Name),
+            new Relation(Identifier.Require(string.IsNullOrWhiteSpace(snapshot.TargetSchema) ? schema : snapshot.TargetSchema), snapshot.Name),
             snapshot.SourceSql,
             snapshot.UniqueKey,
             snapshot.Strategy.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ? snapshot.ChangeColumn : snapshot.ChangeColumn,
