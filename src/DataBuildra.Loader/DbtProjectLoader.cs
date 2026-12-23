@@ -33,7 +33,7 @@ public static class DbtProjectLoader
         var snapshots = imported.Snapshots.ToDictionary(snapshot => snapshot.Name, snapshot => new SnapshotDefinition(
             snapshot.Name,
             new Relation(Identifier.Require(string.IsNullOrWhiteSpace(snapshot.TargetSchema) ? schema : snapshot.TargetSchema), snapshot.Name),
-            snapshot.SourceSql,
+            ResolveSnapshotRefs(snapshot.SourceSql, schema),
             snapshot.UniqueKey,
             snapshot.Strategy.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ? snapshot.ChangeColumn : snapshot.ChangeColumn,
             snapshot.Strategy.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ? SnapshotStrategy.Timestamp : SnapshotStrategy.Check,
@@ -49,6 +49,10 @@ public static class DbtProjectLoader
         var trustCertificate = adapter == "sqlserver" && ParseBool(target.Settings.GetValueOrDefault("trust_server_certificate"));
         return new DbtLoadedProject(project, new Profile(adapter, "", 60, TrustCert: trustCertificate, Schema: schema), connection, compilation, fingerprint);
     }
+
+    private static string ResolveSnapshotRefs(string sql, string schema) =>
+        Regex.Replace(sql, "\\{\\{\\s*ref\\(['\\\"](?<name>[A-Za-z_][A-Za-z0-9_]*)['\\\"]\\)\\s*\\}\\}", match =>
+            $"{Identifier.Require(schema)}.{Identifier.Require(match.Groups["name"].Value)}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static string BuildDuckDbConnection(string root, string relativePath)
     {

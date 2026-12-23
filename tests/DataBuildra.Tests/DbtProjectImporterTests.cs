@@ -73,6 +73,20 @@ public sealed class DbtProjectImporterTests
         Assert.Contains("select id, updated_at", snapshot.SourceSql, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void LoadsDbtSnapshotIntoExecutableProject()
+    {
+        using var fixture = new DbtFixture();
+        File.WriteAllText(Path.Combine(fixture.Root, "snapshots/orders.sql"), "{% snapshot orders %}\n{{ config(target_schema=target.schema, unique_key='id', strategy='check', check_cols=['id']) }}\nselect id, id as updated_at from {{ ref('orders') }}\n{% endsnapshot %}");
+
+        var loaded = DbtProjectLoader.Load(fixture.Root);
+
+        var snapshot = Assert.Single(loaded.Project.SnapshotDefinitions!);
+        Assert.Equal("orders", snapshot.Key);
+        Assert.Equal("analytics", snapshot.Value.Relation.Schema);
+        Assert.Contains("analytics.orders", snapshot.Value.SourceSql, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData("postgres", "postgres", "Host=localhost;Port=1433;Database=warehouse;Username=alice;Password=secret;Search Path=analytics")]
     [InlineData("sqlserver", "sqlserver", "Server=localhost,1433;Database=warehouse;User ID=alice;Password=secret;Encrypt=True;TrustServerCertificate=False")]
