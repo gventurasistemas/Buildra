@@ -2003,3 +2003,11 @@ Com o ambiente oficial dbt OSS 2.0.11 configurado conforme
 passou localmente (1/1). A execução real cobriu os dois CLIs e as comparações
 de DAG, SQL, schema, rows e artefatos. A célula continua aguardando confirmação
 no workflow remoto antes de qualquer promoção documental da matriz.
+### Run remoto #197 — import/ref/DAG DuckDB confirmado (22/12/2026)
+
+O [Run #197](https://github.com/gventurasistemas/Buildra/actions/runs/51200635050)
+executou o commit `337e804` com sucesso em 3m01s, com 2/2 jobs da matriz CI
+(Ubuntu e Windows) aprovados. A fixture bilateral de importação/ref/DAG está
+confirmada remotamente; isso promove somente esta célula observada. O GO técnico
+P41.39 permanece preservado, enquanto a paridade global e o release continuam
+NO-GO por células ainda parciais ou não-testadas.

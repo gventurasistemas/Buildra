@@ -191,3 +191,9 @@ escopo executado; não altera células que ainda não possuem execução bilater
 ### Fixture DuckDB import/ref/DAG — execução bilateral local
 
 Com dbt OSS 2.0.11 configurado, `ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync` passou (1/1). A fixture executou referência e candidato reais e comparou DAG, SQL, schema, rows e hashes de artefatos. A evidência é restrita a esta célula e aguarda validação do workflow remoto; não constitui paridade global.
+### Run remoto #197 — confirmação da fixture import/ref/DAG
+
+O [Run #197](https://github.com/gventurasistemas/Buildra/actions/runs/51200635050)
+do commit `337e804` terminou com sucesso em 2/2 jobs (Ubuntu e Windows),
+confirmando remotamente a fixture bilateral DuckDB de importação/ref/DAG. A
+evidência permanece restrita à célula observada e não constitui paridade global.
