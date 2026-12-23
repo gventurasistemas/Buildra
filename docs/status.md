@@ -2014,3 +2014,11 @@ NO-GO por células ainda parciais ou não-testadas.
 ### Fixture DuckDB projeto/alias/schema/this/macro — execução local (22/12/2026)
 
 Com dbt OSS 2.0.11 configurado, `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` passou (1/1). A execução bilateral cobriu parse, compile, run, SQL, schema, rows e hashes de entrada. A confirmação remota ainda é necessária antes da promoção da célula.
+### Runs remotos #198/#199 — confirmação de fixtures DuckDB (22/12/2026)
+
+Os Runs [#198](https://github.com/gventurasistemas/Buildra/actions/runs/51203500195)
+e [#199](https://github.com/gventurasistemas/Buildra/actions/runs/51203677762)
+concluíram com sucesso, ambos com 2/2 jobs CI aprovados. Isso confirma
+remotamente as evidências registradas nos commits `b45cab5` e `0e14736`,
+incluindo a fixture de projeto/alias/schema/`this`/macro-var. A promoção é
+restrita às células observadas; paridade global e release permanecem NO-GO.

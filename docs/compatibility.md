@@ -200,3 +200,8 @@ evidência permanece restrita à célula observada e não constitui paridade glo
 ### Fixture DuckDB projeto/alias/schema/this/macro — evidência local
 
 O teste `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` passou (1/1) com referência dbt OSS 2.0.11 e candidato DataBuildra reais. A evidência é restrita à célula e aguarda confirmação no CI remoto.
+### Runs remotos #198/#199
+
+Os Runs #198 e #199 terminaram com sucesso em 2/2 jobs cada, confirmando
+remotamente as fixtures DuckDB de import/ref/DAG e de projeto/alias/schema/
+`this`/macro-var. A evidência continua restrita a essas células.
