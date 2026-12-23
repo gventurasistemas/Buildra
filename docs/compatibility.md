@@ -249,3 +249,10 @@ não há promoção de paridade global.
 O CI #215 terminou com sucesso nos 2 jobs de build após a correção do schema da
 relação pai. Isso valida a compilação/testes da fixture, mas o gate diferencial
 completo ainda deve ser executado sobre o commit corrigido.
+### Run remoto #60 — gate diferencial completo corrigido
+
+O [Run #60](https://github.com/gventurasistemas/Buildra/actions/runs/51216569520)
+terminou com sucesso nos quatro jobs, com artefatos DuckDB, PostgreSQL e SQL
+Server publicados. A execução confirma a reprodutibilidade do gate corrigido,
+mas a matriz global continua parcial e não há promoção automática para GO de
+paridade.

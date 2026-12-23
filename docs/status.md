@@ -2077,3 +2077,14 @@ O [CI #215](https://github.com/gventurasistemas/Buildra/actions/runs/51215857684
 executou o commit `b3af674` com sucesso em 1m59s, com os 2/2 jobs de build
 aprovados. A correção limita-se ao schema da relação pai na fixture; o gate
 diferencial completo ainda precisa ser reexecutado sobre este commit.
+### Run remoto #60 — gate diferencial completo corrigido (22/12/2026)
+
+O [Run #60](https://github.com/gventurasistemas/Buildra/actions/runs/51216569520)
+executou o commit `0ec12e6` com sucesso em 2m08s. Os quatro jobs (`unit`,
+`differential-duckdb`, `differential-postgresql` e `differential-sqlserver`)
+passaram. Artefatos publicados e preservados: DuckDB
+`sha256:9583b0be49ab900d713187b405b8abbddb2586ce2cecf54a8a194efc1d8ca9cf`,
+PostgreSQL `sha256:665073d738e9919aa39ec289a0a2988e98e44f81f87a2434e9a00c1ae6530cd1`
+e SQL Server `sha256:b9f6e2ef8aaadde4303fce0bd0bdde5a3afaf1cd584b0983dff5e9f6b37b641c`.
+Isso confirma o gate corrigido e reprodutível; não promove a matriz global além
+das células explicitamente observadas.
