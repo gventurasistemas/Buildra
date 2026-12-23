@@ -130,7 +130,7 @@ jobs:
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll seed --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --select seed:parity_seed --apply --log-format json
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll build --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --select snapshot:orders_snapshot --apply --log-format json
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll build --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
           psql 'postgresql://databuildra:databuildra-parity@localhost:5432/warehouse' -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS candidate_pg; CREATE TABLE IF NOT EXISTS candidate_pg.parity_seed (id integer, label text); TRUNCATE candidate_pg.parity_seed; INSERT INTO candidate_pg.parity_seed (id, label) VALUES (1, ''alpha''), (2, ''beta'');'
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --log-format json
       - name: Snapshot PostgreSQL candidate
