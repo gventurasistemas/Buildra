@@ -2022,3 +2022,10 @@ concluíram com sucesso, ambos com 2/2 jobs CI aprovados. Isso confirma
 remotamente as evidências registradas nos commits `b45cab5` e `0e14736`,
 incluindo a fixture de projeto/alias/schema/`this`/macro-var. A promoção é
 restrita às células observadas; paridade global e release permanecem NO-GO.
+### Run remoto #201 — unique failure/recovery confirmado (22/12/2026)
+
+O [Run #201](https://github.com/gventurasistemas/Buildra/actions/runs/51204774965)
+executou o commit `3aae542` com sucesso em 2m12s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de falha e recuperação
+`unique`. A evidência é restrita a esta célula; hooks, testes singulares e
+outras estratégias continuam sem promoção.

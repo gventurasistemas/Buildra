@@ -205,3 +205,8 @@ O teste `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsyn
 Os Runs #198 e #199 terminaram com sucesso em 2/2 jobs cada, confirmando
 remotamente as fixtures DuckDB de import/ref/DAG e de projeto/alias/schema/
 `this`/macro-var. A evidência continua restrita a essas células.
+### Run remoto #201 — unique failure/recovery
+
+O Run #201 terminou com sucesso em 2/2 jobs e confirmou a execução bilateral
+da fixture `unique` com falha e recuperação. Esta célula permanece uma
+evidência estreita; não há paridade global declarada.
