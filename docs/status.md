@@ -2057,3 +2057,10 @@ Isso confirma remotamente a fixture DuckDB bilateral de `store_failures`,
 incluindo a falha `not_null` e a relação materializada `orders__not_null`.
 A evidência permanece restrita à célula observada; PostgreSQL e SQL Server não
 foram executados por este workflow e a paridade global continua NO-GO.
+### Run remoto #211 — accepted_values confirmado (22/12/2026)
+
+O [Run #211](https://github.com/gventurasistemas/Buildra/actions/runs/51212826277)
+executou o commit `ad901a6` com sucesso em 1m42s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `accepted_values`,
+incluindo falha observável e recuperação. A evidência permanece restrita à
+célula; a paridade global continua NO-GO.

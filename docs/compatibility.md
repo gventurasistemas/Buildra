@@ -232,3 +232,9 @@ terminou com sucesso em 2/2 jobs, confirmando remotamente a fixture bilateral
 DuckDB de `store_failures` com materialização observável em
 `databuildra_quality.orders__not_null`. Esta evidência é restrita à célula;
 PostgreSQL e SQL Server permanecem sem execução diferencial correspondente.
+### Run remoto #211 — accepted_values
+
+O [Run #211](https://github.com/gventurasistemas/Buildra/actions/runs/51212826277)
+terminou com sucesso em 2/2 jobs, confirmando a fixture bilateral DuckDB de
+`accepted_values` com falha e recuperação. Esta evidência é restrita à célula;
+não há promoção de paridade global.
