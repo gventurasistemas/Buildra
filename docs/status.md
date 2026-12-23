@@ -2166,3 +2166,12 @@ executou o commit `3863708`. `unit`, DuckDB e SQL Server passaram, mas
 (job `158737419028`, exit code 1). Não houve publicação de artefato PostgreSQL
 bilateral; a célula permanece `not-tested` e a causa detalhada do log remoto ainda
 precisa ser obtida para a próxima correção.
+
+### Run remoto #87 — seed corrigido; falha SQL no snapshot (23/12/2026)
+
+O [Run #87](https://github.com/gventurasistemas/Buildra/actions/runs/51386756005)
+confirmou que a connection string explícita corrigiu o `candidate seed`. O build
+executou modelos, seed e testes, mas `snapshot:orders_snapshot` retornou
+`PostgresException`; o passo terminou com exit code 1. DuckDB, SQL Server e unit
+passaram. A célula PostgreSQL snapshot continua `not-tested` até a SQL do snapshot
+ser corrigida e o artefato bilateral ser publicado.
