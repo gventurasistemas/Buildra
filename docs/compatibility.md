@@ -220,3 +220,8 @@ não há promoção de paridade global.
 O Run #205 terminou com sucesso em 2/2 jobs e confirmou remotamente a fixture
 bilateral de `pre-hook` com marcador observável. Não há promoção de paridade
 global a partir dessa célula isolada.
+### Run remoto #207 — post-hook
+
+O Run #207 terminou com sucesso em 2/2 jobs e confirmou remotamente a fixture
+bilateral de `post-hook` com marcador observável. Não há promoção de paridade
+global a partir dessa célula isolada.

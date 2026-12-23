@@ -2042,3 +2042,10 @@ executou o commit `c73a45e` com sucesso em 1m54s, com 2/2 jobs aprovados.
 Isso confirma remotamente a fixture DuckDB bilateral de `pre-hook` com marcador
 observável. A evidência permanece restrita à célula; a paridade global continua
 NO-GO.
+### Run remoto #207 — post-hook confirmado (22/12/2026)
+
+O [Run #207](https://github.com/gventurasistemas/Buildra/actions/runs/51208536589)
+executou o commit `49672ea` com sucesso em 1m38s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `post-hook` com
+marcador observável. A evidência permanece restrita à célula; a paridade global
+continua NO-GO.
