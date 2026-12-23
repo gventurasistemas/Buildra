@@ -377,7 +377,7 @@ public sealed class CompatibilityHarnessTests
             Assert.NotEqual(0, await RunDbtExitAsync(options.ExecutablePath, fixture, "build", CancellationToken.None));
 
             var adapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
-            var parent = new Model("customers", "models/customers.sql", new Relation("analytics", "customers"), Materialization.Table, "SELECT 1 AS id", []);
+            var parent = new Model("customers", "models/customers.sql", new Relation("main", "customers"), Materialization.Table, "SELECT 1 AS id", []);
             var child = new Model("orders", "models/orders.sql", new Relation("analytics", "orders"), Materialization.Table, "SELECT 1 AS customer_id UNION ALL SELECT 2 AS customer_id", []);
             await adapter.MaterializeAsync(new CompiledModel(parent, parent.Sql, []), CancellationToken.None);
             await adapter.MaterializeAsync(new CompiledModel(child, child.Sql, []), CancellationToken.None);
