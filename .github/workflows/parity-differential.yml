@@ -115,6 +115,7 @@ jobs:
       - name: Execute PostgreSQL candidate
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force results/candidate/native-profiles | Out-Null
           @'
           warehouse:
@@ -128,10 +129,13 @@ jobs:
           '@ | Set-Content results/candidate/native-profiles/profiles.yml
           $env:DATABUILDRA_PG_CANDIDATE = 'postgresql://databuildra:databuildra-parity@localhost:5432/warehouse'
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll seed --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate seed failed with exit code $LASTEXITCODE" }
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --select seed:parity_seed --apply --log-format json
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll build --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate build failed with exit code $LASTEXITCODE" }
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll snapshot --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate snapshot failed with exit code $LASTEXITCODE" }
           psql 'postgresql://databuildra:databuildra-parity@localhost:5432/warehouse' -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS candidate_pg; CREATE TABLE IF NOT EXISTS candidate_pg.parity_seed (id integer, label text); TRUNCATE candidate_pg.parity_seed; INSERT INTO candidate_pg.parity_seed (id, label) VALUES (1, ''alpha''), (2, ''beta'');'
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --log-format json
       - name: Snapshot PostgreSQL candidate
