@@ -85,6 +85,7 @@ public sealed class DbtProjectImporterTests
         Assert.Equal("orders", snapshot.Key);
         Assert.Equal("analytics", snapshot.Value.Relation.Schema);
         Assert.Contains("analytics.orders", snapshot.Value.SourceSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("test:orders", snapshot.Value.BuildDependencies!);
     }
 
     [Theory]

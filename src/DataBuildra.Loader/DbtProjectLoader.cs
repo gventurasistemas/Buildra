@@ -30,14 +30,20 @@ public static class DbtProjectLoader
         var modelEntries = EnumerateSql(imported).Select(path => CreateModel(imported, schema, modelMetadata, path)).ToArray();
         var models = modelEntries.Select(entry => entry.Model).ToArray();
         if (models.Length == 0) throw new BuildException("No SQL models found in supported dbt model paths.");
-        var snapshots = imported.Snapshots.ToDictionary(snapshot => snapshot.Name, snapshot => new SnapshotDefinition(
-            snapshot.Name,
-            new Relation(Identifier.Require(string.IsNullOrWhiteSpace(snapshot.TargetSchema) ? schema : snapshot.TargetSchema), snapshot.Name),
-            ResolveSnapshotRefs(snapshot.SourceSql, schema),
-            snapshot.UniqueKey,
-            snapshot.Strategy.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ? snapshot.ChangeColumn : snapshot.ChangeColumn,
-            snapshot.Strategy.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ? SnapshotStrategy.Timestamp : SnapshotStrategy.Check,
-            SnapshotDeletePolicy.Ignore), StringComparer.OrdinalIgnoreCase);
+        var snapshots = imported.Snapshots.ToDictionary(snapshot => snapshot.Name, snapshot =>
+        {
+            var sourceSql = ResolveSnapshotRefs(snapshot.SourceSql, schema);
+            var dependencies = ExtractSnapshotDependencies(snapshot.SourceSql);
+            return new SnapshotDefinition(
+                snapshot.Name,
+                new Relation(Identifier.Require(string.IsNullOrWhiteSpace(snapshot.TargetSchema) ? schema : snapshot.TargetSchema), snapshot.Name),
+                sourceSql,
+                snapshot.UniqueKey,
+                snapshot.ChangeColumn,
+                snapshot.Strategy.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ? SnapshotStrategy.Timestamp : SnapshotStrategy.Check,
+                SnapshotDeletePolicy.Ignore,
+                dependencies);
+        }, StringComparer.OrdinalIgnoreCase);
         var project = new Project(Identifier.Require(imported.Name), imported.Root, Identifier.Require(imported.Profile), models, sourceRelations, SnapshotDefinitions: snapshots);
         var connection = adapter == "duckdb" ? BuildDuckDbConnection(imported.Root, target.Path!) : BuildServerConnection(target, adapter, allowedEnvironmentVariables);
         var macros = LoadMacros(imported);
@@ -53,6 +59,13 @@ public static class DbtProjectLoader
     private static string ResolveSnapshotRefs(string sql, string schema) =>
         Regex.Replace(sql, "\\{\\{\\s*ref\\(['\\\"](?<name>[A-Za-z_][A-Za-z0-9_]*)['\\\"]\\)\\s*\\}\\}", match =>
             $"{Identifier.Require(schema)}.{Identifier.Require(match.Groups["name"].Value)}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static string[] ExtractSnapshotDependencies(string sql) =>
+        Regex.Matches(sql, "\\{\\{\\s*ref\\(['\\\"](?<name>[A-Za-z_][A-Za-z0-9_]*)['\\\"]\\)\\s*\\}\\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            .Cast<Match>()
+            .Select(match => $"test:{Identifier.Require(match.Groups["name"].Value)}")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
     private static string BuildDuckDbConnection(string root, string relativePath)
     {

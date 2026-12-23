@@ -2146,3 +2146,14 @@ O fixture PostgreSQL agora contém `snapshots/orders_snapshot.sql`; o workflow c
 `orders_snapshot` nos snapshots JSON comparáveis. Build Release e os 7 testes do
 importador passaram localmente. A execução GitHub ainda não foi feita nesta branch;
 logo a célula permanece `not-tested` até o gate remoto publicar os artefatos.
+
+### Run remoto #84 — bloqueio de ordenação do snapshot (23/12/2026)
+
+O [Run #84](https://github.com/gventurasistemas/Buildra/actions/runs/51370635141)
+executou a branch de snapshot, mas o job `differential-postgresql` falhou no passo
+`Execute PostgreSQL candidate` (exit code 1); DuckDB, SQL Server e unit passaram.
+O diagnóstico foi que o snapshot importado não declarava dependência executável do
+modelo referenciado, permitindo que o grafo tentasse materializá-lo antes de
+`orders`. A correção adiciona `test:<ref>` em `SnapshotDefinition.BuildDependencies`.
+A célula PostgreSQL snapshot permanece `not-tested` até um novo run remoto com
+artefato bilateral publicado.
