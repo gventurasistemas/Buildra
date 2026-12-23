@@ -2175,3 +2175,12 @@ executou modelos, seed e testes, mas `snapshot:orders_snapshot` retornou
 `PostgresException`; o passo terminou com exit code 1. DuckDB, SQL Server e unit
 passaram. A célula PostgreSQL snapshot continua `not-tested` até a SQL do snapshot
 ser corrigida e o artefato bilateral ser publicado.
+
+### Run remoto #89 — estratégia timestamp ainda falha (23/12/2026)
+
+O [Run #89](https://github.com/gventurasistemas/Buildra/actions/runs/51421579049)
+executou o commit `85536d4`. Unit, DuckDB e SQL Server passaram, mas o job
+PostgreSQL falhou novamente no passo `Execute PostgreSQL candidate`, durante o
+`snapshot:orders_snapshot`. A mudança para `timestamp` não eliminou a
+`PostgresException`; não há artefato PostgreSQL bilateral e a célula permanece
+`not-tested`.
