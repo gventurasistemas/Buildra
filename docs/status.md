@@ -2064,3 +2064,10 @@ executou o commit `ad901a6` com sucesso em 1m42s, com 2/2 jobs aprovados.
 Isso confirma remotamente a fixture DuckDB bilateral de `accepted_values`,
 incluindo falha observável e recuperação. A evidência permanece restrita à
 célula; a paridade global continua NO-GO.
+### Run remoto #213 — relationships confirmado (22/12/2026)
+
+O [Run #213](https://github.com/gventurasistemas/Buildra/actions/runs/51214575590)
+executou o commit `b43b2a5` com sucesso em 2m11s, com 2/2 jobs aprovados.
+Isso confirma remotamente a fixture DuckDB bilateral de `relationships`, com
+falha por chave ausente e recuperação. A evidência permanece restrita à célula;
+a paridade global continua NO-GO.

@@ -238,3 +238,9 @@ O [Run #211](https://github.com/gventurasistemas/Buildra/actions/runs/5121282627
 terminou com sucesso em 2/2 jobs, confirmando a fixture bilateral DuckDB de
 `accepted_values` com falha e recuperação. Esta evidência é restrita à célula;
 não há promoção de paridade global.
+### Run remoto #213 — relationships
+
+O [Run #213](https://github.com/gventurasistemas/Buildra/actions/runs/51214575590)
+terminou com sucesso em 2/2 jobs, confirmando a fixture bilateral DuckDB de
+`relationships` com falha e recuperação. Esta evidência é restrita à célula;
+não há promoção de paridade global.
