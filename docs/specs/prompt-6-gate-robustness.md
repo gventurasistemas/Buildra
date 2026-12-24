@@ -76,3 +76,25 @@ Estado desta etapa: **GO restrito para identidade fixada e verificação de
 checksum/versão no provisionamento**. Permanecem pendentes fixture vazia
 operacional, cancelamento durante execução e duas execuções completas no mesmo
 commit.
+
+## Etapa 5 — fixture vazia e cancelamento durante execução
+
+O `ReferenceRunner` agora encerra a árvore do processo quando o cancelamento
+ocorre durante leitura de stdout/stderr ou espera de saída. Foram adicionados
+testes para cancelamento durante processo real e para rejeição operacional de
+fixture vazia. O teste de fixture vazia exige a referência dbt provisionada e é
+omitido no host local quando as variáveis da referência não existem; essa
+limitação não transforma o caso em evidência positiva.
+
+Evidência local:
+
+- build Release focado: 0 avisos e 0 erros;
+- testes focados: 3/3 aprovados, incluindo cancelamento pré-início,
+  cancelamento durante execução e o caminho de fixture vazia condicionado à
+  disponibilidade da referência;
+- a comparação diferencial continua rejeitando ausência de comandos/artefatos
+  como `Failed`, e ausência de referência continua explicitamente `NotTested`.
+
+Estado desta etapa: **GO restrito para cancelamento durante execução no
+runner**. Fixture vazia operacional ainda requer execução no runner remoto com
+dbt fixo, e continuam pendentes duas execuções completas no mesmo commit.

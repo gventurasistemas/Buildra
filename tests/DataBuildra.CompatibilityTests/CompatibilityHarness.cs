@@ -219,13 +219,21 @@ public sealed class ReferenceRunner(ReferenceRunnerOptions? options) : ICompatib
         start.ArgumentList.Add("--no-send-anonymous-usage-stats");
         start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
-        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        var evidence = new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
-        return evidence;
+        try
+        {
+            var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+            await process.WaitForExitAsync(cancellationToken);
+            var evidence = new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
+            return evidence;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            throw;
+        }
     }
 
     private static async Task<ImmutableDictionary<string, string>> HashArtifactsAsync(string targetPath, CancellationToken cancellationToken)

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DataBuildra.Adapters.DuckDb;
@@ -123,6 +124,46 @@ public sealed class CompatibilityHarnessTests
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.RunWithEvidenceAsync("fixtures/simple_model", cancellation.Token));
+    }
+
+    [Fact]
+    public async Task ReferenceRunnerRejectsAnEmptyFixtureOperationally()
+    {
+        var options = ReferenceRunnerOptions.FromEnvironment();
+        if (options is null)
+            return;
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-empty-reference-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(fixture);
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new ReferenceRunner(options).RunWithEvidenceAsync(fixture, CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ReferenceRunnerHonorsCancellationDuringExecution()
+    {
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+
+        var root = Path.Combine(Path.GetTempPath(), $"databuildra-cancel-reference-{Guid.NewGuid():N}");
+        var fixture = Path.Combine(root, "fixture");
+        var executable = Path.Combine(root, "slow-reference.sh");
+        Directory.CreateDirectory(fixture);
+        await File.WriteAllTextAsync(executable, "#!/bin/sh\nsleep 30\n");
+        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        try
+        {
+            var runner = new ReferenceRunner(new ReferenceRunnerOptions(executable, fixture, Path.Combine(root, "reference.duckdb")));
+            using var cancellation = new CancellationTokenSource();
+            var running = runner.RunWithEvidenceAsync(fixture, cancellation.Token);
+            await Task.Delay(250);
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     [Fact]

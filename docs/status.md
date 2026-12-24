@@ -2835,3 +2835,27 @@ execução, sem promover falha de infraestrutura a `Passed`.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito às proteções verificadas**; **NO-GO de paridade global e
 NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: fixture vazia e cancelamento durante execução (24/12/2026)
+
+O `ReferenceRunner` foi corrigido para encerrar a árvore do processo quando o
+cancelamento ocorre durante a leitura de stdout/stderr ou a espera de saída.
+Foram adicionados testes para cancelamento durante processo real e para
+rejeição operacional de fixture vazia.
+
+O build Release focado passou com 0 avisos/erros e os 3 testes focados passaram:
+cancelamento pré-início, cancelamento durante execução e o caminho de fixture
+vazia condicionado à referência. A fixture vazia não foi promovida a evidência
+local porque o host não possui as variáveis da referência dbt fixa; o teste
+exige essa referência no runner remoto.
+
+Estado: **GO restrito para cancelamento durante execução no runner**. O Prompt
+6 permanece aberto para confirmar fixture vazia no runner provisionado e para
+duas execuções completas reproduzíveis no mesmo commit.
+
+Próxima etapa: executar o workflow remoto neste commit e coletar a evidência
+da fixture vazia; depois repetir o gate completo no mesmo commit.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito ao cancelamento verificado**; **NO-GO de paridade global e
+NO-GO de release público** permanecem.
