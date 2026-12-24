@@ -2715,3 +2715,29 @@ NO-GO se a referência dbt não oferecer uma operação comparável verificável
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito a P5.05 upsert/merge**; **NO-GO de paridade global e NO-GO
 de release público** permanecem.
+
+### Prompt 5 — DuckDB rollback após falha bilateral (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbRollbackAfterFailureAsync`.
+Ela executa uma carga inicial nos dois motores, provoca uma segunda execução
+com relação inexistente, exige exit não zero em ambos e então compara o schema
+e as linhas preservados da carga inicial.
+
+O build passou com 0 avisos/erros. A execução local continua sem a referência
+dbt fixa; no Run
+[#131](https://github.com/gventurasistemas/Buildra/actions/runs/51499672743),
+commit `b9d98b4`, o job `differential-duckdb` passou. O TRX registra 27/27
+testes aprovados, SHA-256
+`F1F4DADFEF5E9C6011C347470CC3DF8BBE99FA2615A7E4CCE47A92295C0C770C`.
+
+Estado: **GO somente para P5.06 rollback após falha**, no escopo da fixture.
+Ephemeral permanece `not-tested` diferencialmente. O workflow global segue
+falho nos jobs legados PostgreSQL/SQL Server.
+
+Próxima etapa: Prompt 6 do plano, auditoria de robustez e reprodutibilidade do
+gate, começando pelos cenários negativos de referência ausente e artefato
+ausente.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.06 rollback**; **NO-GO de paridade global e NO-GO de
+release público** permanecem.
