@@ -130,7 +130,7 @@ jobs:
             target: dev
             outputs:
               dev:
-                adapter: postgres
+                type: postgres
                 connection_string_env: DATABUILDRA_PG_CANDIDATE
                 schema: candidate_pg
                 timeout_seconds: 60
@@ -229,11 +229,11 @@ jobs:
             target: dev
             outputs:
               dev:
-                adapter: postgres
+                type: postgres
                 connection_string_env: DATABUILDRA_PG_REF_CANDIDATE
                 schema: candidate_ref_pg
                 timeout_seconds: 60
-          '@ | Set-Content results/candidate/native-profiles.yml
+          '@ | Set-Content results/candidate/profiles.yml
       - name: Execute PostgreSQL ref reference
         shell: pwsh
         run: |
