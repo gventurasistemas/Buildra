@@ -200,6 +200,50 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p403-filters-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p403_filter_semantics\nprofile: p403_filter_semantics\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p403_filter_semantics:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "filter_semantics.sql"), "select '{{ ' Hello ' | trim | lower | upper }}:{{ range(3) | join('-') }}' as filter_value\n");
+            var inputHashes = await HashProjectInputsAsync(fixture);
+
+            var referenceCommands = ImmutableArray.Create(
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "parse", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None));
+            var nativeCommands = ImmutableArray.Create(
+                await RunDataBuildraCliAsync("parse", "--project-dir", fixture, "--target", "native"),
+                await RunDataBuildraCliAsync("compile", "--project-dir", fixture, "--target", "native"),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--target", "native", "--apply"));
+
+            var referenceSql = await File.ReadAllTextAsync(Path.Combine(fixture, "reference-target", "compiled", "p403_filter_semantics", "models", "filter_semantics.sql"));
+            var nativeSql = await File.ReadAllTextAsync(Path.Combine(fixture, "target", "compiled", "filter_semantics.sql"));
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT filter_value FROM main.filter_semantics", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT filter_value FROM main.filter_semantics", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("p403-filter-semantics", NormalizeIsolatedDuckDbCatalog(referenceSql, referenceDatabase), reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("p403-filter-semantics", nativeSql, candidate.Schema, candidate.Rows, null));
+
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+            Assert.Equal(inputHashes, await HashProjectInputsAsync(fixture));
+            Assert.NotEmpty(await HashArtifactsAsync(Path.Combine(fixture, "reference-target")));
+            Assert.NotEmpty(await HashArtifactsAsync(Path.Combine(fixture, "target")));
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync()
     {
         var options = RequireReferenceOptions();
