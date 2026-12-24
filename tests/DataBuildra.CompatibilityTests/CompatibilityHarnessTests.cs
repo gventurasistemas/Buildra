@@ -304,6 +304,43 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbEphemeralConsumerAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p507-ephemeral-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p507_ephemeral\nprofile: p507_ephemeral\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p507_ephemeral:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: analytics, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "base.sql"), "{{ config(materialized='ephemeral') }}\nselect 1 as id union all select 2 as id\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "consumer.sql"), "{{ config(materialized='table') }}\nselect id from {{ ref('base') }} order by id\n");
+
+            var reference = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
+            var candidate = await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--target", "native", "--apply");
+            var referenceSnapshot = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id FROM main.consumer ORDER BY id", CancellationToken.None);
+            var candidateSnapshot = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id FROM analytics.consumer ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("p507-ephemeral-consumer", "select id from base order by id", referenceSnapshot.Schema, referenceSnapshot.Rows, null),
+                new CompatibilitySnapshot("p507-ephemeral-consumer", "select id from base order by id", candidateSnapshot.Schema, candidateSnapshot.Rows, null));
+
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.Equal(0, reference.ExitCode);
+            Assert.Equal(0, candidate.ExitCode);
+            Assert.Empty((await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main' AND table_name = 'base'", CancellationToken.None)).Rows);
+            Assert.Empty((await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'analytics' AND table_name = 'base'", CancellationToken.None)).Rows);
+            Assert.NotEmpty(await HashArtifactsAsync(Path.Combine(fixture, "reference-target")));
+            Assert.NotEmpty(await HashArtifactsAsync(Path.Combine(fixture, "target")));
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync()
     {
         var options = RequireReferenceOptions();
