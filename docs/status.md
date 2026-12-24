@@ -3084,6 +3084,28 @@ comparável e artefato verificável; não reabrir P4.03 nem promover P4.04.
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
+### Bloqueio da célula P6.05 — freshness/SLA/nulo (24/12/2026)
+
+Foi preparada a fixture bilateral com estados fresh, warn e nulo, usando
+DuckDBs isolados e probe de `source freshness` no dbt OSS 2.0.11. No [Run
+#51613749728](https://github.com/gventurasistemas/Buildra/actions/runs/51613749728),
+o dbt retornou exit code 1 já no estado fresh e não produziu
+`sources.json`. O TRX do guard registrou 38 testes, com 37 aprovados e 1
+falha por ausência desse artefato.
+
+Esse é um bloqueio externo da referência/ambiente, não evidência de falha ou
+sucesso de paridade do DataBuildra. O teste foi deixado explicitamente
+`Skip` com a limitação documentada; não houve comparação bilateral verificável
+nem promoção de P6.05. Estado: **not-tested**. O denominador permanece 34
+linhas: 27 `passed`, 4 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
+falha histórica.
+
+Próxima etapa: seguir para a próxima célula obrigatória viável, deixando P6.05
+bloqueada até que a referência dbt produza `sources.json` para a mesma fixture.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
 ### Remediação da célula P6.03 — timestamp, tombstone e erro (24/12/2026)
 
 A fixture `ConfiguredDbtReferenceMatchesNativeDuckDbTimestampTombstoneAndErrorAsync`

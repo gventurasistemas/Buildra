@@ -111,3 +111,20 @@ tombstone e erro por coluna ausente, comparada entre dbt OSS e o adapter DuckDB.
 `dbt_is_deleted` foi normalizado para booleano no comparador. O denominador
 atual é 27 `passed`, 4 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
 falha histórica; os **NO-GO** global e de release público permanecem.
+
+### P6.05 bloqueado — freshness/SLA/nulo
+
+A fixture fresh/warn/nulo foi preparada com bancos DuckDB isolados. No [Run
+#51613749728](https://github.com/gventurasistemas/Buildra/actions/runs/51613749728),
+o dbt OSS 2.0.11 retornou exit code 1 no estado fresh e não produziu
+`sources.json`; o guard registrou 38 testes, 37 aprovados e 1 falha por
+ausência do artefato. O teste permanece explicitamente `Skip` e P6.05 segue
+`not-tested`, sem comparação bilateral ou promoção de paridade.
+
+O bloqueio é da referência/ambiente e não altera o denominador: 27 `passed`,
+4 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica. A
+retomada da célula depende de uma execução dbt que produza o artefato de
+freshness comparável.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
