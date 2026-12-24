@@ -50,6 +50,8 @@ public static class DifferentialHarness
         ArgumentNullException.ThrowIfNull(candidate);
         var comparison = CompatibilityComparer.Compare(reference.Snapshot, candidate.Snapshot);
         var differences = comparison.Differences.ToBuilder();
+        if (reference.Commands.IsEmpty || candidate.Commands.IsEmpty)
+            differences.Add(new CompatibilityDifference("commands", "Required command evidence is missing."));
         AddCommandFailures("reference", reference.Commands, differences);
         AddCommandFailures("databuildra", candidate.Commands, differences);
         if (!reference.Dag.OrderBy(edge => edge, StringComparer.Ordinal).SequenceEqual(candidate.Dag.OrderBy(edge => edge, StringComparer.Ordinal)))
