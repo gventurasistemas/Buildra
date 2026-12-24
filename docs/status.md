@@ -2924,3 +2924,25 @@ condicionais por pré-requisito real.
 
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
 ao build Release verificado**; **NO-GO para release público** permanece.
+
+### Prompt 7 — auditoria técnica e de release: suíte completa local (24/12/2026)
+
+Foi executada a suíte completa em Release, com TRX preservado em
+`output/prompt-7-full-tests/prompt-7-full.trx`:
+
+`dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore
+--results-directory output/prompt-7-full-tests --logger
+"trx;LogFileName=prompt-7-full.trx"`
+
+Resultado: **380 aprovados, 45 falhos, 0 ignorados, 425 totais**. Os 45
+resultados negativos são condicionais e verificáveis: 13 falhas da suíte
+MiniJinja/dbt por referência ausente, 20 falhas diferenciais por dbt fixo
+ausente e 12 falhas físicas por `DATABUILDRA_POSTGRES_TEST_CONNECTION`
+ausente. Nenhuma foi contada como aprovação ou convertida em skip.
+
+Próxima etapa: executar os gates de supply chain, vulnerabilidades,
+licenças/SBOM e integridade, mantendo os pré-requisitos ausentes como
+bloqueios explícitos.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
+ao build Release local**; **NO-GO para release público** permanece.
