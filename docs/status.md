@@ -2501,31 +2501,50 @@ paridade global e NO-GO de release público** permanecem.
 ### Prompt 3 — PostgreSQL `freshness` bilateral (24/12/2026)
 
 Foi adicionada a fixture `tests/Fixtures/p41-16-dbt-postgres-freshness` e o
-job `differential-postgresql-freshness`. A primeira execução remota, [Run
-#112](https://github.com/gventurasistemas/Buildra/actions/runs/51484834947),
-falhou antes da comparação porque a fixture definia simultaneamente
-`source-paths` e `model-paths`; o dbt 1.8.2 terminou com exit code 2. O gate
-preservou a falha e não marcou a célula como passada.
+job `differential-postgresql-freshness`. O comparador foi reforçado no commit
+`1a10993` para sempre escrever `status.json` com a causa, inclusive quando um
+artefato estiver ausente. A remoção da configuração dbt obsoleta
+`source-paths`, mantida em conjunto com `model-paths`, está no commit
+`43ae174`.
 
-O comparador foi reforçado no commit `1a10993` para sempre escrever
-`status.json` com a causa, mesmo quando um artefato estiver ausente. A
-correção da fixture, removendo a chave obsoleta, está no commit `43ae174`.
-No [Run #113](https://github.com/gventurasistemas/Buildra/actions/runs/51485340148),
-o job `differential-postgresql-freshness` ainda falhou na etapa anterior de
-referência; a causa observada foi exatamente a configuração obsoleta. O
-artefato do job foi preservado com digest
-`sha256:d95a7d4c874be032c7a519184eaa314d7c60764361a6dac59d6900be99fd72c8`.
+Os Runs [#112](https://github.com/gventurasistemas/Buildra/actions/runs/51484834947)
+e [#113](https://github.com/gventurasistemas/Buildra/actions/runs/51485340148)
+falharam antes de uma comparação válida: o primeiro por artefato de status
+ausente no comparador e o segundo pela configuração dbt obsoleta. O Run
+[#114](https://github.com/gventurasistemas/Buildra/actions/runs/51485773060),
+commit `43ae174`, falhou porque o perfil candidato ainda apontava para
+`raw_freshness_pg` enquanto a tabela estava em `candidate_freshness_pg`. O
+Run [#115](https://github.com/gventurasistemas/Buildra/actions/runs/51486204914)
+confirmou o mesmo problema no comando candidato; o artefato foi preservado
+com digest `sha256:6dce26657f591470d6d33ef121709838e3b166dc32945b3add8afd7db06450f2`.
 
-O [Run #114](https://github.com/gventurasistemas/Buildra/actions/runs/51485773060),
-commit `43ae174`, permanece em execução no momento deste registro; portanto,
-freshness continua `not-tested`/pendente para promoção e nenhuma equivalência
-foi inferida. O teste nativo PostgreSQL também não pôde executar localmente
-por ausência de `DATABUILDRA_POSTGRES_TEST_CONNECTION`.
+O commit `6f3f4af` isolou o schema do candidato, mas o Run
+[#116](https://github.com/gventurasistemas/Buildra/actions/runs/51487553537)
+revelou uma divergência real apenas na representação do status: `loaded_at`
+era idêntico, mas o candidato serializava `FreshnessStatus.Fresh` como `0`.
+O comparador foi corrigido para mapear somente esse valor enum conhecido; não
+houve normalização de timestamps ou dados.
 
-Próxima ação: aguardar o Run #114 e inspecionar o job específico e seu
-`status.json`; somente depois de ambos os motores, comparação de status e
-`loaded_at`, exit codes e digest verificáveis a célula poderá ser classificada.
+No [Run #118](https://github.com/gventurasistemas/Buildra/actions/runs/51488137218),
+commit `5577665`, o job específico passou após executar os dois motores com
+schemas `reference_freshness_pg` e `candidate_freshness_pg`. O `status.json`
+verificado no artefato registra `reference_exit=0`, `candidate_exit=0`,
+`reference_status=pass`, `candidate_status=Fresh`, `status_equal=true`,
+`loaded_at_equal=true` e `reason=null`; ambos os timestamps UTC são
+`2026-12-24T02:02:11.9521590+00:00`. O artefato
+`parity-postgresql-freshness-results` foi preservado com digest
+`sha256:e757d6877f40553a3b67fb684cc570c0fc334d7f44663d9f2b413c088a2c84ce`.
 
-Decisões: **GO técnico P41.39** permanece histórico e separado; **NO-GO da
-célula PostgreSQL freshness** até a execução #114 terminar com comparação
-bilateral; **NO-GO de paridade global e NO-GO de release público** permanecem.
+O teste nativo PostgreSQL local continua bloqueado por ausência de
+`DATABUILDRA_POSTGRES_TEST_CONNECTION`; isso não substitui a evidência
+diferencial remota. O Run #118 global permanece falho nos jobs diferenciais
+legados PostgreSQL e SQL Server, portanto esta aprovação é somente da célula
+P8.11.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`partial`, `failed` ou `not-tested`, sem repetir freshness ou as células já
+aceitas.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3/P8.11** somente para a fixture bilateral de freshness comprovada;
+**NO-GO de paridade global e NO-GO de release público** permanecem.
