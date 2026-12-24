@@ -3116,6 +3116,19 @@ Esse resultado confirma um bloqueio de ambiente, não uma aprovação ou uma
 falha bilateral do DataBuildra. A próxima ação permanece condicionada ao
 provisionamento da referência dbt e à produção do artefato de freshness.
 
+### Reprodução local do bloqueio P6.05 com referência fixada (24/12/2026)
+
+O binário oficial dbt OSS 2.0.11 já provisionado em
+`reference-environments/dbt-core-2.0.11-windows-x64` foi configurado
+temporariamente nas variáveis do harness e a fixture P6.05 foi executada
+isoladamente. O build Release passou com 0 warnings e 0 erros; a execução do
+teste falhou ao ler `reference-fresh/sources.json`, que não foi produzido pelo
+dbt, reproduzindo exatamente o bloqueio do Run #51613749728.
+
+O teste foi novamente deixado explicitamente `Skip`. Esta reprodução confirma
+o comportamento da referência fixada, mas ainda não fornece artefato bilateral;
+P6.05 permanece `not-tested` e não altera o denominador nem as decisões de GO.
+
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
