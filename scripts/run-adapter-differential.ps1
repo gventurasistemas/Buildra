@@ -42,7 +42,12 @@ try {
     Copy-Item -LiteralPath $Fixture -Destination $reference -Recurse
     Copy-Item -LiteralPath $Fixture -Destination $candidate -Recurse
     if ($ReferenceProfiles) { Copy-Item -LiteralPath $ReferenceProfiles -Destination (Join-Path $reference 'profiles.yml') -Force }
-    if ($CandidateProfiles) { Copy-Item -LiteralPath $CandidateProfiles -Destination (Join-Path $candidate 'profiles.yml') -Force }
+    $candidateProfilesDirectory = $null
+    if ($CandidateProfiles) {
+        $candidateProfilesDirectory = Join-Path $candidate 'native-profiles'
+        New-Item -ItemType Directory -Force -Path $candidateProfilesDirectory | Out-Null
+        Copy-Item -LiteralPath $CandidateProfiles -Destination (Join-Path $candidateProfilesDirectory 'profiles.yml') -Force
+    }
 
     $referenceTarget = Join-Path $reference 'target-reference'
     $candidateTarget = Join-Path $candidate 'target'
@@ -55,9 +60,15 @@ try {
         }
     }
     finally { Pop-Location }
-    $result.candidate_exit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'run','--project-dir',$candidate,'--apply','--log-format','json') (Join-Path $OutputDirectory 'candidate.log')
+    $candidateArguments = @($DataBuildraCli,'run','--project-dir',$candidate)
+    if ($candidateProfilesDirectory) { $candidateArguments += @('--profiles-dir',$candidateProfilesDirectory) }
+    $candidateArguments += @('--apply','--log-format','json')
+    $result.candidate_exit = Invoke-Captured $DotnetExecutable $candidateArguments (Join-Path $OutputDirectory 'candidate.log')
     if ($result.candidate_exit -eq 0) {
-        $compileCandidateExit = Invoke-Captured $DotnetExecutable @($DataBuildraCli,'compile','--project-dir',$candidate,'--log-format','json') (Join-Path $OutputDirectory 'candidate-compile.log')
+        $compileArguments = @($DataBuildraCli,'compile','--project-dir',$candidate)
+        if ($candidateProfilesDirectory) { $compileArguments += @('--profiles-dir',$candidateProfilesDirectory) }
+        $compileArguments += @('--log-format','json')
+        $compileCandidateExit = Invoke-Captured $DotnetExecutable $compileArguments (Join-Path $OutputDirectory 'candidate-compile.log')
         if ($compileCandidateExit -ne 0) { $result.candidate_exit = $compileCandidateExit }
     }
 
