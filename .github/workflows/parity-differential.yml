@@ -940,6 +940,7 @@ jobs:
                 backend: mssql-python
                 encrypt: true
                 trust_cert: true
+                trust_server_certificate: true
           '@ | Set-Content results/candidate/profiles.yml
           $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
           if ([string]::IsNullOrWhiteSpace($containerId)) { throw 'SQL Server container was not found.' }
