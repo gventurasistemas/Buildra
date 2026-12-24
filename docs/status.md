@@ -3061,3 +3061,25 @@ Estado: **P4.03 passed**, somente para `trim`, `lower`, `upper`, `range` e
 
 Próxima etapa: remediar a próxima célula obrigatória pendente da matriz, sem
 reabrir P4.03.
+
+### Guard da célula P4.04 — configuração inline (24/12/2026)
+
+Foi adicionada a fixture negativa
+`InlineConfigReferenceRejectionRemainsNotTestedAsync`. No [Run
+#51604943687](https://github.com/gventurasistemas/Buildra/actions/runs/51604943687),
+commit `6638cf5`, o job DuckDB executou 34/34 testes aprovados e zero ignorados.
+Para a fixture P4.04, o dbt OSS 2.0.11 retornou exit code não zero ao rejeitar a
+statement `{% config(materialized='table') %}`; o DataBuildra compilou a mesma
+fixture com exit code 0. O teste classificou explicitamente o resultado como
+`DifferentialHarness.NotTested`.
+
+Este guard confirma a diferença de aceitação e evita promover um caso sem
+referência funcional. Não é evidência de paridade: P4.04 permanece
+**not-tested**, sem equivalência declarada e sem alteração do denominador
+24 passed, 7 not-tested, 1 unsupported, 1 native-only e 1 failed histórico.
+
+Próxima etapa: remediar P4.05, diagnósticos de erro, com uma fixture bilateral
+comparável e artefato verificável; não reabrir P4.03 nem promover P4.04.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.

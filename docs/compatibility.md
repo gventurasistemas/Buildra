@@ -418,3 +418,17 @@ no row is broadened beyond its named fixture. Therefore the final decision is
 **NO-GO**: public publication still lacks human legal/brand approval, contains
 the documented 29-versus-30 lockfile discrepancy, and has no authorization for
 tag/release/publication. Historical technical GO P41.39 remains separate.
+
+## Atualização de célula P4.04 — configuração inline (24/12/2026)
+
+O guard negativo `InlineConfigReferenceRejectionRemainsNotTestedAsync` passou no
+[Run #51604943687](https://github.com/gventurasistemas/Buildra/actions/runs/51604943687),
+commit `6638cf5`; o TRX DuckDB registrou 34/34 aprovados e zero ignorados. Na
+fixture exata, dbt OSS 2.0.11 retornou exit code não zero para
+`{% config(materialized='table') %}`, enquanto o DataBuildra retornou 0 no
+compile. O resultado foi classificado como `DifferentialHarness.NotTested`.
+
+Isso documenta a rejeição da sintaxe pela referência, não uma comparação de
+equivalência. A linha P4.04 permanece `not-tested` e o denominador continua 34
+linhas: 24 `passed`, 7 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
+`failed` histórica.

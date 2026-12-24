@@ -71,3 +71,12 @@ seu TRX teve 33/33 aprovados. O artefato `parity-duckdb-results` tem digest
 A matriz passa a ter 24 `passed`, 7 `not-tested`, 1 `unsupported`, 1
 `native-only` e 1 falha histórica. Isso não cobre `map`, `select`, `reject` ou
 outros filtros e não altera o **NO-GO global**.
+
+### Atualização P4.04 — inline config (24/12/2026)
+
+O [Run #51604943687](https://github.com/gventurasistemas/Buildra/actions/runs/51604943687),
+commit `6638cf5`, passou o guard negativo de inline config no job DuckDB (34/34
+testes). dbt OSS 2.0.11 rejeitou a statement e o DataBuildra compilou, logo a
+fixture foi registrada como `NotTested`; não há equivalência promovida. P4.04
+continua `not-tested`, e permanecem **NO-GO** para paridade global e para
+release público, com o **GO técnico P41.39** preservado apenas como histórico.

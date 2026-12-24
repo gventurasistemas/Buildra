@@ -22,3 +22,10 @@ fora da tabela permanece `not-tested`; a matriz não afirma equivalência global
 
 O resultado não promove filtros nativos fora da fixture: `map`, `select` e
 `reject` continuam sem evidência diferencial nesta etapa.
+
+O guard de P4.04 também passou no [Run
+#51604943687](https://github.com/gventurasistemas/Buildra/actions/runs/51604943687)
+(34/34 no TRX DuckDB). A referência dbt rejeitou `{% config %}` com exit code
+não zero e o DataBuildra aceitou o compile com exit code 0; por isso o teste
+foi mantido como `NotTested`. A diferença de aceitação não constitui evidência
+de paridade nem promove a célula.
