@@ -1174,8 +1174,11 @@ public sealed class CompatibilityHarnessTests
 
     private static async Task<string> ReadDbtFreshnessStatusAsync(string targetPath)
     {
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(targetPath, "sources.json")));
-        return document.RootElement.GetProperty("results")[0].GetProperty("status").GetString()!;
+        var text = await File.ReadAllTextAsync(Path.Combine(targetPath, "sources.json"));
+        using var document = JsonDocument.Parse(text);
+        var results = document.RootElement.GetProperty("results");
+        if (results.GetArrayLength() == 0) throw new InvalidOperationException($"dbt sources.json has no results: {text}");
+        return results[0].GetProperty("status").GetString()!;
     }
 
     private static string ReadNativeFreshnessStatus(DifferentialCommandEvidence evidence)
