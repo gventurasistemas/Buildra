@@ -167,6 +167,39 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbTableAndViewDataAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-table-view-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_table_view\nprofile: p5_table_view\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_table_view:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders_table.sql"), "{{ config(materialized='table') }}\nselect 1 as id, 10 as amount union all select 2 as id, 20 as amount\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders_view.sql"), "{{ config(materialized='view') }}\nselect 1 as id, 10 as amount union all select 2 as id, 20 as amount\n");
+
+            var referenceCommand = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
+            var nativeCommand = await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply");
+            foreach (var model in new[] { "orders_table", "orders_view" })
+            {
+                var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, $"SELECT id, amount FROM main.{model} ORDER BY id", CancellationToken.None);
+                var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, $"SELECT id, amount FROM analytics.{model} ORDER BY id", CancellationToken.None);
+                var report = CompatibilityComparer.Compare(
+                    new CompatibilitySnapshot($"table-view-{model}", "select id, amount from orders", reference.Schema, reference.Rows, null),
+                    new CompatibilitySnapshot($"table-view-{model}", "select id, amount from orders", candidate.Schema, candidate.Rows, null));
+                Assert.True(report.Equivalent, $"{model}: {report.ToJson()}");
+            }
+
+            Assert.Equal(0, referenceCommand.ExitCode);
+            Assert.Equal(0, nativeCommand.ExitCode);
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDagConfigurationAndDataAsync()
     {
         var options = RequireReferenceOptions();
