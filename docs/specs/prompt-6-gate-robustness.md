@@ -123,3 +123,18 @@ escopo DuckDB/proteções do gate.
 Estado desta etapa: **GO restrito para reprodutibilidade do escopo diferencial
 DuckDB aprovado**. **NO-GO para gate global**, enquanto os jobs legados não
 forem corrigidos ou formalmente retirados do escopo com evidência revisada.
+
+## Fechamento do Prompt 6
+
+Os jobs legados foram corrigidos sem alterar os motores ou fabricar evidência:
+os perfis nativos passaram a usar `adapter`, os perfis dbt gerados foram
+passados ao workspace do helper e as variáveis de conexão foram definidas no
+passo de comparação. No Run
+[#51592699951](https://github.com/gventurasistemas/Buildra/actions/runs/51592699951)
+(commit `1fec283`), as tentativas 1 e 2 passaram globalmente com 10/10 jobs,
+incluindo PostgreSQL, SQL Server, DuckDB, unit e os cenários específicos.
+
+Estado do Prompt 6: **GO técnico restrito para robustez e reprodutibilidade do
+gate completo**. Isso não é uma declaração de paridade universal nem de
+release público; o Prompt 7 permanece pendente para auditoria técnica e de
+release.

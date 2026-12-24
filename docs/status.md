@@ -2888,3 +2888,23 @@ se há correção autorizada ou se devem permanecer bloqueadores de release.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito ao escopo diferencial reproduzível**; **NO-GO de paridade
 global e NO-GO de release público** permanecem.
+
+### Prompt 6 — fechamento: gate global reproduzível (24/12/2026)
+
+Os jobs legados foram corrigidos com perfis nativos `adapter`, perfis dbt
+gerados no workspace do helper e variáveis de conexão explicitamente definidas
+no passo de comparação. No Run
+[#51592699951](https://github.com/gventurasistemas/Buildra/actions/runs/51592699951),
+commit `1fec283`, as tentativas 1 e 2 passaram globalmente com 10/10 jobs:
+unit, DuckDB, PostgreSQL (incluindo ref, source, not-null, table e freshness)
+e SQL Server (incluindo table).
+
+Estado: **Prompt 6 concluído com GO técnico restrito para robustez e
+reprodutibilidade do gate completo**. Isso não declara paridade universal nem
+release público.
+
+Próxima etapa: Prompt 7 — auditoria técnica e de release.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito ao gate completo reproduzível**; **NO-GO de paridade
+universal e NO-GO de release público** permanecem.
