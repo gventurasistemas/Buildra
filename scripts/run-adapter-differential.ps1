@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory)][string]$CandidateSnapshot,
     [string]$ReferenceProfiles,
     [string]$CandidateProfiles,
+    [string]$CandidateProjectProfiles,
     [bool]$RequireSnapshot = $true,
     [string]$ReferenceSchema,
     [string]$CandidateSchema,
@@ -47,6 +48,7 @@ try {
     Copy-Item -LiteralPath $Fixture -Destination $reference -Recurse
     Copy-Item -LiteralPath $Fixture -Destination $candidate -Recurse
     if ($ReferenceProfiles) { Copy-Item -LiteralPath $ReferenceProfiles -Destination (Join-Path $reference 'profiles.yml') -Force }
+    if ($CandidateProjectProfiles) { Copy-Item -LiteralPath $CandidateProjectProfiles -Destination (Join-Path $candidate 'profiles.yml') -Force }
     $candidateProfilesDirectory = $null
     if ($CandidateProfiles) {
         $candidateProfilesDirectory = Join-Path $candidate 'native-profiles'
