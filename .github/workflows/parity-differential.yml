@@ -866,3 +866,108 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: parity-sqlserver-results, path: results }
+
+  differential-sqlserver-table:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: DataBuildra_CI_SqlServer_2026!
+        ports: ['1433:1433']
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -C -Q 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed SQL Server dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.12.3 dbt-sqlserver==1.12.3 mssql-python==1.20.0
+      - name: Prepare SQL Server table fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate,results/candidate/native-profiles,results/sqlserver-table | Out-Null
+          Copy-Item tests/Fixtures/p41-17-dbt-sqlserver-table/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-17-dbt-sqlserver-table/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: sqlserver
+                server: localhost
+                port: 1433
+                database: master
+                schema: reference_table_ss
+                user: sa
+                password: DataBuildra_CI_SqlServer_2026!
+                backend: mssql-python
+                encrypt: true
+                trust_cert: true
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: sqlserver
+                connection_string_env: DATABUILDRA_SQLSERVER_TABLE_CANDIDATE
+                schema: candidate_table_ss
+                timeout_seconds: 60
+                trust_server_certificate: true
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
+          if ([string]::IsNullOrWhiteSpace($containerId)) { throw 'SQL Server container was not found.' }
+          docker exec $containerId /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -Q 'IF SCHEMA_ID(''reference_table_ss'') IS NULL EXEC(''CREATE SCHEMA reference_table_ss''); IF SCHEMA_ID(''candidate_table_ss'') IS NULL EXEC(''CREATE SCHEMA candidate_table_ss'');'
+          if ($LASTEXITCODE -ne 0) { throw 'SQL Server schema preparation failed.' }
+      - name: Execute SQL Server table reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference table run failed with exit code $LASTEXITCODE" }
+          dbt compile --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-compile --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference table compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot SQL Server table reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
+          docker exec $containerId /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='reference_table_ss' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id, amount FROM reference_table_ss.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" | Set-Content results/reference.json
+          if ($LASTEXITCODE -ne 0) { throw 'reference table snapshot failed.' }
+      - name: Execute SQL Server table candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:DATABUILDRA_SQLSERVER_TABLE_CANDIDATE = 'Server=localhost,1433;Database=master;User ID=sa;Password=DataBuildra_CI_SqlServer_2026!;Encrypt=True;TrustServerCertificate=True'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json *> results/sqlserver-table/candidate.log
+          if ($LASTEXITCODE -ne 0) { throw "candidate table run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll compile --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json *> results/sqlserver-table/compile.log
+          if ($LASTEXITCODE -ne 0) { throw "candidate table compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot SQL Server table candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
+          docker exec $containerId /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='candidate_table_ss' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id, amount FROM candidate_table_ss.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" | Set-Content results/candidate.json
+          if ($LASTEXITCODE -ne 0) { throw 'candidate table snapshot failed.' }
+      - name: Compare SQL Server table results
+        shell: pwsh
+        run: |
+          ./scripts/run-adapter-differential.ps1 -Adapter sqlserver -Fixture tests/Fixtures/p41-17-dbt-sqlserver-table -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/sqlserver-table -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml -RequireSnapshot:$false -ReferenceSchema reference_table_ss -CandidateSchema candidate_table_ss
+      - name: Hash SQL Server table evidence
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path results/sqlserver-table/status.json) { Get-FileHash results/sqlserver-table/status.json -Algorithm SHA256 | ForEach-Object Hash | Set-Content results/sqlserver-table/digest.txt } else { 'status.json missing' | Set-Content results/sqlserver-table/digest.txt }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-sqlserver-table-results, path: results }
