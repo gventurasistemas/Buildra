@@ -411,7 +411,7 @@ public sealed class CompatibilityHarnessTests
             var freshReference = await RunDbtWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-fresh", ["source", "freshness"], CancellationToken.None);
             var freshCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
             Assert.Equal(0, freshReference.ExitCode);
-            Assert.Equal(0, freshCandidate.ExitCode, $"stdout={freshCandidate.StandardOutput} stderr={freshCandidate.StandardError}");
+            Assert.True(freshCandidate.ExitCode == 0, $"stdout={freshCandidate.StandardOutput} stderr={freshCandidate.StandardError}");
             Assert.Equal("pass", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-fresh")));
             Assert.Equal("Fresh", ReadNativeFreshnessStatus(freshCandidate));
 
