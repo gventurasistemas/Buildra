@@ -369,7 +369,7 @@ public sealed class CompatibilityHarnessTests
             var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, updated_at, dbt_valid_to IS NULL AS active, dbt_is_deleted AS deleted FROM snap.history ORDER BY id, updated_at, active DESC", CancellationToken.None);
             var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, updated_at, valid_to_utc IS NULL AS active, is_deleted AS deleted FROM snap.history ORDER BY id, updated_at, active DESC", CancellationToken.None);
             var report = CompatibilityComparer.Compare(new CompatibilitySnapshot("p603-timestamp-tombstone", "snapshot history", reference.Schema, reference.Rows, null), new CompatibilitySnapshot("p603-timestamp-tombstone", "snapshot history", candidate.Schema, candidate.Rows, null));
-            Assert.True(report.Equivalent, report.ToJson());
+            Assert.True(report.Equivalent, $"{report.ToJson()} reference_schema={JsonSerializer.Serialize(reference.Schema)} candidate_schema={JsonSerializer.Serialize(candidate.Schema)} reference_rows={JsonSerializer.Serialize(reference.Rows)} candidate_rows={JsonSerializer.Serialize(candidate.Rows)}");
             Assert.All(new[] { firstReference, secondReference }, command => Assert.Equal(0, command.ExitCode));
 
             await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='timestamp', updated_at='missing_column', target_schema='snap', hard_deletes='new_record') }}\nselect id, updated_at from raw_orders\n{% endsnapshot %}\n");
