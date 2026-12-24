@@ -922,7 +922,8 @@ jobs:
                 connection_string_env: DATABUILDRA_SQLSERVER_TABLE_CANDIDATE
                 schema: candidate_table_ss
                 timeout_seconds: 60
-                trust_server_certificate: true
+                local_development: true
+                trust_cert: true
           '@ | Set-Content results/candidate/native-profiles/profiles.yml
           $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
           if ([string]::IsNullOrWhiteSpace($containerId)) { throw 'SQL Server container was not found.' }
