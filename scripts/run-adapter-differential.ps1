@@ -95,6 +95,8 @@ try {
     if ($ReferenceSchema -and $CandidateSchema) {
         $referenceComparableSql = $referenceComparableSql -ireplace [regex]::Escape($ReferenceSchema), '__isolated_schema__'
         $candidateComparableSql = $candidateComparableSql -ireplace [regex]::Escape($CandidateSchema), '__isolated_schema__'
+        $referenceComparableSql = $referenceComparableSql -ireplace '\b[A-Za-z_][A-Za-z0-9_]*\.__isolated_schema__\.', '__isolated_schema__.'
+        $candidateComparableSql = $candidateComparableSql -ireplace '\b[A-Za-z_][A-Za-z0-9_]*\.__isolated_schema__\.', '__isolated_schema__.'
     }
     $result.sql_equal = $referenceComparableSql -ieq $candidateComparableSql
     if (!$result.sql_equal) {
