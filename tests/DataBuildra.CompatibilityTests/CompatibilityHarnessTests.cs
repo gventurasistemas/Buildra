@@ -412,7 +412,7 @@ public sealed class CompatibilityHarnessTests
             var freshReference = await RunDbtExitWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-fresh", ["source", "freshness"], CancellationToken.None);
             var freshCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
             Assert.Equal("pass", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-fresh")));
-            Assert.Equal(freshReference.ExitCode, freshCandidate.ExitCode, $"dbt stdout={freshReference.StandardOutput} stderr={freshReference.StandardError}; candidate stdout={freshCandidate.StandardOutput} stderr={freshCandidate.StandardError}");
+            Assert.True(freshReference.ExitCode == freshCandidate.ExitCode, $"dbt stdout={freshReference.StandardOutput} stderr={freshReference.StandardError}; candidate stdout={freshCandidate.StandardOutput} stderr={freshCandidate.StandardError}");
             Assert.Equal("Fresh", ReadNativeFreshnessStatus(freshCandidate));
 
             await ReplaceFreshnessSourceAsync(referenceDatabase, DateTimeOffset.UtcNow.AddMinutes(-90));
