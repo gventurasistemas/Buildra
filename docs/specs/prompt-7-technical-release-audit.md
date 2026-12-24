@@ -54,3 +54,22 @@ Evidências executadas no host local:
 Riscos/bloqueios: P41.36 afirma 30 lockfiles, mas a árvore atual contém 29;
 a contagem precisa ser reconciliada. Assinatura/proveniência externa e revisão
 jurídica humana continuam ausentes.
+
+## Etapa 4 — empacotamento dry-run e instalação limpa
+
+Foi executado `dotnet pack src/DataBuildra.Cli/DataBuildra.Cli.csproj
+--configuration Release --no-build --no-restore --output
+output/prompt-7-pack`, sem publicação. O resultado foi um único pacote:
+`DataBuildra.Cli.0.1.0-alpha.1.nupkg`, com 132.270.472 bytes e SHA-256
+`419BBD80425CE54E39C49C2807674297C385E54F6214DC373E197F97F829FED0`.
+
+O script existente `scripts/install-smoke.ps1` passou em cache NuGet vazio no
+Windows: instalou o pacote local, executou `version` (`0.1.0-alpha.1`), gerou
+`help`, compilou a fixture `examples/sales` com 3 modelos, verificou a criação
+de `target/compiled` e desinstalou o tool. A evidência está em
+`output/prompt-7-pack/install-evidence-2/result.json`, com
+`install_compile_uninstall=passed` e o mesmo SHA-256 do pacote.
+
+Este smoke é local e Windows-only; não substitui os jobs Linux/Windows do gate
+remoto, o smoke Docker, a verificação de proveniência OIDC nem a execução dos
+45 testes condicionais que dependem de referências/banco ausentes.

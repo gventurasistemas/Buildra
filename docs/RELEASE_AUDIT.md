@@ -50,3 +50,18 @@ The workspace currently has 29 NuGet lockfiles while the older P41.36 document
 states 30; this is an audit finding, not an approval. External attestation and
 human legal/brand review remain pending. The decision remains **NO-GO for public
 release**.
+
+## Prompt 7 update — package dry-run and clean install (2026-12-24)
+
+Without publication, `dotnet pack` produced exactly one CLI package:
+`DataBuildra.Cli.0.1.0-alpha.1.nupkg`, 132.270.472 bytes,
+SHA-256 `419BBD80425CE54E39C49C2807674297C385E54F6214DC373E197F97F829FED0`.
+The existing install smoke passed in an empty local NuGet cache on Windows:
+install, `version`, `help`, compile of `examples/sales` (3 models), target
+directory check and uninstall. The evidence is
+`output/prompt-7-pack/install-evidence-2/result.json` and its digest matches
+`output/prompt-7-pack/SHA256.json`.
+
+This does not replace the remote Linux/Windows gate, Docker smoke, OIDC
+provenance verification or missing differential/database prerequisites. Public
+release remains **NO-GO**.

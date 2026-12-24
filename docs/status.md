@@ -2966,3 +2966,23 @@ empacotamento dry-run com verificação de integridade, sem publicar.
 
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
 para supply chain local verificável**; **NO-GO para release público** permanece.
+
+### Prompt 7 — empacotamento dry-run e instalação limpa (24/12/2026)
+
+Sem publicar, `dotnet pack` gerou um único `DataBuildra.Cli.0.1.0-alpha.1.nupkg`
+com 132.270.472 bytes. O hash SHA-256 do pacote é
+`419BBD80425CE54E39C49C2807674297C385E54F6214DC373E197F97F829FED0` e coincide
+com `output/prompt-7-pack/SHA256.json`.
+
+O `scripts/install-smoke.ps1` passou em cache NuGet vazio no Windows, com
+instalação, `version`, `help`, compilação da fixture `examples/sales` (3
+modelos), verificação de `target/compiled` e desinstalação. A evidência está em
+`output/prompt-7-pack/install-evidence-2/result.json`.
+
+Próxima etapa: executar, quando o ambiente remoto estiver disponível, a matriz
+Linux/Windows, smoke Docker e proveniência do workflow; manter sem publicação.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
+para empacotamento/instalação local verificável**; **NO-GO para release público**
+permanece por causa dos pré-requisitos diferenciais ausentes, da divergência de
+lockfiles e da falta de atestação/revisão humana.
