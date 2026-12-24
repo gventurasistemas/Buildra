@@ -200,6 +200,34 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbFullRefreshDataAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-full-refresh-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_full_refresh\nprofile: p5_full_refresh\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_full_refresh:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "{{ config(materialized='table') }}\nselect 1 as id, 10 as amount\n");
+
+            var referenceCommand = await RunDbtWithTargetAndArgsAsync(options.ExecutablePath, fixture, "reference", "reference-target", ["run", "--full-refresh"], CancellationToken.None);
+            var nativeCommand = await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply", "--full-refresh");
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("full-refresh", "select id, amount from orders", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("full-refresh", "select id, amount from orders", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.Equal(0, referenceCommand.ExitCode);
+            Assert.Equal(0, nativeCommand.ExitCode);
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDagConfigurationAndDataAsync()
     {
         var options = RequireReferenceOptions();
@@ -686,6 +714,19 @@ public sealed class CompatibilityHarnessTests
         await process.WaitForExitAsync(cancellationToken);
         var evidence = new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
         if (process.ExitCode != 0) throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
+        return evidence;
+    }
+
+    private static async Task<DifferentialCommandEvidence> RunDbtWithTargetAndArgsAsync(string executable, string fixture, string target, string targetPath, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--target"); start.ArgumentList.Add(target); start.ArgumentList.Add("--target-path"); start.ArgumentList.Add(targetPath); start.ArgumentList.Add("--no-send-anonymous-usage-stats"); start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
+        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken); var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        var evidence = new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
+        if (process.ExitCode != 0) throw new InvalidOperationException($"dbt {arguments[0]} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
         return evidence;
     }
 
