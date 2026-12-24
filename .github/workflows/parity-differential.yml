@@ -230,9 +230,12 @@ jobs:
             outputs:
               dev:
                 type: postgres
-                connection_string_env: DATABUILDRA_PG_REF_CANDIDATE
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
                 schema: candidate_ref_pg
-                timeout_seconds: 60
           '@ | Set-Content results/candidate/profiles.yml
       - name: Execute PostgreSQL ref reference
         shell: pwsh
