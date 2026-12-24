@@ -2356,3 +2356,32 @@ Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 paridade do Prompt 1** no escopo comprovado desta fixture/gate; **NO-GO de
 paridade global e de release público** enquanto o Prompt 2 e os prompts
 seguintes não concluírem a matriz e a auditoria de release.
+
+### Prompt 2 — inventário e reconciliação da matriz (23/12/2026)
+
+Foram reconciliados `docs/specs/prompt-4-parse-compile.md`,
+`prompt-5-materialization.md`, `prompt-6-seeds-snapshots-freshness.md`,
+`prompt-7-quality-hooks.md`, `prompt-8-adapter-matrix.md`,
+`prompt-10-parity-release-gate.md`, `docs/RELEASE_AUDIT.md`, o workflow e o
+histórico de runs. A matriz canônica foi publicada em
+`docs/compatibility.md` com 26 linhas e denominador explícito: 15 células
+estreitas `passed`, 1 `partial`, 7 `not-tested`, 1 `unsupported`, 1
+`native`-only e 1 `failed` histórica. Cada linha informa referência/versão,
+adapter, fixture/comandos, run/commit, digest quando registrado,
+classificação e lacuna. Runs antigos sem digest disponível foram marcados
+explicitamente como `digest not recorded`; não foram preenchidos por
+inferência.
+
+O inventário confirma que o Run #91 é a evidência corrente da célula
+PostgreSQL snapshot do Prompt 1, enquanto o Run #90 permanece apenas como
+falha histórica. Evidências nativas não foram convertidas em diferenciais e
+as linhas globais `partial`/`not-tested` não foram promovidas por runs verdes
+de outras células. O Prompt 2 está concluído no escopo documental auditado.
+
+Próxima etapa: Prompt 3, cobrir uma célula PostgreSQL obrigatória ainda
+`partial`, `failed` ou `not-tested`, começando pela matriz reconciliada e sem
+repetir as células já aceitas.
+
+Decisões: GO técnico P41.39 histórico; GO de engenharia apenas para as células
+bilaterais explicitamente `passed`; NO-GO de paridade global e NO-GO de release
+público até resolver as lacunas do denominador e da auditoria de release.
