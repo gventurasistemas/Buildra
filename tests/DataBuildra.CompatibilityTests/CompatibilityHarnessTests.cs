@@ -255,7 +255,7 @@ public sealed class CompatibilityHarnessTests
         {
             await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p404_inline_config\nprofile: p404_inline_config\nmodel-paths: [models]\n");
             await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p404_inline_config:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
-            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "inline_config.sql"), "{{ config(materialized='table') }}\nselect 1 as id\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "inline_config.sql"), "{% config(materialized='table') %}\nselect 1 as id\n");
 
             var reference = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None);
             Assert.NotEqual(0, reference.ExitCode);
