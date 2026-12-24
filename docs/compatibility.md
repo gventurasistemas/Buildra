@@ -400,3 +400,21 @@ not differential evidence. The inventory has 34 rows: 23 passed, 1 partial,
 The matrix is a denominator for this prompt, not a compatibility promise. The
 mandatory global gate remains **NO-GO** while the `partial`, `not-tested`,
 `unsupported` and release rows remain unresolved or explicitly out of scope.
+
+## Prompt 8 — decisão final da demanda (24/12/2026)
+
+The exact candidate commit `9d8b40e` was rechecked by [P41 release gate run
+51596646345](https://github.com/gventurasistemas/Buildra/actions/runs/51596646345):
+425/425 configured tests passed with zero skipped, clean installation passed on
+Ubuntu and Windows, Docker smoke passed, and OIDC/SLSA provenance verified the
+workflow, branch and commit. This is release-gate evidence, not differential
+parity evidence.
+
+The reconciled denominator remains 34 rows: 23 `passed`, 1 `partial`, 7
+`not-tested`, 1 `unsupported`, 1 `native-only` and 1 historical `failed`.
+Native-only rows remain outside the differential denominator for promotion and
+no row is broadened beyond its named fixture. Therefore the final decision is
+**NO-GO for global parity**. The independent release decision is also
+**NO-GO**: public publication still lacks human legal/brand approval, contains
+the documented 29-versus-30 lockfile discrepancy, and has no authorization for
+tag/release/publication. Historical technical GO P41.39 remains separate.

@@ -3014,3 +3014,32 @@ differential.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO técnico de
 release gate no escopo verificado**; **NO-GO para paridade global e NO-GO para
 release público** permanecem até os bloqueios externos e a revisão da matriz.
+
+### Prompt 8 — decisão final e passagem de bastão (24/12/2026)
+
+O gate P41 foi reexecutado no commit candidato exato `9d8b40e` pelo [run
+51596646345](https://github.com/gventurasistemas/Buildra/actions/runs/51596646345).
+`build-test`, instalações limpas Ubuntu/Windows, `docker-smoke` e `provenance`
+passaram. Os cinco TRX somaram **425/425 aprovados e 0 ignorados**. A atestação
+verificou o workflow, a branch e o commit `9d8b40e`; o pacote remoto teve SHA-256
+`B594A69716365DB5EBDF2FE69A408C369ECAE26E3C1396DB40A91F19421302CF`, igual nas
+duas evidências de instalação.
+
+A matriz consolidada permanece com 34 linhas: **23 passed, 1 partial, 7
+not-tested, 1 unsupported, 1 native-only e 1 failed histórico**. As linhas
+`native-only` não foram contadas como differential. O gate remoto de release
+não altera a matriz de paridade, limitada às fixtures bilaterais observadas.
+
+Bloqueios de paridade: células `partial`/`not-tested`/`unsupported` ainda
+obrigatórias ou fora do contrato, conforme a matriz do Prompt 10. Bloqueios de
+release: NO-GO explícito em `docs/RELEASE_AUDIT.md`, divergência de 29 contra 30
+lockfiles, revisão jurídica/marca humana e aprovação humana de publicação.
+
+Passagem de bastão: não criar tag, release ou pacote publicado. Qualquer
+retomada deve começar pela célula obrigatória mais antiga da matriz, com
+referência fixada, dois motores, schemas isolados, comparador e artefato
+preservado.
+
+Decisões finais: **GO técnico P41.39** permanece histórico; **NO-GO de paridade
+global** permanece; **NO-GO de release público** permanece. O GO técnico do
+workflow não autoriza publicação nem promove a matriz.

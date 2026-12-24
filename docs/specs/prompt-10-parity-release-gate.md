@@ -41,3 +41,19 @@ Não há novo prompt nesta série. A retomada só é autorizada como remediaçã
 uma célula `not-tested` ou `partial`, começando pela fixture SQL Server e pela
 ampliação da PostgreSQL; cada nova execução deve atualizar esta matriz com
 comando, resultado e artefato verificável.
+
+## Prompt 8 — fechamento sobre o commit candidato (24/12/2026)
+
+O commit exato `9d8b40e` foi revalidado pelo [run remoto
+51596646345](https://github.com/gventurasistemas/Buildra/actions/runs/51596646345).
+O gate de release passou com 425/425 testes, zero ignorados, instalação limpa
+em Ubuntu e Windows, Docker smoke e verificação OIDC/SLSA. A evidência de
+proveniência identifica o workflow P41, a branch
+`feat/postgres-snapshot-parity-fixture` e o mesmo commit; não houve publicação.
+
+A decisão não muda a matriz de paridade: 34 linhas, sendo 23 `passed`, 1
+`partial`, 7 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 `failed`
+histórica. `native-only` permanece separado e nenhum `passed` foi generalizado
+para uma família de recursos. O resultado final é **NO-GO para paridade global**
+e **NO-GO para release público**. O GO técnico P41.39 é histórico e separado;
+o gate técnico verde não é autorização de publicação.

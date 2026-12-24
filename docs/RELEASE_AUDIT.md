@@ -81,3 +81,20 @@ the OIDC/SLSA attestation for the exact repository, workflow and commit. This
 closes the technical Prompt 7 gate in the executed scope, but it does not prove
 global parity and does not replace human legal/brand approval or reconcile the
 29-versus-30 lockfile finding. Public release remains **NO-GO**.
+
+## Prompt 8 update — final candidate decision (2026-12-24)
+
+The exact candidate commit `9d8b40e` was rechecked by [run
+51596646345](https://github.com/gventurasistemas/Buildra/actions/runs/51596646345).
+Build/test, Ubuntu and Windows clean install, Docker smoke and OIDC/SLSA
+provenance all passed; the five TRX files contained 425 passed and zero skipped.
+The remote package digest was
+`B594A69716365DB5EBDF2FE69A408C369ECAE26E3C1396DB40A91F19421302CF`, matching
+both installation records.
+
+Final decisions are intentionally separate: historical **GO technical P41.39**
+is preserved; **NO-GO for global parity** remains because the 34-row matrix has
+partial, not-tested, unsupported, native-only and historical-failed rows; and
+**NO-GO for public release** remains because legal/brand human approval is
+missing, the 29-versus-30 lockfile discrepancy is unresolved, and publication,
+tags and releases are not authorized. No publication was performed.
