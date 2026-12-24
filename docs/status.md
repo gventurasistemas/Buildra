@@ -2385,3 +2385,33 @@ repetir as células já aceitas.
 Decisões: GO técnico P41.39 histórico; GO de engenharia apenas para as células
 bilaterais explicitamente `passed`; NO-GO de paridade global e NO-GO de release
 público até resolver as lacunas do denominador e da auditoria de release.
+
+### Prompt 3 — PostgreSQL `ref`/DAG bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-12-dbt-postgres-ref`, com dois
+modelos (`base_orders -> orders` via `ref`), e o job remoto
+`differential-postgresql-ref`. O harness passou a separar o perfil raiz dbt do
+perfil operacional DataBuildra e a comparar SQL com normalização explícita de
+quoting, whitespace, schemas isolados e qualificação de banco PostgreSQL.
+
+No [Run #103 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51480363999), commit
+`f68e778`, o [job PostgreSQL ref](https://github.com/gventurasistemas/Buildra/actions/runs/51480363999/job/159091166073)
+passou. O `status.json` registrou `status=passed`, `reference_exit=0`,
+`candidate_exit=0`, `sql_equal=true`, `schema_equal=true`, `rows_equal=true`,
+`snapshot_equal=false` (snapshot não é requisito desta célula) e
+`reason=null`. O artefato `parity-postgresql-ref-results` foi preservado com
+digest `sha256:fe797d44bc228a45f0ee3210c50c8c1c285f1bf8e36dae33659d0522f24e307a`.
+
+Runs #95–#102 permanecem como diagnósticos históricos de falhas de fixture,
+perfil, harness e qualificação SQL; não foram contados como aprovação. O
+Prompt 3 fica aceito somente para esta célula exata de `ref`/DAG PostgreSQL;
+isso não promove a matriz global nem a decisão de release.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`not-tested`, sem repetir snapshot, view, incremental, seed, accepted-values
+ou `ref`/DAG.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3** somente no escopo desta fixture bilateral aprovada; **NO-GO de
+paridade global e NO-GO de release público** permanecem até fechar o
+denominador, os bloqueios e a auditoria de release.
