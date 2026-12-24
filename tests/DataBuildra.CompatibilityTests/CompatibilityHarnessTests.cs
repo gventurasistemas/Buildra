@@ -341,6 +341,50 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbTimestampTombstoneAndErrorAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p603-snapshot-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "snapshots"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p603_snapshot\nprofile: p603_snapshot\nsnapshot-paths: [snapshots]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p603_snapshot:\n  target: dev\n  outputs:\n    dev: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            var snapshot = Path.Combine(fixture, "snapshots", "history.sql");
+            await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='timestamp', updated_at='updated_at', target_schema='snap', hard_deletes='new_record') }}\nselect id, updated_at from raw_orders\n{% endsnapshot %}\n");
+
+            await CreateSnapshotSourceAsync(referenceDatabase, "2026-12-24 10:00:00+00", includeSecond: true);
+            await CreateSnapshotSourceAsync(nativeDatabase, "2026-12-24 10:00:00+00", includeSecond: true);
+            var firstReference = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-1", CancellationToken.None);
+            var nativeAdapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            await nativeAdapter.ApplySnapshotAsync("snap", "history", "SELECT id, updated_at FROM raw_orders", "id", "updated_at", SnapshotDeletePolicy.Tombstone, CancellationToken.None, SnapshotStrategy.Timestamp);
+
+            await ReplaceSnapshotSourceAsync(referenceDatabase, "2026-12-24 11:00:00+00");
+            await ReplaceSnapshotSourceAsync(nativeDatabase, "2026-12-24 11:00:00+00");
+            var secondReference = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-2", CancellationToken.None);
+            await nativeAdapter.ApplySnapshotAsync("snap", "history", "SELECT id, updated_at FROM raw_orders", "id", "updated_at", SnapshotDeletePolicy.Tombstone, CancellationToken.None, SnapshotStrategy.Timestamp);
+
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, updated_at, dbt_valid_to IS NULL AS active, dbt_is_deleted AS deleted FROM snap.history ORDER BY id, updated_at, active DESC", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, updated_at, valid_to_utc IS NULL AS active, is_deleted AS deleted FROM snap.history ORDER BY id, updated_at, active DESC", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(new CompatibilitySnapshot("p603-timestamp-tombstone", "snapshot history", reference.Schema, reference.Rows, null), new CompatibilitySnapshot("p603-timestamp-tombstone", "snapshot history", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(new[] { firstReference, secondReference }, command => Assert.Equal(0, command.ExitCode));
+
+            await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='timestamp', updated_at='missing_column', target_schema='snap', hard_deletes='new_record') }}\nselect id, updated_at from raw_orders\n{% endsnapshot %}\n");
+            var referenceFailure = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-error", CancellationToken.None);
+            await Assert.ThrowsAnyAsync<Exception>(() => nativeAdapter.ApplySnapshotAsync("snap", "history", "SELECT id, missing_column FROM raw_orders", "id", "missing_column", SnapshotDeletePolicy.Tombstone, CancellationToken.None, SnapshotStrategy.Timestamp));
+            Assert.NotEqual(0, referenceFailure.ExitCode);
+            Assert.False(string.IsNullOrWhiteSpace($"{referenceFailure.StandardOutput}\n{referenceFailure.StandardError}".Trim()));
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync()
     {
         var options = RequireReferenceOptions();
@@ -1065,6 +1109,21 @@ public sealed class CompatibilityHarnessTests
         var adapter = new DuckDbAdapter($"Data Source={databasePath}");
         await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
         await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand("CREATE TABLE orders (id integer); INSERT INTO orders VALUES (1), (2)", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
+    }
+
+    private static async Task CreateSnapshotSourceAsync(string databasePath, string timestamp, bool includeSecond)
+    {
+        var adapter = new DuckDbAdapter($"Data Source={databasePath}");
+        await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
+        var second = includeSecond ? ", (2, TIMESTAMPTZ '2026-12-24 10:00:00+00')" : string.Empty;
+        await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"CREATE TABLE raw_orders (id integer, updated_at TIMESTAMPTZ); INSERT INTO raw_orders VALUES (1, TIMESTAMPTZ '{timestamp}'){second}", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
+    }
+
+    private static async Task ReplaceSnapshotSourceAsync(string databasePath, string timestamp)
+    {
+        var adapter = new DuckDbAdapter($"Data Source={databasePath}");
+        await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
+        await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"DELETE FROM raw_orders; INSERT INTO raw_orders VALUES (1, TIMESTAMPTZ '{timestamp}')", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
     }
 
     private static async Task<DifferentialCommandEvidence> RunDataBuildraCliAsync(params string[] arguments)
