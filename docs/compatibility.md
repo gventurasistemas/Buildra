@@ -352,7 +352,7 @@ This is the canonical inventory for the current demand. It reconciles the
 P4–P8 specifications, Prompt 10, the release audit and the verified run
 history. A `passed` row is only the exact fixture/scenario named in that row;
 it does not promote a broader feature family. `native` rows are deliberately
-not differential evidence. The inventory has 34 rows: 25 passed, 6 not-tested,
+not differential evidence. The inventory has 34 rows: 26 passed, 5 not-tested,
 1 unsupported, 1 native-only and 1 historical failed run.
 
 | ID | Reference/version | Adapter | Scenario and scope | Fixture/commands | Run, commit, artifact/digest | Classification | Gap or gate effect |
@@ -368,7 +368,7 @@ not differential evidence. The inventory has 34 rows: 25 passed, 6 not-tested,
 | P5.04 | dbt OSS 2.0.11 | DuckDB | incremental `append`, two real loads, final schema and row multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbAppendDataAsync`; separate reference/native DuckDB files | Run [#128](https://github.com/gventurasistemas/Buildra/actions/runs/51497728293), `6d159b5`; TRX SHA-256 `A0A9A3734E939134F39F7B26FE591C1E299F7CA4A05DD39EB424154BE5AED030`; differential-duckdb job passed and test suite was 25/25 | passed | Exact append fixture only. |
 | P5.05 | dbt OSS 2.0.11 | DuckDB | `merge` no dbt versus `upsert` no candidato, duas cargas, chave `id`, schema e row multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbUpsertMergeDataAsync`; separate reference/native DuckDB files; adapter-specific strategy mapping recorded | Run [#130](https://github.com/gventurasistemas/Buildra/actions/runs/51499020687), `5b5e3e6`; TRX SHA-256 `09669B46D02F9598FDD1CC028046002037772C8D151AE5253DC48EC44CFC9C99`; differential-duckdb job passed and test suite was 26/26 | passed | SQL text is intentionally compared under the canonical observable strategy identity; schema and rows remain exact. |
 | P5.06 | dbt OSS 2.0.11 | DuckDB | rollback after a real failed second run, preserving prior schema and rows | `ConfiguredDbtReferenceMatchesNativeDuckDbRollbackAfterFailureAsync`; initial successful load followed by failed run in both engines | Run [#131](https://github.com/gventurasistemas/Buildra/actions/runs/51499672743), `b9d98b4`; TRX SHA-256 `F1F4DADFEF5E9C6011C347470CC3DF8BBE99FA2615A7E4CCE47A92295C0C770C`; differential-duckdb job passed and test suite was 27/27 | passed | Exact failure/rollback fixture only. |
-| P5.07 | dbt OSS 2.0.11 | DuckDB | ephemeral materialization | no same-fixture bilateral command set | no run/artifact | not-tested | CTE/native coverage is not differential evidence. |
+| P5.07 | dbt OSS 2.0.11 | DuckDB | ephemeral model referenced by table consumer; consumer schema/rows and absence of physical ephemeral relation | `ConfiguredDbtReferenceMatchesNativeDuckDbEphemeralConsumerAsync`; dbt and DataBuildra `run` against isolated DuckDB profiles | Run [#51607541194](https://github.com/gventurasistemas/Buildra/actions/runs/51607541194), `9f588c3`; artifact `parity-duckdb-results`, TRX 36/36 passed | passed | Exact ephemeral-consumer fixture only; no broad materialization or adapter claim. |
 | P6.01 | dbt OSS 2.0.11 | DuckDB | CSV seed, schema and row multiset | seed fixture through both CLIs | Run [#57](https://github.com/gventurasistemas/Buildra/actions/runs/51185270573), `7c224b8`; DuckDB `sha256:9f05acac16a3769c9b9b0fd94a019b44636e7671c3b7c475d68e4e10f659fbba` | passed | Exact seed fixture only. |
 | P6.02 | dbt OSS 2.0.11 | DuckDB | check snapshot, first load and changed version, active history | snapshot fixture through both CLIs | Run [#57](https://github.com/gventurasistemas/Buildra/actions/runs/51185270573), `7c224b8`; same DuckDB artifact above | passed | Exact check strategy/key scope only. |
 | P6.03 | dbt OSS 2.0.11 | DuckDB | timestamp snapshot, tombstone and snapshot error behavior | no bilateral fixture | no run/artifact | not-tested | No claim for these variants. |
@@ -445,5 +445,17 @@ P4.05 é `passed` somente para essa semântica de falha. Mensagens textuais
 completas, códigos específicos e outras classes de erro continuam fora da
 afirmação.
 
-O denominador atual da matriz é 34 linhas: 25 `passed`, 6 `not-tested`, 1
+O denominador atual da matriz é 34 linhas: 26 `passed`, 5 `not-tested`, 1
 `unsupported`, 1 `native-only` e 1 `failed` histórica.
+
+## Atualização de célula P5.07 — ephemeral (24/12/2026)
+
+No [Run #51607541194](https://github.com/gventurasistemas/Buildra/actions/runs/51607541194),
+commit `9f588c3`, dbt OSS 2.0.11 e DataBuildra executaram um modelo ephemeral
+referenciado por um consumidor table em DuckDBs isolados. O TRX do job DuckDB
+registrou 36/36 aprovados e zero ignorados. O schema e as linhas do consumidor
+foram equivalentes, ambos retornaram exit code 0 e nenhuma relação física do
+modelo ephemeral foi encontrada.
+
+P5.07 é `passed` somente para essa fixture; não generaliza materializações,
+adapters ou grafos além do caso observado.

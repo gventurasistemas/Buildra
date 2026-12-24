@@ -91,3 +91,13 @@ mesmo marcador estável. Mensagens completas, códigos específicos e outras
 classes de erro permanecem não cobertos. O denominador atual é 25 `passed`, 6
 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica; o **NO-GO
 global** e o **NO-GO de release público** permanecem.
+
+### Atualização P5.07 — ephemeral (24/12/2026)
+
+O [Run #51607541194](https://github.com/gventurasistemas/Buildra/actions/runs/51607541194),
+commit `9f588c3`, passou os 10 jobs; o TRX DuckDB registrou 36/36 aprovados.
+P5.07 foi promovida a `passed` somente para um modelo ephemeral referenciado
+por consumidor table: schema/linhas equivalentes, exit codes 0 e ausência da
+relação física ephemeral em ambos os bancos. O denominador atual é 26 `passed`,
+5 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica; os
+**NO-GO** global e de release público permanecem.

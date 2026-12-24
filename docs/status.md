@@ -3105,3 +3105,26 @@ reabrir P4.03, P4.04 ou P4.05.
 
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
+
+### Remediação da célula P5.07 — ephemeral (24/12/2026)
+
+A primeira execução remota da fixture falhou porque o runtime compilava somente
+o consumidor selecionado e não incluía sua dependência ephemeral na expansão
+CTE. A correção em `ModelCompiler.CompileRuntimeAsync` passou a incluir o
+fechamento transitivo das dependências; commit `9f588c3`.
+
+No [Run #51607541194](https://github.com/gventurasistemas/Buildra/actions/runs/51607541194),
+o workflow completo passou nos 10 jobs e o TRX DuckDB registrou 36/36 aprovados
+e zero ignorados. dbt OSS 2.0.11 e DataBuildra executaram a mesma fixture em
+DuckDBs isolados; o consumidor teve schema/linhas equivalentes, ambos os exit
+codes foram 0 e nenhuma relação física ephemeral foi criada.
+
+Estado: **P5.07 passed** somente para o consumidor table desta fixture. O
+denominador atual é 26 passed, 5 not-tested, 1 unsupported, 1 native-only e 1
+failed histórico.
+
+Próxima etapa: remediar a próxima célula obrigatória pendente, sem reabrir
+P4.03, P4.04, P4.05 ou P5.07.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
