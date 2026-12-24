@@ -352,7 +352,7 @@ This is the canonical inventory for the current demand. It reconciles the
 P4–P8 specifications, Prompt 10, the release audit and the verified run
 history. A `passed` row is only the exact fixture/scenario named in that row;
 it does not promote a broader feature family. `native` rows are deliberately
-not differential evidence. The inventory has 34 rows: 26 passed, 5 not-tested,
+not differential evidence. The inventory has 34 rows: 27 passed, 4 not-tested,
 1 unsupported, 1 native-only and 1 historical failed run.
 
 | ID | Reference/version | Adapter | Scenario and scope | Fixture/commands | Run, commit, artifact/digest | Classification | Gap or gate effect |
@@ -371,7 +371,7 @@ not differential evidence. The inventory has 34 rows: 26 passed, 5 not-tested,
 | P5.07 | dbt OSS 2.0.11 | DuckDB | ephemeral model referenced by table consumer; consumer schema/rows and absence of physical ephemeral relation | `ConfiguredDbtReferenceMatchesNativeDuckDbEphemeralConsumerAsync`; dbt and DataBuildra `run` against isolated DuckDB profiles | Run [#51607541194](https://github.com/gventurasistemas/Buildra/actions/runs/51607541194), `9f588c3`; artifact `parity-duckdb-results`, TRX 36/36 passed | passed | Exact ephemeral-consumer fixture only; no broad materialization or adapter claim. |
 | P6.01 | dbt OSS 2.0.11 | DuckDB | CSV seed, schema and row multiset | seed fixture through both CLIs | Run [#57](https://github.com/gventurasistemas/Buildra/actions/runs/51185270573), `7c224b8`; DuckDB `sha256:9f05acac16a3769c9b9b0fd94a019b44636e7671c3b7c475d68e4e10f659fbba` | passed | Exact seed fixture only. |
 | P6.02 | dbt OSS 2.0.11 | DuckDB | check snapshot, first load and changed version, active history | snapshot fixture through both CLIs | Run [#57](https://github.com/gventurasistemas/Buildra/actions/runs/51185270573), `7c224b8`; same DuckDB artifact above | passed | Exact check strategy/key scope only. |
-| P6.03 | dbt OSS 2.0.11 | DuckDB | timestamp snapshot, tombstone and snapshot error behavior | no bilateral fixture | no run/artifact | not-tested | No claim for these variants. |
+| P6.03 | dbt OSS 2.0.11 | DuckDB | timestamp snapshot, changed version, tombstone and snapshot error behavior | `ConfiguredDbtReferenceMatchesNativeDuckDbTimestampTombstoneAndErrorAsync`; dbt snapshots and DataBuildra DuckDB snapshot adapter against isolated source databases | Run [#51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933), `e979b40`; artifact `parity-duckdb-results`, TRX 37/37 passed | passed | Exact timestamp/tombstone/error fixture; `dbt_is_deleted` is cast to boolean for type normalization, and other snapshot strategies remain outside scope. |
 | P6.04 | native contract only | SQL Server | snapshot execution | adapter explicitly does not advertise snapshot execution | no dbt differential run | unsupported | Not a failed parity claim; capability is outside the declared adapter contract. |
 | P6.05 | dbt OSS 2.0.11 | DuckDB | freshness/SLA and null behavior | no same-fixture dbt freshness comparison | no run/artifact | not-tested | Native UTC freshness is separate. |
 | P7.01 | dbt OSS 2.0.11 | DuckDB | `not_null` failure and repair | configured compatibility failure/recovery fixture | Run [#195](https://github.com/gventurasistemas/Buildra/actions/runs/51198557240), `86687a3`; artifact audit recorded 15/15, digest not recorded | passed | Exact test and recovery path only. |
@@ -445,7 +445,7 @@ P4.05 é `passed` somente para essa semântica de falha. Mensagens textuais
 completas, códigos específicos e outras classes de erro continuam fora da
 afirmação.
 
-O denominador atual da matriz é 34 linhas: 26 `passed`, 5 `not-tested`, 1
+O denominador atual da matriz é 34 linhas: 27 `passed`, 4 `not-tested`, 1
 `unsupported`, 1 `native-only` e 1 `failed` histórica.
 
 ## Atualização de célula P5.07 — ephemeral (24/12/2026)
@@ -459,3 +459,18 @@ modelo ephemeral foi encontrada.
 
 P5.07 é `passed` somente para essa fixture; não generaliza materializações,
 adapters ou grafos além do caso observado.
+
+## Atualização de célula P6.03 — timestamp, tombstone e erro (24/12/2026)
+
+Após duas execuções diagnósticas, a fixture passou no [Run
+#51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933),
+commit `e979b40`; o workflow completo passou e o TRX DuckDB registrou 37/37
+testes aprovados e zero ignorados. dbt OSS 2.0.11 e o adapter DuckDB do
+DataBuildra compararam duas versões timestamp, a deleção com novo registro
+`is_deleted`, e uma execução inválida por coluna ausente; os dois lados
+falharam na etapa inválida.
+
+O campo `dbt_is_deleted` foi convertido para booleano no SELECT comparador,
+normalização de tipo observável, sem alterar valores ou multiplicidade. P6.03 é
+`passed` somente para essa fixture; outras estratégias e adapters permanecem
+fora da afirmação.

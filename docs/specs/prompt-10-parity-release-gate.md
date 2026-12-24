@@ -101,3 +101,13 @@ por consumidor table: schema/linhas equivalentes, exit codes 0 e ausência da
 relação física ephemeral em ambos os bancos. O denominador atual é 26 `passed`,
 5 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica; os
 **NO-GO** global e de release público permanecem.
+
+### Atualização P6.03 — timestamp, tombstone e erro (24/12/2026)
+
+O [Run #51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933),
+commit `e979b40`, passou os 10 jobs; o TRX DuckDB registrou 37/37 aprovados.
+P6.03 foi promovida a `passed` somente para a fixture de timestamp com mudança,
+tombstone e erro por coluna ausente, comparada entre dbt OSS e o adapter DuckDB.
+`dbt_is_deleted` foi normalizado para booleano no comparador. O denominador
+atual é 27 `passed`, 4 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
+falha histórica; os **NO-GO** global e de release público permanecem.

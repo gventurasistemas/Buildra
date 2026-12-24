@@ -7,7 +7,7 @@ seed CSV e snapshot check passaram 2/2.
 |---|---|---|
 | seed CSV | partial | Schema e multiset de linhas equivalentes em DuckDB. |
 | snapshot check, primeira carga e alteração | partial | Duas versões de uma chave; id, checksum e versão ativa. |
-| snapshot timestamp, tombstone e erro | not-tested diferencialmente | Contratos nativos não são equivalência dbt. |
+| snapshot timestamp, tombstone e erro | passed | Run [#51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933), commit `e979b40`; dbt OSS 2.0.11 e o adapter DuckDB compararam duas versões timestamp, deleção/tombstone e falha por coluna ausente em bancos isolados; TRX 37/37. `dbt_is_deleted` foi convertido a booleano no comparador. Fixture exata; outras estratégias/adapters não são promovidos. |
 | freshness/SLA/nulo | not-tested diferencialmente | Leitura UTC nativa; não há fixture dbt comparável. |
 
 Nomes internos de validade do snapshot são projetados para chave, checksum e

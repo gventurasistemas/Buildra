@@ -3084,6 +3084,29 @@ comparável e artefato verificável; não reabrir P4.03 nem promover P4.04.
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
+### Remediação da célula P6.03 — timestamp, tombstone e erro (24/12/2026)
+
+A fixture `ConfiguredDbtReferenceMatchesNativeDuckDbTimestampTombstoneAndErrorAsync`
+foi executada contra dbt OSS 2.0.11 e o adapter DuckDB do DataBuildra, com
+bancos de origem isolados. As duas primeiras execuções diagnósticas expuseram e
+permitiram corrigir somente a tipagem textual de `dbt_is_deleted`; o comparador
+agora a converte explicitamente para booleano.
+
+No [Run #51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933),
+commit `e979b40`, os 10 jobs passaram e o TRX DuckDB registrou 37/37 aprovados e
+zero ignorados. A fixture comparou timestamp, alteração de versão, tombstone de
+deleção e falha por coluna ausente; a falha foi não-zero e diagnosticada nos
+dois motores.
+
+Estado: **P6.03 passed** somente para essa fixture. O denominador atual é 27
+passed, 4 not-tested, 1 unsupported, 1 native-only e 1 failed histórico.
+
+Próxima etapa: remediar P6.05, freshness/SLA/nulo, sem reabrir P6.01, P6.02 ou
+P6.03.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
 ### Remediação da célula P4.05 — diagnósticos de erro (24/12/2026)
 
 Foi adicionada a fixture
