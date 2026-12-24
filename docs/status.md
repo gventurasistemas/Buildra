@@ -3084,6 +3084,28 @@ comparável e artefato verificável; não reabrir P4.03 nem promover P4.04.
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
+### Reconcilição da fila após o bloqueio de P6.05 (24/12/2026)
+
+Foi rechecada a matriz canônica e os documentos do plano para selecionar a
+próxima etapa sem repetir uma célula já evidenciada. Não há célula diferencial
+viável para execução imediata: P4.04 permanece bloqueada porque a referência
+dbt rejeita `{% config %}` (`dbt1502`), P6.05 permanece bloqueada porque o dbt
+DuckDB não produziu `sources.json` no Run #51613749728, e `RELEASE` permanece
+`not-tested` por decisão explícita de não publicar pacote, tag ou release.
+
+Nenhuma dessas condições autoriza promoção para `passed`; linhas native,
+unsupported e bloqueios externos continuam separados. O denominador auditado
+permanece 34 linhas: 27 `passed`, 4 `not-tested`, 1 `unsupported`, 1
+`native-only` e 1 falha histórica.
+
+Próxima etapa condicionada: retomar a primeira destas células somente quando
+o bloqueio externo for removido — referência dbt que aceite a fixture P4.04 ou
+que produza `sources.json` para P6.05. Até lá, não há execução adicional
+autorizada pelo plano sem alterar o escopo ou fabricar evidência.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
 ### Bloqueio da célula P6.05 — freshness/SLA/nulo (24/12/2026)
 
 Foi preparada a fixture bilateral com estados fresh, warn e nulo, usando
