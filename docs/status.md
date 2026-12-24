@@ -2946,3 +2946,23 @@ bloqueios explícitos.
 
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
 ao build Release local**; **NO-GO para release público** permanece.
+
+### Prompt 7 — auditoria técnica e de release: supply chain e integridade (24/12/2026)
+
+Gates locais executados: vulnerabilidades NuGet exit 0, 28 projetos e 0
+advisories; SBOM CycloneDX JSON com 65 componentes e licença identificada em
+todos; SHA-256
+`3BA366C60C3AE5A1171E211AB392B98710723742BBC1B01976D73D17AB2C94FE`;
+arquivos legais presentes; e rollback existente com `rollback_ok=true` e hashes
+anterior/atual iguais.
+
+Foi encontrada divergência documental: o workspace possui 29 lockfiles,
+enquanto P41.36 registra 30. Assinatura/proveniência externa e revisão
+jurídica/marca humana continuam pendentes. Nenhum hash foi tratado como
+assinatura.
+
+Próxima etapa: executar instalação/smoke em ambientes previstos e
+empacotamento dry-run com verificação de integridade, sem publicar.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
+para supply chain local verificável**; **NO-GO para release público** permanece.

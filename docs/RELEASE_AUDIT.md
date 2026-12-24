@@ -32,3 +32,21 @@ On 2026-12-15 the sequential P41.00–P41.39 track was authorized to address
 architecture, performance, compatibility, quality and distribution gaps. This
 does not supersede this NO-GO, approve publication, or authorize tags, pushes,
 releases, production execution, or P42+.
+
+## Prompt 7 update — local technical gates (2026-12-24)
+
+- Locked restore and Release build passed with 0 warnings/errors.
+- Full configured tests produced 380 passed, 45 failed, 0 skipped, 425 total;
+  failures require fixed dbt/MiniJinja references or PostgreSQL test connection.
+- NuGet vulnerability audit returned exit 0 with 0 advisory entries across 28
+  projects.
+- Current CycloneDX JSON SBOM contains 65 components, all with license metadata;
+  SHA-256: `3BA366C60C3AE5A1171E211AB392B98710723742BBC1B01976D73D17AB2C94FE`.
+- Existing rollback reports `rollback_ok=true` with equal before/after hashes;
+  Apache-2.0 `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.md` and the license
+  inventory are present.
+
+The workspace currently has 29 NuGet lockfiles while the older P41.36 document
+states 30; this is an audit finding, not an approval. External attestation and
+human legal/brand review remain pending. The decision remains **NO-GO for public
+release**.
