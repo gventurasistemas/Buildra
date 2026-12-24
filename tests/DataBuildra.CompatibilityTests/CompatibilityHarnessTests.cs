@@ -404,6 +404,7 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(referenceProject, "sources.yml"), "version: 2\nsources:\n  - name: raw\n    schema: raw\n    tables:\n      - name: orders\n        loaded_at_field: loaded_at\n        freshness:\n          warn_after: {count: 60, period: minute}\n          error_after: {count: 120, period: minute}\n");
             await File.WriteAllTextAsync(Path.Combine(candidateProject, "databuildra.yml"), "name: p605_candidate\nconfig_version: 1\nprofile: warehouse\nsources:\n  raw:\n    schema: raw\n    tables: { orders: orders }\n    freshness:\n      orders: { loaded_at: loaded_at, warn_after_minutes: 60, error_after_minutes: 120 }\n");
             await File.WriteAllTextAsync(Path.Combine(candidateProject, "profiles.yml"), $"warehouse:\n  target: dev\n  outputs:\n    dev: {{ adapter: duckdb, connection_string_env: {connectionVariable}, schema: raw, timeout_seconds: 60 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(candidateProject, "models", "placeholder.sql"), "select 1 as id\n");
 
             await CreateFreshnessSourceAsync(referenceDatabase, DateTimeOffset.UtcNow.AddMinutes(-5));
             await CreateFreshnessSourceAsync(candidateDatabase, DateTimeOffset.UtcNow.AddMinutes(-5));
