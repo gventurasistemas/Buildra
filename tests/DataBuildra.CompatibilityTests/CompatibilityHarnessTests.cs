@@ -385,6 +385,62 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbFreshnessStatusesAndNullAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p605-freshness-{Guid.NewGuid():N}");
+        var referenceProject = Path.Combine(fixture, "reference");
+        var candidateProject = Path.Combine(fixture, "candidate");
+        var referenceDatabase = Path.Combine(referenceProject, "reference.duckdb");
+        var candidateDatabase = Path.Combine(candidateProject, "candidate.duckdb");
+        const string connectionVariable = "DATABUILDRA_P605_DUCKDB";
+        Directory.CreateDirectory(Path.Combine(referenceProject, "models"));
+        Directory.CreateDirectory(candidateProject);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "dbt_project.yml"), "name: p605_reference\nprofile: p605_reference\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "profiles.yml"), $"p605_reference:\n  target: dev\n  outputs:\n    dev: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "models", "placeholder.sql"), "select 1 as id\n");
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "sources.yml"), "version: 2\nsources:\n  - name: raw\n    schema: raw\n    tables:\n      - name: orders\n        loaded_at_field: loaded_at\n        freshness:\n          warn_after: {count: 60, period: minute}\n          error_after: {count: 120, period: minute}\n");
+            await File.WriteAllTextAsync(Path.Combine(candidateProject, "databuildra.yml"), "name: p605_candidate\nconfig_version: 1\nprofile: warehouse\nsources:\n  raw:\n    schema: raw\n    tables: { orders: orders }\n    freshness:\n      orders: { loaded_at: loaded_at, warn_after_minutes: 60, error_after_minutes: 120 }\n");
+            await File.WriteAllTextAsync(Path.Combine(candidateProject, "profiles.yml"), $"warehouse:\n  target: dev\n  outputs:\n    dev: {{ adapter: duckdb, connection_string_env: {connectionVariable}, schema: raw, timeout_seconds: 60 }}\n");
+
+            await CreateFreshnessSourceAsync(referenceDatabase, DateTimeOffset.UtcNow.AddMinutes(-5));
+            await CreateFreshnessSourceAsync(candidateDatabase, DateTimeOffset.UtcNow.AddMinutes(-5));
+            Environment.SetEnvironmentVariable(connectionVariable, $"Data Source={candidateDatabase}");
+            var freshReference = await RunDbtWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-fresh", ["source", "freshness"], CancellationToken.None);
+            var freshCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
+            Assert.Equal(0, freshReference.ExitCode);
+            Assert.Equal(0, freshCandidate.ExitCode);
+            Assert.Equal("pass", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-fresh")));
+            Assert.Equal("Fresh", ReadNativeFreshnessStatus(freshCandidate));
+
+            await ReplaceFreshnessSourceAsync(referenceDatabase, DateTimeOffset.UtcNow.AddMinutes(-90));
+            await ReplaceFreshnessSourceAsync(candidateDatabase, DateTimeOffset.UtcNow.AddMinutes(-90));
+            var warnReference = await RunDbtWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-warn", ["source", "freshness"], CancellationToken.None);
+            var warnCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
+            Assert.Equal(0, warnReference.ExitCode);
+            Assert.Equal(0, warnCandidate.ExitCode);
+            Assert.Equal("warn", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-warn")));
+            Assert.Equal("Warn", ReadNativeFreshnessStatus(warnCandidate));
+
+            await ReplaceFreshnessSourceAsync(referenceDatabase, null);
+            await ReplaceFreshnessSourceAsync(candidateDatabase, null);
+            var nullReference = await RunDbtExitWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-null", ["source", "freshness"], CancellationToken.None);
+            var nullCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
+            Assert.NotEqual(0, nullReference.ExitCode);
+            Assert.NotEqual(0, nullCandidate.ExitCode);
+            Assert.Equal("error", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-null")));
+            Assert.Equal("Error", ReadNativeFreshnessStatus(nullCandidate));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(connectionVariable, null);
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync()
     {
         var options = RequireReferenceOptions();
@@ -1104,6 +1160,30 @@ public sealed class CompatibilityHarnessTests
         return new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
     }
 
+    private static async Task<DifferentialCommandEvidence> RunDbtExitWithTargetAndArgsAsync(string executable, string fixture, string target, string targetPath, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--target"); start.ArgumentList.Add(target); start.ArgumentList.Add("--target-path"); start.ArgumentList.Add(targetPath); start.ArgumentList.Add("--no-send-anonymous-usage-stats"); start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
+        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken); var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        return new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
+    }
+
+    private static async Task<string> ReadDbtFreshnessStatusAsync(string targetPath)
+    {
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(targetPath, "sources.json")));
+        return document.RootElement.GetProperty("results")[0].GetProperty("status").GetString()!;
+    }
+
+    private static string ReadNativeFreshnessStatus(DifferentialCommandEvidence evidence)
+    {
+        using var document = JsonDocument.Parse(evidence.StandardOutput);
+        var source = document.RootElement.GetProperty("sources")[0];
+        return source.TryGetProperty("Status", out var status) ? status.GetString()! : source.GetProperty("status").GetString()!;
+    }
+
     private static async Task CreateOrdersAsync(string databasePath)
     {
         var adapter = new DuckDbAdapter($"Data Source={databasePath}");
@@ -1124,6 +1204,22 @@ public sealed class CompatibilityHarnessTests
         var adapter = new DuckDbAdapter($"Data Source={databasePath}");
         await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
         await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"DELETE FROM raw_orders; INSERT INTO raw_orders VALUES (1, TIMESTAMPTZ '{timestamp}')", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
+    }
+
+    private static async Task CreateFreshnessSourceAsync(string databasePath, DateTimeOffset? loadedAt)
+    {
+        var adapter = new DuckDbAdapter($"Data Source={databasePath}");
+        await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
+        var value = loadedAt is null ? "NULL" : $"TIMESTAMPTZ '{loadedAt.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss}+00'";
+        await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"CREATE SCHEMA raw; CREATE TABLE raw.orders (loaded_at TIMESTAMPTZ); INSERT INTO raw.orders VALUES ({value})", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
+    }
+
+    private static async Task ReplaceFreshnessSourceAsync(string databasePath, DateTimeOffset? loadedAt)
+    {
+        var adapter = new DuckDbAdapter($"Data Source={databasePath}");
+        await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
+        var value = loadedAt is null ? "NULL" : $"TIMESTAMPTZ '{loadedAt.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss}+00'";
+        await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"DELETE FROM raw.orders; INSERT INTO raw.orders VALUES ({value})", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
     }
 
     private static async Task<DifferentialCommandEvidence> RunDataBuildraCliAsync(params string[] arguments)
