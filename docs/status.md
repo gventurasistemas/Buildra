@@ -2364,7 +2364,7 @@ Foram reconciliados `docs/specs/prompt-4-parse-compile.md`,
 `prompt-7-quality-hooks.md`, `prompt-8-adapter-matrix.md`,
 `prompt-10-parity-release-gate.md`, `docs/RELEASE_AUDIT.md`, o workflow e o
 histórico de runs. A matriz canônica foi publicada em
-`docs/compatibility.md` com 26 linhas e denominador explícito: 15 células
+`docs/compatibility.md` com 29 linhas e denominador explícito: 18 células
 estreitas `passed`, 1 `partial`, 7 `not-tested`, 1 `unsupported`, 1
 `native`-only e 1 `failed` histórica. Cada linha informa referência/versão,
 adapter, fixture/comandos, run/commit, digest quando registrado,
