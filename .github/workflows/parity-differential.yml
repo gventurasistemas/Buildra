@@ -539,6 +539,115 @@ jobs:
         if: always()
         with: { name: parity-postgresql-source-results, path: results }
 
+  differential-postgresql-table:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: warehouse
+          POSTGRES_USER: databuildra
+          POSTGRES_PASSWORD: databuildra-parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U databuildra -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.8.2 dbt-postgres==1.8.2 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL table fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate,results/candidate/native-profiles | Out-Null
+          Copy-Item tests/Fixtures/p41-15-dbt-postgres-table/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-15-dbt-postgres-table/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_table_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: candidate_table_pg
+                sslmode: disable
+          '@ | Set-Content results/candidate/profiles.yml
+      - name: Execute PostgreSQL table reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference table run failed with exit code $LASTEXITCODE" }
+          dbt compile --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-compile --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference table compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot PostgreSQL table reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='reference_table_pg' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id, 'amount', amount) ORDER BY id) FROM \"reference_table_pg\".orders));" > results/reference.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Execute PostgreSQL table candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: postgres
+                connection_string_env: DATABUILDRA_PG_TABLE_CANDIDATE
+                schema: candidate_table_pg
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $env:DATABUILDRA_PG_TABLE_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_table_pg'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate table run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll compile --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate table compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot PostgreSQL table candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='candidate_table_pg' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id, 'amount', amount) ORDER BY id) FROM \"candidate_table_pg\".orders));" > results/candidate.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Compare PostgreSQL table differential results
+        shell: pwsh
+        run: |
+          ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-15-dbt-postgres-table -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql-table -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml -RequireSnapshot:$false -ReferenceSchema reference_table_pg -CandidateSchema candidate_table_pg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-postgresql-table-results, path: results }
+
   differential-sqlserver:
     runs-on: ubuntu-latest
     services:
