@@ -2442,3 +2442,33 @@ Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
 Prompt 3/P8.08** somente para a fixture bilateral comprovada; **NO-GO de
 paridade global e NO-GO de release público** permanecem.
+
+### Prompt 3 — PostgreSQL `source` bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-14-dbt-postgres-source`, com uma
+fonte PostgreSQL externa imutável (`raw_source_pg.orders`) e schemas de saída
+separados para referência e candidato. O primeiro gate executou os dois lados,
+mas falhou legitimamente na comparação de SQL: o dbt gerou
+`warehouse.raw_source_pg.orders` e o candidato `raw_source_pg.orders`, apesar
+de ambos terem terminado com exit code 0. O comparador não promoveu esse
+resultado.
+
+O harness recebeu normalização limitada de relações PostgreSQL em três partes
+(`database.schema.table` para `schema.table`); schema, tipos e linhas continuam
+sendo comparados separadamente. No [Run #108 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51482882905), commit
+`ded20d4`, o [job PostgreSQL source](https://github.com/gventurasistemas/Buildra/actions/runs/51482882905/job/159099560882)
+passou em 1m37s, com execução de referência, candidato, snapshots e comparação.
+O artefato `parity-postgresql-source-results` foi preservado com digest
+`sha256:a453366fec76504b2605d4b27b266eae92d4c38698e390e8a0b0aacaf975b785`.
+
+O Run #108 global permaneceu falho somente nos jobs diferenciais PostgreSQL e
+SQL Server legados. A célula P8.09 está aprovada no escopo exato da fixture;
+isso não promove a paridade global nem o release público.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`partial`, `failed` ou `not-tested`, sem repetir as células `source`, `ref`/DAG
+ou qualidade já comprovadas.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3/P8.09** somente para a fixture bilateral comprovada; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
