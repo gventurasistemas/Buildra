@@ -2637,3 +2637,28 @@ Próxima etapa: executar a primeira estratégia restante de P5.03, começando po
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito a P5.02 table/view**; **NO-GO de paridade global e NO-GO
 de release público** permanecem.
+
+### Prompt 5 — DuckDB `full-refresh` bilateral (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbFullRefreshDataAsync`.
+Ela executa explicitamente `run --full-refresh` no dbt OSS 2.0.11 e
+`run --apply --full-refresh` no DataBuildra, usando arquivos DuckDB e schemas
+separados, e compara schema e multiset final de linhas.
+
+O build focado passou com 0 avisos/erros. A execução local permanece limitada
+pela ausência da referência fixa; no Run
+[#127](https://github.com/gventurasistemas/Buildra/actions/runs/51497067267),
+commit `ee15fc0`, o job `differential-duckdb` passou e o teste remoto foi
+aprovado. O TRX registra 24/24 testes aprovados, com SHA-256
+`F71A6F35D370B83758B3945BE9E3ED804C65113FBADF872E8775FF8A4C2EBF50`.
+
+Estado: **GO somente para P5.03 full-refresh**. `append`, `upsert/merge` e
+`rollback` continuam `not-tested` diferencialmente. O workflow global segue
+falho nos jobs legados PostgreSQL/SQL Server.
+
+Próxima etapa: executar a primeira célula restante de P5.04, `append`, com
+comparação bilateral real.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.03 full-refresh**; **NO-GO de paridade global e NO-GO
+de release público** permanecem.
