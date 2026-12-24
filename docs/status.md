@@ -2548,3 +2548,41 @@ aceitas.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
 Prompt 3/P8.11** somente para a fixture bilateral de freshness comprovada;
 **NO-GO de paridade global e NO-GO de release público** permanecem.
+
+### Prompt 4 — SQL Server materialização `table` bilateral (24/12/2026)
+
+Foi criada a fixture `tests/Fixtures/p41-17-dbt-sqlserver-table` e o job
+`differential-sqlserver-table`, com dbt Core/dbt-sqlserver 1.12.3, SQL Server
+2022 descartável, schemas isolados `reference_table_ss` e `candidate_table_ss`,
+execução nos dois motores, snapshots independentes e comparador diferencial.
+Também foi adicionado diagnóstico seguro para expor a mensagem de
+`SqlException` sem credenciais.
+
+O Run [#123](https://github.com/gventurasistemas/Buildra/actions/runs/51493502614),
+commit `7fdab5b`, confirmou o primeiro bloqueio: o perfil usado pelo importador
+resolvia o candidato para o schema inexistente `analytics`. O commit `67c4e03`
+gerou o perfil de projeto do candidato com `candidate_table_ss`; o Run
+[#124](https://github.com/gventurasistemas/Buildra/actions/runs/51494012757)
+confirmou que o erro de schema foi eliminado, mas revelou falha de handshake
+pré-login (`TCP Provider`, erro 35) na conexão nativa do candidato.
+
+O commit `0b80eaa` tentou `Encrypt=False` na string nativa, mantendo a
+referência dbt com criptografia e certificado confiável. O Run
+[#125](https://github.com/gventurasistemas/Buildra/actions/runs/51494535417)
+reproduziu exatamente o mesmo erro de handshake pré-login no artefato
+`parity-sqlserver-table-results`. A referência conclui, porém o candidato não
+chega a executar; não existe `status.json` de comparação bilateral válida.
+
+Estado do Prompt 4: **bloqueado / NO-GO** por falha de conexão do adapter nativo
+SQL Server no runner CI. A célula não é marcada como `passed`; publicação de
+artefato e jobs verdes de outras células não substituem a comparação real.
+O job legado `differential-sqlserver` também permanece falho nos Runs #123–#125.
+
+Próxima etapa: isolar a causa do handshake no adapter nativo/driver
+`mssql-python` ou no ambiente do runner, sem converter evidência nativa em
+diferencial; depois repetir a célula até obter referência e candidato com
+exit 0, schema/linhas comparados e digest verificável.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **NO-GO da
+célula SQL Server table/Prompt 4** por ausência de comparação bilateral;
+**NO-GO de paridade global e NO-GO de release público** permanecem.
