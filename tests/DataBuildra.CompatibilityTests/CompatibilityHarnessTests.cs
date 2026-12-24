@@ -395,7 +395,7 @@ public sealed class CompatibilityHarnessTests
         var candidateDatabase = Path.Combine(candidateProject, "candidate.duckdb");
         const string connectionVariable = "DATABUILDRA_P605_DUCKDB";
         Directory.CreateDirectory(Path.Combine(referenceProject, "models"));
-        Directory.CreateDirectory(candidateProject);
+        Directory.CreateDirectory(Path.Combine(candidateProject, "models"));
         try
         {
             await File.WriteAllTextAsync(Path.Combine(referenceProject, "dbt_project.yml"), "name: p605_reference\nprofile: p605_reference\nmodel-paths: [models]\n");
