@@ -95,7 +95,9 @@ try {
         $candidateComparableSql = $candidateComparableSql -ireplace [regex]::Escape($CandidateSchema), '__isolated_schema__'
     }
     $result.sql_equal = $referenceComparableSql -ieq $candidateComparableSql
-    if (!$result.sql_equal) { throw 'Compiled SQL diverged.' }
+    if (!$result.sql_equal) {
+        throw "Compiled SQL diverged. reference=<$referenceComparableSql>; candidate=<$candidateComparableSql>"
+    }
     $referenceData = Get-Content -LiteralPath $ReferenceSnapshot -Raw | ConvertFrom-Json
     $candidateData = Get-Content -LiteralPath $CandidateSnapshot -Raw | ConvertFrom-Json
     if ($null -eq $referenceData.schema -or $null -eq $referenceData.rows -or $null -eq $candidateData.schema -or $null -eq $candidateData.rows) { throw 'Snapshots must contain schema and rows arrays.' }
