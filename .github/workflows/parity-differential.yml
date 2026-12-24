@@ -289,6 +289,139 @@ jobs:
         if: always()
         with: { name: parity-postgresql-ref-results, path: results }
 
+  differential-postgresql-not-null:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: warehouse
+          POSTGRES_USER: databuildra
+          POSTGRES_PASSWORD: databuildra-parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U databuildra -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.8.2 dbt-postgres==1.8.2 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL not-null fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate | Out-Null
+          Copy-Item tests/Fixtures/p41-13-dbt-postgres-not-null/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-13-dbt-postgres-not-null/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_not_null_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: candidate_not_null_pg
+                sslmode: disable
+          '@ | Set-Content results/candidate/profiles.yml
+      - name: Execute PostgreSQL not-null reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build DataBuildra.slnx -c Release --no-restore --warnaserror -p:NuGetAudit=false -m:1 | Out-Null
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-invalid --no-send-anonymous-usage-stats --log-level error
+          $ErrorActionPreference = 'Continue'
+          dbt test --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-test-invalid --no-send-anonymous-usage-stats --log-level error
+          $invalidExit = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          if ($invalidExit -eq 0) { throw 'Reference not_null test unexpectedly passed for NULL id.' }
+          @'
+          select 1 as id
+          '@ | Set-Content results/reference/models/orders.sql
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-repaired --no-send-anonymous-usage-stats --log-level error
+          dbt test --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-test-repaired --no-send-anonymous-usage-stats --log-level error
+          $repairedExit = $LASTEXITCODE
+          if ($repairedExit -ne 0) { throw "Reference repaired not_null test failed with exit code $repairedExit." }
+          [ordered]@{ invalid_test_exit = $invalidExit; repaired_test_exit = $repairedExit } | ConvertTo-Json | Set-Content results/reference/quality.json
+      - name: Execute PostgreSQL not-null candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force results/candidate/native-profiles | Out-Null
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: postgres
+                connection_string_env: DATABUILDRA_PG_NOT_NULL_CANDIDATE
+                schema: candidate_not_null_pg
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $env:DATABUILDRA_PG_NOT_NULL_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_not_null_pg'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "Candidate invalid run failed with exit code $LASTEXITCODE." }
+          $ErrorActionPreference = 'Continue'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          $invalidExit = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          if ($invalidExit -eq 0) { throw 'Candidate not_null test unexpectedly passed for NULL id.' }
+          @'
+          select 1 as id
+          '@ | Set-Content results/candidate/models/orders.sql
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "Candidate repaired run failed with exit code $LASTEXITCODE." }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          $repairedExit = $LASTEXITCODE
+          if ($repairedExit -ne 0) { throw "Candidate repaired not_null test failed with exit code $repairedExit." }
+          [ordered]@{ invalid_test_exit = $invalidExit; repaired_test_exit = $repairedExit } | ConvertTo-Json | Set-Content results/candidate/quality.json
+      - name: Snapshot PostgreSQL not-null final schema and rows
+        shell: bash
+        run: |
+          set -euo pipefail
+          for schema in reference_not_null_pg candidate_not_null_pg; do
+            psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders));" > "results/${schema}.json"
+          done
+          mv results/reference_not_null_pg.json results/reference.json
+          mv results/candidate_not_null_pg.json results/candidate.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Compare PostgreSQL not-null differential results
+        shell: pwsh
+        run: |
+          $referenceQuality = Get-Content results/reference/quality.json -Raw | ConvertFrom-Json
+          $candidateQuality = Get-Content results/candidate/quality.json -Raw | ConvertFrom-Json
+          if ($referenceQuality.invalid_test_exit -eq 0 -or $candidateQuality.invalid_test_exit -eq 0) { throw 'Both invalid not_null tests must fail.' }
+          if ($referenceQuality.repaired_test_exit -ne 0 -or $candidateQuality.repaired_test_exit -ne 0) { throw 'Both repaired not_null tests must pass.' }
+          [ordered]@{ reference_invalid_test_exit = $referenceQuality.invalid_test_exit; candidate_invalid_test_exit = $candidateQuality.invalid_test_exit; reference_repaired_test_exit = $referenceQuality.repaired_test_exit; candidate_repaired_test_exit = $candidateQuality.repaired_test_exit } | ConvertTo-Json | Set-Content results/quality.json
+          ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-13-dbt-postgres-not-null -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql-not-null -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml -RequireSnapshot:$false -ReferenceSchema reference_not_null_pg -CandidateSchema candidate_not_null_pg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-postgresql-not-null-results, path: results }
+
   differential-sqlserver:
     runs-on: ubuntu-latest
     services:
