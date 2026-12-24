@@ -2908,3 +2908,19 @@ Próxima etapa: Prompt 7 — auditoria técnica e de release.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito ao gate completo reproduzível**; **NO-GO de paridade
 universal e NO-GO de release público** permanecem.
+
+### Prompt 7 — auditoria técnica e de release: build Release (24/12/2026)
+
+Foi executado restore locked e build Release no workspace atual:
+
+- `dotnet restore DataBuildra.slnx --locked-mode --ignore-failed-sources`: exit 0;
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror -p:NuGetAudit=false -m:1`: exit 0;
+- resultado do build: 0 avisos e 0 erros.
+
+A evidência é local e está associada ao commit `62c3d2c`; não autoriza release.
+
+Próxima etapa: executar a suíte completa configurada e classificar testes
+condicionais por pré-requisito real.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
+ao build Release verificado**; **NO-GO para release público** permanece.
