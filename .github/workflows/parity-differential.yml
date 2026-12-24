@@ -743,9 +743,9 @@ jobs:
             $referenceResult = @($reference.results)[0]
             $candidateResult = @($candidate.sources)[0]
             $result.reference_status = [string]$referenceResult.status
-              $candidateStatus = [string]$candidateResult.Status
-              if ($candidateStatus -eq '0') { $candidateStatus = 'Fresh' }
-              $result.candidate_status = $candidateStatus
+            $candidateStatus = [string]$candidateResult.Status
+            if ($candidateStatus -eq '0') { $candidateStatus = 'Fresh' }
+            $result.candidate_status = $candidateStatus
             $result.reference_loaded_at = ([DateTimeOffset]$referenceResult.max_loaded_at).ToUniversalTime().ToString('o')
             $result.candidate_loaded_at = ([DateTimeOffset]$candidateResult.LoadedAtUtc).ToUniversalTime().ToString('o')
             $result.status_equal = ($result.reference_status -eq 'pass' -and $result.candidate_status -eq 'Fresh')
