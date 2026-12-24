@@ -2586,3 +2586,28 @@ exit 0, schema/linhas comparados e digest verificável.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **NO-GO da
 célula SQL Server table/Prompt 4** por ausência de comparação bilateral;
 **NO-GO de paridade global e NO-GO de release público** permanecem.
+
+### Prompt 4 — revalidação SQL Server `table` (24/12/2026)
+
+O commit `12e16a5` corrigiu o perfil dbt importado do candidato para usar
+`trust_server_certificate: true`, que é a chave lida pelo
+`DbtProjectLoader`; `trust_cert` permanece apenas no perfil nativo. No Run
+[#126](https://github.com/gventurasistemas/Buildra/actions/runs/51495314833),
+o job específico `differential-sqlserver-table` passou: referência e
+candidato executaram com exit 0, o modelo `orders` terminou com `Status=3` e
+o `status.json` registra `status=passed`, `sql_equal=true`,
+`schema_equal=true`, `rows_equal=true`, `reference_exit=0`,
+`candidate_exit=0` e `reason=null`. O digest de evidência do job é
+`F9B98AAAB7954F15504AB3789CBD95029623C8871FA9942C3EBAD2FC1F3A3D44`.
+
+O workflow global do Run #126 continua falho porque o job legado
+`differential-sqlserver` falhou; isso não invalida a célula específica nem
+autoriza uma declaração de paridade global. O Prompt 4/P8.12 passa somente no
+escopo da fixture bilateral SQL Server `table`.
+
+Próxima etapa: retomar o primeiro prompt ainda pendente no plano — Prompt 5,
+materializações diferenciais — sem reabrir as células já comprovadas.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 4/P8.12** limitado à comparação bilateral comprovada do Run #126;
+**NO-GO de paridade global e NO-GO de release público** permanecem.
