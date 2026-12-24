@@ -163,6 +163,7 @@ jobs:
       - name: Compare PostgreSQL differential results
         shell: pwsh
         run: |
+          $env:DATABUILDRA_PG_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_pg'
           ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-11-dbt-postgres -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml
       - name: Report PostgreSQL differential status
         if: always()
@@ -866,6 +867,7 @@ jobs:
       - name: Compare SQL Server differential results
         shell: pwsh
         run: |
+          $env:DATABUILDRA_SQLSERVER_CANDIDATE = 'Server=localhost,1433;Database=master;User Id=sa;Password=DataBuildra_CI_SqlServer_2026!;TrustServerCertificate=True'
           ./scripts/run-adapter-differential.ps1 -Adapter sqlserver -Fixture tests/Fixtures/p41-11-dbt-sqlserver -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/sqlserver -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml
       - name: Report SQL Server differential status
         if: always()
