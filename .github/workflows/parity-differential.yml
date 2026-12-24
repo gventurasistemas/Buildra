@@ -722,6 +722,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          (Get-Content results/candidate/databuildra.yml -Raw).Replace('raw_freshness_pg','candidate_freshness_pg') | Set-Content results/candidate/databuildra.yml
           $env:DATABUILDRA_PG_FRESHNESS_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_freshness_pg'
           $candidateLog = 'results/postgresql-freshness/candidate.log'
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll freshness --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json *> $candidateLog
