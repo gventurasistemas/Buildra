@@ -244,6 +244,35 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task InlineConfigReferenceRejectionRemainsNotTestedAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p404-inline-config-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p404_inline_config\nprofile: p404_inline_config\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p404_inline_config:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "inline_config.sql"), "{{ config(materialized='table') }}\nselect 1 as id\n");
+
+            var reference = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None);
+            Assert.NotEqual(0, reference.ExitCode);
+            Assert.Contains("dbt1502", $"{reference.StandardError}\n{reference.StandardOutput}", StringComparison.OrdinalIgnoreCase);
+
+            var candidate = await RunDataBuildraExitAsync("compile", "--project-dir", fixture, "--target", "native");
+            Assert.Equal(0, candidate.ExitCode);
+            var report = DifferentialHarness.NotTested("inline-config-reference-unsupported", "dbt OSS 2.0.11 rejects inline config with dbt1502; no equivalence can be claimed.");
+            Assert.Equal(DifferentialResultStatus.NotTested, report.Status);
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync()
     {
         var options = RequireReferenceOptions();
