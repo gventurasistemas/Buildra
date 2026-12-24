@@ -291,8 +291,8 @@ public sealed class CompatibilityHarnessTests
             var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
             var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
             var report = CompatibilityComparer.Compare(
-                new CompatibilitySnapshot("upsert-merge", "incremental-merge", reference.Schema, reference.Rows, null),
-                new CompatibilitySnapshot("upsert-merge", "incremental-upsert", candidate.Schema, candidate.Rows, null));
+                new CompatibilitySnapshot("upsert-merge", "incremental-upsert-merge-observable", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("upsert-merge", "incremental-upsert-merge-observable", candidate.Schema, candidate.Rows, null));
             Assert.True(report.Equivalent, report.ToJson());
             Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
         }
