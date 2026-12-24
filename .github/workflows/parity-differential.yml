@@ -730,24 +730,34 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $reference = Get-Content results/reference/target/sources.json -Raw | ConvertFrom-Json
-          $candidateLine = Get-Content results/postgresql-freshness/candidate.log | Where-Object { $_ -match '^\{"status"' } | Select-Object -Last 1
-          if ([string]::IsNullOrWhiteSpace($candidateLine)) { throw 'Candidate freshness JSON is missing.' }
-          $candidate = $candidateLine | ConvertFrom-Json
-          $referenceResult = @($reference.results)[0]
-          $candidateResult = @($candidate.sources)[0]
-          $referenceStatus = [string]$referenceResult.status
-          $candidateStatus = [string]$candidateResult.Status
-          $referenceLoaded = ([DateTimeOffset]$referenceResult.max_loaded_at).ToUniversalTime().ToString('o')
-          $candidateLoaded = ([DateTimeOffset]$candidateResult.LoadedAtUtc).ToUniversalTime().ToString('o')
-          $result = [ordered]@{ adapter='postgres'; status='passed'; reference_exit=0; candidate_exit=0; reference_status=$referenceStatus; candidate_status=$candidateStatus; reference_loaded_at=$referenceLoaded; candidate_loaded_at=$candidateLoaded; status_equal=($referenceStatus -eq 'pass' -and $candidateStatus -eq 'Fresh'); loaded_at_equal=($referenceLoaded -eq $candidateLoaded); artifacts=@('reference/target/sources.json','candidate/freshness.log'); reason=$null }
-          if (-not $result.status_equal -or -not $result.loaded_at_equal) { $result.status='failed'; $result.reason='Freshness status or loaded_at diverged.' }
-          $result | ConvertTo-Json -Depth 6 | Set-Content results/postgresql-freshness/status.json
+          $statusPath = 'results/postgresql-freshness/status.json'
+          $result = [ordered]@{ adapter='postgres'; status='failed'; reference_exit=0; candidate_exit=0; reference_status=$null; candidate_status=$null; reference_loaded_at=$null; candidate_loaded_at=$null; status_equal=$false; loaded_at_equal=$false; artifacts=@(); reason=$null }
+          try {
+            $referencePath = Get-ChildItem results/reference -Filter sources.json -File -Recurse | Select-Object -First 1
+            if ($null -eq $referencePath) { throw 'Reference freshness artifact sources.json is missing.' }
+            $reference = Get-Content $referencePath.FullName -Raw | ConvertFrom-Json
+            $candidateLine = Get-Content results/postgresql-freshness/candidate.log | Where-Object { $_ -match '^\{"status"' } | Select-Object -Last 1
+            if ([string]::IsNullOrWhiteSpace($candidateLine)) { throw 'Candidate freshness JSON is missing.' }
+            $candidate = $candidateLine | ConvertFrom-Json
+            $referenceResult = @($reference.results)[0]
+            $candidateResult = @($candidate.sources)[0]
+            $result.reference_status = [string]$referenceResult.status
+            $result.candidate_status = [string]$candidateResult.Status
+            $result.reference_loaded_at = ([DateTimeOffset]$referenceResult.max_loaded_at).ToUniversalTime().ToString('o')
+            $result.candidate_loaded_at = ([DateTimeOffset]$candidateResult.LoadedAtUtc).ToUniversalTime().ToString('o')
+            $result.status_equal = ($result.reference_status -eq 'pass' -and $result.candidate_status -eq 'Fresh')
+            $result.loaded_at_equal = ($result.reference_loaded_at -eq $result.candidate_loaded_at)
+            $result.artifacts = @("reference/$($referencePath.FullName.Substring((Resolve-Path results/reference).Path.Length + 1).Replace('\\','/'))", 'candidate/freshness.log')
+            if (-not $result.status_equal -or -not $result.loaded_at_equal) { throw 'Freshness status or loaded_at diverged.' }
+            $result.status = 'passed'
+          } catch { $result.reason = $_.Exception.Message }
+          $result | ConvertTo-Json -Depth 6 | Set-Content $statusPath
           if ($result.status -ne 'passed') { throw $result.reason }
       - name: Hash PostgreSQL freshness evidence
         if: always()
         shell: bash
-        run: sha256sum results/postgresql-freshness/status.json > results/postgresql-freshness/digest.txt
+        run: |
+          if [ -f results/postgresql-freshness/status.json ]; then sha256sum results/postgresql-freshness/status.json > results/postgresql-freshness/digest.txt; else echo 'status.json missing' > results/postgresql-freshness/digest.txt; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: parity-postgresql-freshness-results, path: results }
