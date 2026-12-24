@@ -2611,3 +2611,29 @@ materializações diferenciais — sem reabrir as células já comprovadas.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
 Prompt 4/P8.12** limitado à comparação bilateral comprovada do Run #126;
 **NO-GO de paridade global e NO-GO de release público** permanecem.
+
+### Prompt 5 — DuckDB `table` e `view` bilaterais (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbTableAndViewDataAsync`,
+com modelos `orders_table` (`table`) e `orders_view` (`view`), arquivos DuckDB
+independentes para referência e candidato, execução real de dbt OSS 2.0.11 e
+DataBuildra e comparação de schema/multiset de linhas para cada modelo.
+
+O build focado passou sem avisos/erros. A execução local não iniciou por falta
+das variáveis da referência fixa; o gate remoto provisionou a referência e o
+Run [#126](https://github.com/gventurasistemas/Buildra/actions/runs/51496401906),
+commit `5c14928`, passou no job `differential-duckdb`. O TRX remoto registra
+23/23 testes aprovados, incluindo a nova fixture, com SHA-256
+`97B77A3DC6574B171C3B8580B735520EFE346D7D8D9B66B7F2338D4FC8E7F3FA`.
+
+Estado: **GO somente para P5.02 table/view**, sem promoção das estratégias
+`full-refresh`, `append`, `upsert/merge` ou `rollback`, que permanecem
+`not-tested` diferencialmente. O workflow global segue falho nos jobs legados
+PostgreSQL/SQL Server.
+
+Próxima etapa: executar a primeira estratégia restante de P5.03, começando por
+`full-refresh`, em fixture bilateral separada.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.02 table/view**; **NO-GO de paridade global e NO-GO
+de release público** permanecem.
