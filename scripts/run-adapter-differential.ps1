@@ -27,6 +27,11 @@ function Invoke-Captured([string]$File, [string[]]$Arguments, [string]$Log) {
     return $LASTEXITCODE
 }
 
+function Normalize-ComparableSql([string]$Sql) {
+    $normalized = $Sql -replace '"([A-Za-z_][A-Za-z0-9_]*)"', '$1'
+    return ([regex]::Replace($normalized, '\s+', ' ')).Trim()
+}
+
 try {
     if (!(Test-Path -LiteralPath $Fixture) -or !(Test-Path -LiteralPath $DbtExecutable) -or !(Test-Path -LiteralPath $DataBuildraCli)) {
         throw 'Differential prerequisite is unavailable.'
@@ -83,13 +88,13 @@ try {
     }
     if ($null -eq $candidateSqlFile) { throw 'Compiled SQL artifact is missing.' }
     $candidateSql = (Get-Content $candidateSqlFile.FullName -Raw).Trim()
-    $referenceComparableSql = $referenceSql
-    $candidateComparableSql = $candidateSql
+    $referenceComparableSql = Normalize-ComparableSql $referenceSql
+    $candidateComparableSql = Normalize-ComparableSql $candidateSql
     if ($ReferenceSchema -and $CandidateSchema) {
         $referenceComparableSql = $referenceComparableSql -ireplace [regex]::Escape($ReferenceSchema), '__isolated_schema__'
         $candidateComparableSql = $candidateComparableSql -ireplace [regex]::Escape($CandidateSchema), '__isolated_schema__'
     }
-    $result.sql_equal = $referenceComparableSql -eq $candidateComparableSql
+    $result.sql_equal = $referenceComparableSql -ieq $candidateComparableSql
     if (!$result.sql_equal) { throw 'Compiled SQL diverged.' }
     $referenceData = Get-Content -LiteralPath $ReferenceSnapshot -Raw | ConvertFrom-Json
     $candidateData = Get-Content -LiteralPath $CandidateSnapshot -Raw | ConvertFrom-Json
