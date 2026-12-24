@@ -9,6 +9,9 @@ param(
     [Parameter(Mandatory)][string]$CandidateSnapshot,
     [string]$ReferenceProfiles,
     [string]$CandidateProfiles,
+    [bool]$RequireSnapshot = $true,
+    [string]$ReferenceSchema,
+    [string]$CandidateSchema,
     [string]$DotnetExecutable = 'dotnet',
     [string]$DbtTarget = 'dev'
 )
@@ -69,7 +72,13 @@ try {
     }
     if ($null -eq $candidateSqlFile) { throw 'Compiled SQL artifact is missing.' }
     $candidateSql = (Get-Content $candidateSqlFile.FullName -Raw).Trim()
-    $result.sql_equal = $referenceSql -eq $candidateSql
+    $referenceComparableSql = $referenceSql
+    $candidateComparableSql = $candidateSql
+    if ($ReferenceSchema -and $CandidateSchema) {
+        $referenceComparableSql = $referenceComparableSql -ireplace [regex]::Escape($ReferenceSchema), '__isolated_schema__'
+        $candidateComparableSql = $candidateComparableSql -ireplace [regex]::Escape($CandidateSchema), '__isolated_schema__'
+    }
+    $result.sql_equal = $referenceComparableSql -eq $candidateComparableSql
     if (!$result.sql_equal) { throw 'Compiled SQL diverged.' }
     $referenceData = Get-Content -LiteralPath $ReferenceSnapshot -Raw | ConvertFrom-Json
     $candidateData = Get-Content -LiteralPath $CandidateSnapshot -Raw | ConvertFrom-Json
@@ -78,7 +87,7 @@ try {
     $result.rows_equal = (ConvertTo-Json @($referenceData.rows) -Depth 20 -Compress) -eq (ConvertTo-Json @($candidateData.rows) -Depth 20 -Compress)
     if (!$result.schema_equal) { throw 'Schema comparison diverged.' }
     if (!$result.rows_equal) { throw 'Row comparison diverged.' }
-    if ($Adapter -eq 'postgres') {
+    if ($Adapter -eq 'postgres' -and $RequireSnapshot) {
         if ($null -eq $referenceData.orders_snapshot -or $null -eq $candidateData.orders_snapshot) { throw 'Snapshot history comparison is required.' }
         $result.snapshot_equal = (ConvertTo-Json @($referenceData.orders_snapshot) -Depth 20 -Compress) -eq (ConvertTo-Json @($candidateData.orders_snapshot) -Depth 20 -Compress)
         if (!$result.snapshot_equal) { throw 'Snapshot history diverged.' }
