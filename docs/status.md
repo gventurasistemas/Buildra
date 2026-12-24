@@ -2849,12 +2849,19 @@ vazia condicionado à referência. A fixture vazia não foi promovida a evidênc
 local porque o host não possui as variáveis da referência dbt fixa; o teste
 exige essa referência no runner remoto.
 
-Estado: **GO restrito para cancelamento durante execução no runner**. O Prompt
-6 permanece aberto para confirmar fixture vazia no runner provisionado e para
-duas execuções completas reproduzíveis no mesmo commit.
+No Run [#51504644036](https://github.com/gventurasistemas/Buildra/actions/runs/51504644036),
+commit `75a86c2`, o job `differential-duckdb` passou com 32/32 testes e zero
+ignorados após provisionar dbt 2.0.11 com a referência fixa. A fixture vazia
+foi executada no runner remoto e rejeitada operacionalmente como esperado; não
+foi convertida em `Passed`. Os jobs legados PostgreSQL e SQL Server falharam
+separadamente e não foram usados como evidência positiva.
 
-Próxima etapa: executar o workflow remoto neste commit e coletar a evidência
-da fixture vazia; depois repetir o gate completo no mesmo commit.
+Estado: **GO restrito para fixture vazia rejeitada e cancelamento durante
+execução no runner**. O Prompt 6 permanece aberto para duas execuções completas
+reproduzíveis no mesmo commit.
+
+Próxima etapa: repetir o gate completo no mesmo commit e comparar os artefatos,
+checksums e resultados das duas execuções.
 
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito ao cancelamento verificado**; **NO-GO de paridade global e

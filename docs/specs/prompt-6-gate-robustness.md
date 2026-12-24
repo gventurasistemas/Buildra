@@ -95,6 +95,13 @@ Evidência local:
 - a comparação diferencial continua rejeitando ausência de comandos/artefatos
   como `Failed`, e ausência de referência continua explicitamente `NotTested`.
 
-Estado desta etapa: **GO restrito para cancelamento durante execução no
-runner**. Fixture vazia operacional ainda requer execução no runner remoto com
-dbt fixo, e continuam pendentes duas execuções completas no mesmo commit.
+No Run [#51504644036](https://github.com/gventurasistemas/Buildra/actions/runs/51504644036),
+commit `75a86c2`, o job `differential-duckdb` passou com 32/32 testes, zero
+ignorados, após provisionar dbt 2.0.11 com a referência fixa. Assim, a fixture
+vazia foi exercitada no runner remoto e não foi promovida a `Passed`; o teste
+passou porque a execução operacional foi rejeitada como esperado. Os jobs
+legados PostgreSQL/SQL Server falharam separadamente.
+
+Estado desta etapa: **GO restrito para fixture vazia rejeitada e cancelamento
+durante execução no runner**. Permanecem pendentes duas execuções completas
+reproduzíveis no mesmo commit.
