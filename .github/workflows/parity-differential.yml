@@ -925,6 +925,22 @@ jobs:
                 local_development: true
                 trust_cert: true
           '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: sqlserver
+                server: localhost
+                port: 1433
+                database: master
+                schema: candidate_table_ss
+                user: sa
+                password: DataBuildra_CI_SqlServer_2026!
+                backend: mssql-python
+                encrypt: true
+                trust_cert: true
+          '@ | Set-Content results/candidate/profiles.yml
           $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
           if ([string]::IsNullOrWhiteSpace($containerId)) { throw 'SQL Server container was not found.' }
           docker exec $containerId /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -Q 'IF SCHEMA_ID(''reference_table_ss'') IS NULL EXEC(''CREATE SCHEMA reference_table_ss''); IF SCHEMA_ID(''candidate_table_ss'') IS NULL EXEC(''CREATE SCHEMA candidate_table_ss'');'
