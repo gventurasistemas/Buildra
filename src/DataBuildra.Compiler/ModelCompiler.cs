@@ -261,9 +261,28 @@ public static class ModelCompiler
             ? preparedPlan.ToDictionary(model => model.Model.Name, model => model.Model.Relation, StringComparer.OrdinalIgnoreCase)
             : project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
         var rendered = new Dictionary<string, CompiledModel>(StringComparer.OrdinalIgnoreCase);
-        var selected = project.Models.Where(model => selectedModels is null || selectedModels.Contains(model.Name)).ToArray();
+        var requested = project.Models.Where(model => selectedModels is null || selectedModels.Contains(model.Name)).ToArray();
+        var runtimeNames = requested.Select(model => model.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (selectedModels is not null)
+        {
+            var preparedByName = preparedPlan?.ToDictionary(model => model.Model.Name, StringComparer.OrdinalIgnoreCase);
+            var pending = new Queue<string>(runtimeNames);
+            while (pending.Count > 0)
+            {
+                var name = pending.Dequeue();
+                if (preparedByName is null || !preparedByName.TryGetValue(name, out var prepared))
+                {
+                    runtimeNames.UnionWith(project.Models.Select(model => model.Name));
+                    break;
+                }
 
-        foreach (var original in selected)
+                foreach (var dependency in prepared.Dependencies)
+                    if (runtimeNames.Add(dependency)) pending.Enqueue(dependency);
+            }
+        }
+        var runtimeModels = project.Models.Where(model => runtimeNames.Contains(model.Name)).ToArray();
+
+        foreach (var original in runtimeModels)
         {
             cancellationToken.ThrowIfCancellationRequested();
             // Resolve inline configuration offline first: it must influence is_incremental(), but must not query the database.
@@ -291,7 +310,7 @@ public static class ModelCompiler
             rendered.Add(effectiveModel.Name, new CompiledModel(effectiveModel, NormalizeSelectSql(result.Render.Output, effectiveModel.Name), result.ModelDependencies));
         }
 
-        return selected.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase), adapter.Name)).ToArray();
+        return requested.Select(model => ExpandEphemeral(rendered[model.Name], rendered, new HashSet<string>(StringComparer.OrdinalIgnoreCase), adapter.Name)).ToArray();
     }
 
     private static void EnsureSuccess(DbtJinjaRenderResult result)
