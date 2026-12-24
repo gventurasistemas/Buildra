@@ -816,7 +816,7 @@ jobs:
             target: dev
             outputs:
               dev:
-                adapter: sqlserver
+                type: sqlserver
                 server: localhost
                 port: 1433
                 database: master
@@ -840,7 +840,22 @@ jobs:
           docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > results/reference.json
       - name: Execute SQL Server candidate
         shell: pwsh
-        run: dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force results/candidate/native-profiles | Out-Null
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: sqlserver
+                connection_string_env: DATABUILDRA_SQLSERVER_CANDIDATE
+                schema: dbo
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $env:DATABUILDRA_SQLSERVER_CANDIDATE = 'Server=localhost,1433;Database=master;User Id=sa;Password=DataBuildra_CI_SqlServer_2026!;TrustServerCertificate=True'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate run failed with exit code $LASTEXITCODE" }
       - name: Snapshot SQL Server candidate
         shell: bash
         run: |
