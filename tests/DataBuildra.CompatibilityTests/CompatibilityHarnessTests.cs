@@ -300,6 +300,37 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbRollbackAfterFailureAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-rollback-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_rollback\nprofile: p5_rollback\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_rollback:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            var project = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(project, "{{ config(materialized='table') }}\nselect 1 as id, 10 as amount\n");
+            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-initial", CancellationToken.None);
+            await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply");
+            await File.WriteAllTextAsync(project, "{{ config(materialized='table') }}\nselect * from relation_that_does_not_exist\n");
+            var referenceFailure = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-failure", CancellationToken.None);
+            var nativeFailure = await RunDataBuildraExitAsync("run", "--project-dir", fixture, "--apply");
+            Assert.NotEqual(0, referenceFailure.ExitCode);
+            Assert.NotEqual(0, nativeFailure.ExitCode);
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("rollback", "table-after-failed-run", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("rollback", "table-after-failed-run", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDagConfigurationAndDataAsync()
     {
         var options = RequireReferenceOptions();
@@ -802,6 +833,16 @@ public sealed class CompatibilityHarnessTests
         return evidence;
     }
 
+    private static async Task<DifferentialCommandEvidence> RunDbtExitWithTargetAsync(string executable, string fixture, string command, string target, string targetPath, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        start.ArgumentList.Add(command); start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--target"); start.ArgumentList.Add(target); start.ArgumentList.Add("--target-path"); start.ArgumentList.Add(targetPath); start.ArgumentList.Add("--no-send-anonymous-usage-stats"); start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
+        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken); var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        return new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
+    }
+
     private static async Task CreateOrdersAsync(string databasePath)
     {
         var adapter = new DuckDbAdapter($"Data Source={databasePath}");
@@ -820,6 +861,17 @@ public sealed class CompatibilityHarnessTests
         var evidence = new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
         if (process.ExitCode != 0) throw new InvalidOperationException($"DataBuildra CLI failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
         return evidence;
+    }
+
+    private static async Task<DifferentialCommandEvidence> RunDataBuildraExitAsync(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "DataBuildra.Cli.dll"));
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start DataBuildra CLI.");
+        var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
     }
 
     private static async Task<ImmutableDictionary<string, string>> HashArtifactsAsync(string target)
