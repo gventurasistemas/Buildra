@@ -39,3 +39,40 @@ Estado desta etapa: **GO restrito para a proteção contra referência, artefato
 ou evidência de comando ausentes**. O Prompt 6 continua aberto até verificar
 comparador divergente, cancelamento, checksums/versões e duas execuções
 reproduzíveis do gate completo.
+
+## Etapa 3 — divergência e cancelamento
+
+O comparador já rejeita divergência deliberada de SQL, schema, linhas e erro
+por `ComparatorReportsDeliberateSqlSchemaRowAndErrorDivergences`. O runner
+também verifica cancelamento antes de iniciar um job:
+`ReferenceRunnerHonorsCancellationBeforeStartingAJob` foi aprovado.
+
+No Run [#134](https://github.com/gventurasistemas/Buildra/actions/runs/51503326969),
+commit `36e2088`, `unit` e `differential-duckdb` passaram novamente. Os jobs
+legados PostgreSQL/SQL Server falharam separadamente.
+
+Estado desta etapa: **GO restrito para rejeição de divergência e cancelamento
+pré-execução**. Permanecem pendentes checksums/versões, fixture vazia
+operacional, cancelamento durante execução e duas execuções completas no mesmo
+commit.
+
+## Etapa 4 — checksums e versões fixadas
+
+Foi auditado que `parity-differential.yml` e `p41-release-gate.yml` usam as
+mesmas URLs HTTPS fixas e os mesmos SHA-256 para dbt OSS 2.0.11 e MiniJinja
+2.5.0. O script `scripts/prepare-gate-references.ps1` valida o formato dos
+pares URL/hash, calcula `Get-FileHash` antes da extração e rejeita versões
+diferentes dos executáveis.
+
+Evidência verificável:
+
+- auditoria estática local dos dois workflows e do script: aprovada;
+- Run [#134](https://github.com/gventurasistemas/Buildra/actions/runs/51503326969),
+  commit `36e2088`: `differential-duckdb` passou após a provisão da referência;
+- valores fixados: dbt `BF468F6F43F6D64EB636C2DD9DEB7D1EB17F7C57A09D509C0836B44C60688B4C`
+  e MiniJinja `C65F1610F6BCC4C73B5C219505E3FD1D8D074840ACF3D83FADDF18F424E639D3`.
+
+Estado desta etapa: **GO restrito para identidade fixada e verificação de
+checksum/versão no provisionamento**. Permanecem pendentes fixture vazia
+operacional, cancelamento durante execução e duas execuções completas no mesmo
+commit.

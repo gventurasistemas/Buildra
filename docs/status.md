@@ -2789,3 +2789,49 @@ Próxima etapa: testar divergência do comparador e cancelamento do job, mantend
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito às proteções negativas já verificadas**; **NO-GO de
 paridade global e NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: divergência e cancelamento (24/12/2026)
+
+Foi verificada a rejeição de divergências deliberadas de SQL, schema, linhas e
+erro, além do cancelamento antes de iniciar um job diferencial. Os testes
+focados passaram 3/3 e o build Release passou com 0 avisos/erros.
+
+O Run [#134](https://github.com/gventurasistemas/Buildra/actions/runs/51503326969),
+commit `36e2088`, confirmou `unit` e `differential-duckdb` verdes. Os jobs
+legados PostgreSQL/SQL Server continuam falhos, sem promoção a evidência
+positiva.
+
+Estado: **GO restrito para divergência e cancelamento pré-execução**. O Prompt
+6 permanece aberto para checksums/versões, fixture vazia operacional,
+cancelamento durante execução e duas execuções completas no mesmo commit.
+
+Próxima etapa: auditar checksums, versões fixadas e reprodutibilidade do gate.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito às proteções negativas verificadas**; **NO-GO de paridade
+global e NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: checksums e versões fixadas (24/12/2026)
+
+Foi auditado que os workflows diferencial e de release usam os mesmos pares
+HTTPS/SHA-256 fixos para dbt OSS 2.0.11 e MiniJinja 2.5.0. O script de
+provisionamento valida o formato dos hashes, calcula `Get-FileHash` antes de
+extrair e confere as versões dos executáveis.
+
+A auditoria estática local dos workflows e do script passou. No Run
+[#134](https://github.com/gventurasistemas/Buildra/actions/runs/51503326969),
+commit `36e2088`, `differential-duckdb` passou depois do provisionamento da
+referência fixa. Os SHA-256 registrados são dbt
+`BF468F6F43F6D64EB636C2DD9DEB7D1EB17F7C57A09D509C0836B44C60688B4C` e MiniJinja
+`C65F1610F6BCC4C73B5C219505E3FD1D8D074840ACF3D83FADDF18F424E639D3`.
+
+Estado: **GO restrito para identidade, checksum e versão da referência no
+provisionamento**. O Prompt 6 permanece aberto para fixture vazia operacional,
+cancelamento durante execução e duas execuções completas no mesmo commit.
+
+Próxima etapa: exercitar fixture vazia operacional e cancelamento durante a
+execução, sem promover falha de infraestrutura a `Passed`.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito às proteções verificadas**; **NO-GO de paridade global e
+NO-GO de release público** permanecem.
