@@ -2415,3 +2415,30 @@ Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
 Prompt 3** somente no escopo desta fixture bilateral aprovada; **NO-GO de
 paridade global e NO-GO de release público** permanecem até fechar o
 denominador, os bloqueios e a auditoria de release.
+
+### Prompt 3 — PostgreSQL `not_null` failure/recovery bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-13-dbt-postgres-not-null` e o job
+`differential-postgresql-not-null`. O mesmo cenário foi executado nos dois
+motores: o modelo inicialmente nulo fez o `not_null` falhar, o modelo foi
+corrigido para `id=1`, o teste reparado passou e schema/linhas finais foram
+capturados nos dois schemas isolados e comparados pelo harness diferencial.
+Não houve conversão de evidência nativa.
+
+No [Run #105 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51481399723), commit `5b6054b`, o
+[job PostgreSQL not-null](https://github.com/gventurasistemas/Buildra/actions/runs/51481399723/job/159094592286)
+passou em 1m40s. As etapas de referência, candidato, snapshot e comparação
+concluíram com sucesso. O artefato `parity-postgresql-not-null-results` foi
+preservado com digest `sha256:83a4ca100be7eafef97dd7c07da1cf9f612ab94a903116df1acde2ba86200605`.
+
+O Run #105 global permaneceu falho somente nos jobs diferenciais PostgreSQL e
+SQL Server legados; isso não invalida o job P8.08 aprovado, mas mantém o gate
+global sem aprovação. O Prompt 3 fica aceito para esta célula bilateral exata,
+sem promoção da matriz global.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`not-tested`, preservando os bloqueios dos jobs diferenciais legados.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3/P8.08** somente para a fixture bilateral comprovada; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
