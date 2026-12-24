@@ -352,7 +352,7 @@ This is the canonical inventory for the current demand. It reconciles the
 P4–P8 specifications, Prompt 10, the release audit and the verified run
 history. A `passed` row is only the exact fixture/scenario named in that row;
 it does not promote a broader feature family. `native` rows are deliberately
-not differential evidence. The inventory has 34 rows: 24 passed, 7 not-tested,
+not differential evidence. The inventory has 34 rows: 25 passed, 6 not-tested,
 1 unsupported, 1 native-only and 1 historical failed run.
 
 | ID | Reference/version | Adapter | Scenario and scope | Fixture/commands | Run, commit, artifact/digest | Classification | Gap or gate effect |
@@ -361,7 +361,7 @@ not differential evidence. The inventory has 34 rows: 24 passed, 7 not-tested,
 | P4.02 | dbt OSS 2.0.11 | DuckDB | project path, alias, schema, `this`, local macro/var, SQL/schema/rows/hashes | `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` | Runs [#198](https://github.com/gventurasistemas/Buildra/actions/runs/51203500195)/[#199](https://github.com/gventurasistemas/Buildra/actions/runs/51203677762), `b45cab5`/`0e14736`; digest not recorded | passed | Fixture scope only. |
 | P4.03 | dbt OSS 2.0.11 | DuckDB | `trim`, `lower`, `upper`, range and join filter semantics | `ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync`; dbt and DataBuildra ran against separate DuckDB files; normalized SQL, schema, rows, exit codes and artifact presence compared | Run [#51602864588](https://github.com/gventurasistemas/Buildra/actions/runs/51602864588), `656dc09`; artifact `parity-duckdb-results`, `sha256:cee61a957dd9d43b413a0a888830892e405a269b64b7033e7d70e033bfe0ea87`; TRX 33/33 passed | passed | Exact fixture only; `map`, `select`, `reject` and other filters remain outside this claim. |
 | P4.04 | dbt OSS 2.0.11 | DuckDB | inline `{% config %}` | dbt probe; reference returns `dbt1502` | no accepted run/artifact | not-tested | Fixed reference rejects the statement; no equivalence is claimed. |
-| P4.05 | dbt OSS 2.0.11 | DuckDB | comparable error diagnostics and exit/status semantics | no published bilateral fixture | no run/artifact | not-tested | Messages/codes are not normalized by a differential fixture. |
+| P4.05 | dbt OSS 2.0.11 | DuckDB | missing-relation diagnostic and non-zero exit semantics | `ConfiguredDbtReferenceAndDataBuildraReportComparableMissingRelationDiagnosticsAsync`; dbt `run` and DataBuildra `run --apply` against isolated DuckDB profiles | Run [#51606160190](https://github.com/gventurasistemas/Buildra/actions/runs/51606160190), `7df834c`; artifact `parity-duckdb-results`, TRX 35/35 passed | passed | Exact missing-relation fixture only; compares non-zero exit, non-empty output and stable missing-relation marker, not byte-identical text or all error classes. |
 | P5.01 | dbt OSS 2.0.11 | DuckDB | incremental `delete+insert`, two real loads, key `id`, final schema/multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync` | Run [#53](https://github.com/gventurasistemas/Buildra/actions/runs/51177777873), `115fc33`; DuckDB `sha256:86314b31676b3c84d88a31771390bb4527f95155409e46473b34e614ef8546e6` | passed | Exact strategy only. |
 | P5.02 | dbt OSS 2.0.11 | DuckDB | `table` and `view` materialization, one real run, schema and row multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbTableAndViewDataAsync`; separate reference/native DuckDB files | Run [#126](https://github.com/gventurasistemas/Buildra/actions/runs/51496401906), `5c14928`; TRX SHA-256 `97B77A3DC6574B171C3B8580B735520EFE346D7D8D9B66B7F2338D4FC8E7F3FA`; differential-duckdb job passed and test was 23/23 | passed | Exact table/view fixture only; no claim for incremental strategies or rollback. |
 | P5.03 | dbt OSS 2.0.11 | DuckDB | explicit `run --full-refresh`, schema and row multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbFullRefreshDataAsync`; separate reference/native DuckDB files | Run [#127](https://github.com/gventurasistemas/Buildra/actions/runs/51497067267), `ee15fc0`; TRX SHA-256 `F71A6F35D370B83758B3945BE9E3ED804C65113FBADF872E8775FF8A4C2EBF50`; differential-duckdb job passed and test suite was 24/24 | passed | Exact full-refresh fixture only. |
@@ -432,3 +432,18 @@ Isso documenta a rejeição da sintaxe pela referência, não uma comparação d
 equivalência. A linha P4.04 permanece `not-tested` e o denominador continua 34
 linhas: 24 `passed`, 7 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
 `failed` histórica.
+
+## Atualização de célula P4.05 — diagnósticos de relação inexistente (24/12/2026)
+
+No [Run #51606160190](https://github.com/gventurasistemas/Buildra/actions/runs/51606160190),
+commit `7df834c`, a fixture executou dbt OSS 2.0.11 e DataBuildra em DuckDBs
+isolados. O TRX do job DuckDB registrou 35/35 aprovados e zero ignorados. O
+`run` de ambos retornou exit code não zero, saída diagnóstica não vazia e o
+marcador estável de relação inexistente.
+
+P4.05 é `passed` somente para essa semântica de falha. Mensagens textuais
+completas, códigos específicos e outras classes de erro continuam fora da
+afirmação.
+
+O denominador atual da matriz é 34 linhas: 25 `passed`, 6 `not-tested`, 1
+`unsupported`, 1 `native-only` e 1 `failed` histórica.

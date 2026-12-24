@@ -12,7 +12,7 @@ restrita do Prompt 3, DAG e resultados observáveis quando a fixture os expõe.
 | alias, schema, `this` | `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` | supported para a fixture | Configuração de projeto/caminho somente. |
 | filtros `trim/lower/upper/range/join` | `ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync`; dbt e DataBuildra em DuckDBs separados, SQL/schema/rows/exit codes/artefatos | passed | Fixture exata; não cobre `map/select/reject` nem todos os filtros. Run [#51602864588](https://github.com/gventurasistemas/Buildra/actions/runs/51602864588), commit `656dc09`; artefato `parity-duckdb-results`, `sha256:cee61a957dd9d43b413a0a888830892e405a269b64b7033e7d70e033bfe0ea87`. |
 | configuração inline `{% config %}` | probe dbt OSS 2.0.11 | not-tested | A referência rejeita a statement (`dbt1502`); não há equivalência declarada. |
-| diagnósticos de erro | nenhuma fixture comparável publicada | not-tested | Mensagens/códigos não são normalizados nem comparados. |
+| diagnósticos de erro | `ConfiguredDbtReferenceAndDataBuildraReportComparableMissingRelationDiagnosticsAsync`; ambos executam `run` contra DuckDBs isolados | passed | Somente relação inexistente: compara exit code não zero, diagnóstico não vazio e marcador estável; não cobre mensagens byte-a-byte, códigos específicos ou todas as classes. Run [#51606160190](https://github.com/gventurasistemas/Buildra/actions/runs/51606160190), commit `7df834c`; TRX 35/35. |
 
 Em 24/12/2026, a nova fixture CLI-to-CLI de filtros passou no run remoto
 `#51602864588`; o TRX do job DuckDB teve 33/33 aprovados e zero ignorados.
@@ -22,6 +22,11 @@ fora da tabela permanece `not-tested`; a matriz não afirma equivalência global
 
 O resultado não promove filtros nativos fora da fixture: `map`, `select` e
 `reject` continuam sem evidência diferencial nesta etapa.
+
+P4.05 passou no run remoto `#51606160190`, somente para a fixture de relação
+inexistente: dbt e DataBuildra retornaram exit code não zero e produziram
+diagnósticos não vazios com o marcador da relação ausente. Isso não generaliza
+para outras mensagens, códigos ou categorias de erro.
 
 O guard de P4.04 também passou no [Run
 #51604943687](https://github.com/gventurasistemas/Buildra/actions/runs/51604943687)

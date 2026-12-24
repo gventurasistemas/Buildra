@@ -3083,3 +3083,25 @@ comparável e artefato verificável; não reabrir P4.03 nem promover P4.04.
 
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
+
+### Remediação da célula P4.05 — diagnósticos de erro (24/12/2026)
+
+Foi adicionada a fixture
+`ConfiguredDbtReferenceAndDataBuildraReportComparableMissingRelationDiagnosticsAsync`.
+No [Run #51606160190](https://github.com/gventurasistemas/Buildra/actions/runs/51606160190),
+commit `7df834c`, o workflow completo passou nos 10 jobs; o TRX do job DuckDB
+registrou 35/35 testes aprovados e zero ignorados. A mesma relação inexistente
+foi executada em DuckDBs isolados: dbt OSS 2.0.11 e DataBuildra retornaram exit
+code não zero, produziram diagnóstico não vazio e continham o marcador estável
+de relação inexistente.
+
+Estado: **P4.05 passed** somente para essa semântica de falha. Não foram
+normalizados textos completos, códigos específicos nem outras classes de erro.
+O denominador atual passa a 25 passed, 6 not-tested, 1 unsupported, 1
+native-only e 1 failed histórico.
+
+Próxima etapa: remediar a próxima célula obrigatória pendente da matriz, sem
+reabrir P4.03, P4.04 ou P4.05.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.

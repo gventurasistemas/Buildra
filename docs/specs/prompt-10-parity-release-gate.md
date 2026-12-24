@@ -80,3 +80,14 @@ testes). dbt OSS 2.0.11 rejeitou a statement e o DataBuildra compilou, logo a
 fixture foi registrada como `NotTested`; não há equivalência promovida. P4.04
 continua `not-tested`, e permanecem **NO-GO** para paridade global e para
 release público, com o **GO técnico P41.39** preservado apenas como histórico.
+
+### Atualização P4.05 — diagnósticos de erro (24/12/2026)
+
+O [Run #51606160190](https://github.com/gventurasistemas/Buildra/actions/runs/51606160190),
+commit `7df834c`, passou os 10 jobs; o TRX DuckDB registrou 35/35 aprovados.
+P4.05 foi promovida a `passed` apenas para a fixture de relação inexistente:
+dbt e DataBuildra retornaram exit code não zero e diagnósticos não vazios com o
+mesmo marcador estável. Mensagens completas, códigos específicos e outras
+classes de erro permanecem não cobertos. O denominador atual é 25 `passed`, 6
+`not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica; o **NO-GO
+global** e o **NO-GO de release público** permanecem.
