@@ -2472,3 +2472,28 @@ ou qualidade já comprovadas.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
 Prompt 3/P8.09** somente para a fixture bilateral comprovada; **NO-GO de
 paridade global e NO-GO de release público** permanecem.
+
+### Prompt 3 — PostgreSQL materialização `table` bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-15-dbt-postgres-table`, com
+materialização `table`, execução e compilação nos dois motores, schemas de
+saída isolados e snapshots independentes de schema e linhas.
+
+No [Run #110 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51483700740), commit
+`3d80d36`, o [job PostgreSQL table](https://github.com/gventurasistemas/Buildra/actions/runs/51483700740/job/159102250817)
+passou em 1m37s. As etapas de referência, candidato, snapshots e comparação
+concluíram com sucesso. O artefato `parity-postgresql-table-results` foi
+preservado com digest
+`sha256:8df0aaeff0d6e3cbac3bd15c83b12818edae11e441e2b3378be1eefb07fadd52`.
+
+O Run #110 global permaneceu falho somente nos jobs diferenciais PostgreSQL e
+SQL Server legados. A célula P8.10 foi aprovada apenas no escopo exato da
+fixture; a paridade global e o release público continuam sem aprovação.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`partial`, `failed` ou `not-tested`, sem repetir `view`, `table`, `source`,
+`ref`/DAG ou qualidade já comprovados.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3/P8.10** somente para a fixture bilateral comprovada; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
