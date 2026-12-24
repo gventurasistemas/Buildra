@@ -3103,6 +3103,19 @@ o bloqueio externo for removido — referência dbt que aceite a fixture P4.04 o
 que produza `sources.json` para P6.05. Até lá, não há execução adicional
 autorizada pelo plano sem alterar o escopo ou fabricar evidência.
 
+### Checagem de desbloqueio do ambiente dbt (24/12/2026)
+
+Uma checagem local verificou que o executável `dbt` não está disponível no
+`PATH` e que não estão definidas as variáveis `DATABUILDRA_DBT_REFERENCE_*`.
+Assim, o P6.05 não pode ser reproduzido localmente contra a referência fixada
+sem provisionamento externo. A evidência remota preservada no Run
+#51613749728 continua sendo a fonte verificável: exit code 1 e ausência de
+`sources.json`.
+
+Esse resultado confirma um bloqueio de ambiente, não uma aprovação ou uma
+falha bilateral do DataBuildra. A próxima ação permanece condicionada ao
+provisionamento da referência dbt e à produção do artefato de freshness.
+
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
