@@ -2741,3 +2741,27 @@ ausente.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito a P5.06 rollback**; **NO-GO de paridade global e NO-GO de
 release público** permanecem.
+
+### Prompt 6 — robustez do gate: referência e artefatos ausentes (24/12/2026)
+
+O comparador diferencial foi corrigido para não retornar `Passed` quando os
+dois lados apresentam conjuntos de artefatos vazios. Foram adicionados testes
+negativos para ausência bilateral de artefatos e para a combinação de código de
+saída não zero, DAG divergente e artefatos divergentes.
+
+Build focado Release: 0 avisos/erros; testes focados: 2/2 aprovados. O Run
+[#132](https://github.com/gventurasistemas/Buildra/actions/runs/51502219726),
+commit `0946c55`, confirmou `unit` e `differential-duckdb` verdes. Os jobs
+legados `differential-postgresql` e `differential-sqlserver` falharam, sem
+serem promovidos a evidência positiva.
+
+Estado: **GO restrito para a proteção contra referência/artefato ausentes**.
+O Prompt 6 permanece aberto para erro de comando, fixture vazia, comparador
+divergente, cancelamento, checksums/versões e reexecuções completas.
+
+Próxima etapa: testar a segunda lacuna do Prompt 6, fixture vazia e falha de
+comando, garantindo status estruturado `Failed`/`NotTested`.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito à proteção de referência/artefato ausentes**; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
