@@ -71,6 +71,18 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public void DifferentialHarnessNeverPassesWithMissingArtifacts()
+    {
+        var snapshot = Snapshot("select id", [Row(("id", 1))], null);
+        var execution = Execution(snapshot, [new DifferentialCommandEvidence("run", 0, "ok", "")], [], []);
+
+        var report = DifferentialHarness.Compare(execution, execution);
+
+        Assert.Equal(DifferentialResultStatus.Failed, report.Status);
+        Assert.Contains(report.Differences, difference => difference.Area == "artifacts");
+    }
+
+    [Fact]
     public void DifferentialHarnessReportsNotTestedInsteadOfPassingWithoutReference()
     {
         var report = DifferentialHarness.NotTested("reference-required", "Fixed dbt executable is unavailable.");

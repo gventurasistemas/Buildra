@@ -56,6 +56,8 @@ public static class DifferentialHarness
             differences.Add(new CompatibilityDifference("dag", "Dependency edges differ."));
         if (!reference.Artifacts.Keys.OrderBy(key => key, StringComparer.Ordinal).SequenceEqual(candidate.Artifacts.Keys.OrderBy(key => key, StringComparer.Ordinal)))
             differences.Add(new CompatibilityDifference("artifacts", "Artifact sets differ."));
+        else if (reference.Artifacts.IsEmpty || candidate.Artifacts.IsEmpty)
+            differences.Add(new CompatibilityDifference("artifacts", "Required differential artifacts are missing."));
         var allDifferences = differences.ToImmutable();
         return new DifferentialHarnessReport(reference.Snapshot.Scenario,
             allDifferences.IsEmpty ? DifferentialResultStatus.Passed : DifferentialResultStatus.Failed,
