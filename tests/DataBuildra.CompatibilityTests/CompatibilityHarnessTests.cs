@@ -228,6 +228,42 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbAppendDataAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-append-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_append\nprofile: p5_append\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_append:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            var model = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(model, "{{ config(materialized='incremental', incremental_strategy='append') }}\n{% if is_incremental() %}select 2 as id, 20 as amount{% else %}select 1 as id, 10 as amount{% endif %}\n");
+
+            var referenceCommands = new[]
+            {
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-1", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-2", CancellationToken.None)
+            };
+            var nativeCommands = new[]
+            {
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply"),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply")
+            };
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("append", "incremental-append", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("append", "incremental-append", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDagConfigurationAndDataAsync()
     {
         var options = RequireReferenceOptions();
