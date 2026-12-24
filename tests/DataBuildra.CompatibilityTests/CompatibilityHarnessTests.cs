@@ -272,6 +272,38 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ConfiguredDbtReferenceAndDataBuildraReportComparableMissingRelationDiagnosticsAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p405-diagnostics-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p405_diagnostics\nprofile: p405_diagnostics\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p405_diagnostics:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "missing_relation.sql"), "select * from p405_relation_that_does_not_exist\n");
+
+            var reference = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
+            var candidate = await RunDataBuildraExitAsync("run", "--project-dir", fixture, "--target", "native", "--apply");
+            var referenceDiagnostic = $"{reference.StandardOutput}\n{reference.StandardError}".Trim();
+            var candidateDiagnostic = $"{candidate.StandardOutput}\n{candidate.StandardError}".Trim();
+
+            Assert.NotEqual(0, reference.ExitCode);
+            Assert.NotEqual(0, candidate.ExitCode);
+            Assert.False(string.IsNullOrWhiteSpace(referenceDiagnostic));
+            Assert.False(string.IsNullOrWhiteSpace(candidateDiagnostic));
+            Assert.True(HasMissingRelationDiagnostic(referenceDiagnostic));
+            Assert.True(HasMissingRelationDiagnostic(candidateDiagnostic));
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync()
     {
         var options = RequireReferenceOptions();
@@ -1021,6 +1053,12 @@ public sealed class CompatibilityHarnessTests
         await process.WaitForExitAsync();
         return new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
     }
+
+    private static bool HasMissingRelationDiagnostic(string diagnostic) =>
+        diagnostic.Contains("p405_relation_that_does_not_exist", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("does not exist", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("not found", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("missing", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<ImmutableDictionary<string, string>> HashArtifactsAsync(string target)
     {
