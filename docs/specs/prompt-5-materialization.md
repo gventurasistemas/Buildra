@@ -11,7 +11,8 @@ iguais no dbt e no adapter nativo.
 | table e view, execução única | passed | Run #126, commit `5c14928`; a nova fixture executou dbt OSS 2.0.11 e DataBuildra em bancos DuckDB separados e comparou schema e multiset de linhas para os dois modelos. O TRX remoto teve 23/23 testes aprovados; SHA-256 `97B77A3DC6574B171C3B8580B735520EFE346D7D8D9B66B7F2338D4FC8E7F3FA`. |
 | full-refresh explícito | passed | Run #127, commit `ee15fc0`; dbt OSS 2.0.11 e DataBuildra executaram `run --full-refresh` em arquivos DuckDB separados e compararam schema/multiset final. TRX remoto 24/24, SHA-256 `F71A6F35D370B83758B3945BE9E3ED804C65113FBADF872E8775FF8A4C2EBF50`. |
 | append | passed | Run #128, commit `6d159b5`; duas cargas reais executaram a estratégia dbt `append` e o caminho nativo em arquivos DuckDB separados, com schema/multiset final iguais. TRX remoto 25/25, SHA-256 `A0A9A3734E939134F39F7B26FE591C1E299F7CA4A05DD39EB424154BE5AED030`. |
-| upsert/merge e rollback | not-tested diferencialmente | Há contratos físicos nativos; ainda não houve a mesma fixture dbt executada. |
+| upsert/merge, duas cargas e chave `id` | passed | Run #130, commit `5b5e3e6`; dbt executou `merge` e o candidato executou `upsert`, com identidade canônica somente para a comparação observável de schema/multiset. TRX remoto 26/26, SHA-256 `09669B46D02F9598FDD1CC028046002037772C8D151AE5253DC48EC44CFC9C99`. |
+| rollback | not-tested diferencialmente | Há contrato físico nativo; ainda não houve a mesma fixture dbt executada. |
 | ephemeral | not-tested diferencialmente | Há compilação/CTE nativa; sem cenário dbt físico comparado. |
 
 Nenhuma perda de linha, divergência de schema ou chave foi normalizada na

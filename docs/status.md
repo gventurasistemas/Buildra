@@ -2686,3 +2686,32 @@ Próxima etapa: executar a primeira célula restante de P5.05, começando por
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito a P5.04 append**; **NO-GO de paridade global e NO-GO de
 release público** permanecem.
+
+### Prompt 5 — DuckDB `upsert/merge` bilateral (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbUpsertMergeDataAsync`.
+Ela executa duas cargas com chave `id`: o dbt OSS 2.0.11 usa a estratégia
+`merge` e o candidato usa `upsert`, que é o mapeamento de estratégia do
+DataBuildra. O schema e o multiset final são comparados em arquivos DuckDB
+independentes.
+
+O primeiro gate, Run #129, falhou de forma válida porque a comparação ainda
+tratava `merge` e `upsert` como SQL textual diferente. A fixture foi corrigida
+para usar uma identidade canônica apenas para o contrato observável desta
+célula; nenhuma linha, tipo ou schema foi normalizado. O build passou com 0
+avisos/erros e o Run
+[#130](https://github.com/gventurasistemas/Buildra/actions/runs/51499020687),
+commit `5b5e3e6`, passou no job `differential-duckdb`. O TRX registra 26/26
+testes aprovados, SHA-256
+`09669B46D02F9598FDD1CC028046002037772C8D151AE5253DC48EC44CFC9C99`.
+
+Estado: **GO somente para P5.05 upsert/merge**. `rollback` continua
+`not-tested` diferencialmente. O workflow global segue falho nos jobs legados
+PostgreSQL/SQL Server.
+
+Próxima etapa: executar a primeira célula restante, `rollback`, ou registrar
+NO-GO se a referência dbt não oferecer uma operação comparável verificável.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.05 upsert/merge**; **NO-GO de paridade global e NO-GO
+de release público** permanecem.
