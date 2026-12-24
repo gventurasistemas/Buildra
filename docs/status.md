@@ -3084,7 +3084,7 @@ comparável e artefato verificável; não reabrir P4.03 nem promover P4.04.
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
-### Reconcilição da fila após o bloqueio de P6.05 (24/12/2026)
+### Reconciliação da fila após o bloqueio de P6.05 (24/12/2026)
 
 Foi rechecada a matriz canônica e os documentos do plano para selecionar a
 próxima etapa sem repetir uma célula já evidenciada. Não há célula diferencial
