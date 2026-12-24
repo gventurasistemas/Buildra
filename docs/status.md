@@ -2662,3 +2662,27 @@ comparação bilateral real.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito a P5.03 full-refresh**; **NO-GO de paridade global e NO-GO
 de release público** permanecem.
+
+### Prompt 5 — DuckDB incremental `append` bilateral (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbAppendDataAsync`.
+Ela executa duas cargas reais com `incremental_strategy='append'` no dbt OSS
+2.0.11 e no DataBuildra, em arquivos DuckDB independentes, e compara o schema
+e o multiset final de linhas.
+
+O build focado passou com 0 avisos/erros. A execução local segue bloqueada
+pela ausência da referência dbt fixa; no Run
+[#128](https://github.com/gventurasistemas/Buildra/actions/runs/51497728293),
+commit `6d159b5`, o job `differential-duckdb` passou e o teste remoto foi
+aprovado. O TRX registra 25/25 testes aprovados.
+
+Estado: **GO somente para P5.04 append**. `upsert/merge` e `rollback` continuam
+`not-tested` diferencialmente. O workflow global segue falho nos jobs legados
+PostgreSQL/SQL Server.
+
+Próxima etapa: executar a primeira célula restante de P5.05, começando por
+`upsert/merge`, com comparação bilateral real.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.04 append**; **NO-GO de paridade global e NO-GO de
+release público** permanecem.
