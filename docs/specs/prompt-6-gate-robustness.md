@@ -20,7 +20,22 @@ A ausência da referência fixa também permanece coberta por
 `ReferenceRunnerNeverFabricatesAnUnavailableReferenceResult` e por
 `DifferentialHarnessReportsNotTestedInsteadOfPassingWithoutReference`.
 
-Estado desta etapa: **GO restrito para a proteção contra referência/artefato
-ausentes**. O Prompt 6 continua aberto até verificar erro de comando, fixture
-vazia, comparador divergente, cancelamento, checksums/versões e duas execuções
+## Etapa 2 — evidência de comandos ausente
+
+O comparador também rejeita execuções sem qualquer evidência de comando em um
+dos lados. Isso cobre fixture vazia, execução omitida ou upload de snapshot
+sintético: mesmo com snapshots e artefatos iguais, o resultado é `Failed`.
+
+Evidências adicionais no commit `c9f868b`:
+
+- `DifferentialHarnessNeverPassesWithMissingCommandEvidence`: aprovado.
+- `DifferentialHarnessNeverPassesWithMissingArtifacts`: aprovado.
+- `DifferentialHarnessFailsForExitCodeDagAndArtifactDifferences`: aprovado.
+- Run [#133](https://github.com/gventurasistemas/Buildra/actions/runs/51502739943):
+  `unit` e `differential-duckdb` passaram; os jobs legados PostgreSQL/SQL
+  Server continuam falhos separadamente.
+
+Estado desta etapa: **GO restrito para a proteção contra referência, artefato
+ou evidência de comando ausentes**. O Prompt 6 continua aberto até verificar
+comparador divergente, cancelamento, checksums/versões e duas execuções
 reproduzíveis do gate completo.

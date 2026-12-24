@@ -2765,3 +2765,27 @@ comando, garantindo status estruturado `Failed`/`NotTested`.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito à proteção de referência/artefato ausentes**; **NO-GO de
 paridade global e NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: evidência de comandos ausente (24/12/2026)
+
+O comparador diferencial agora também falha quando um dos lados não apresenta
+nenhuma evidência de comando executado. Assim, fixture vazia, execução omitida
+ou snapshot sintético não podem ser promovidos a `Passed` mesmo com artefatos e
+linhas iguais.
+
+Build focado: 0 avisos/erros; testes focados: 3/3 aprovados. O Run
+[#133](https://github.com/gventurasistemas/Buildra/actions/runs/51502739943),
+commit `c9f868b`, confirmou `unit` e `differential-duckdb` verdes. Os jobs
+legados PostgreSQL e SQL Server permaneceram falhos e separados da evidência
+positiva.
+
+Estado: **GO restrito para rejeição de referência, artefato ou comando
+ausentes**. O Prompt 6 permanece aberto para comparador divergente,
+cancelamento, checksums/versões e duas execuções completas reproduzíveis.
+
+Próxima etapa: testar divergência do comparador e cancelamento do job, mantendo
+`Failed`/`NotTested` explícitos.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito às proteções negativas já verificadas**; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
