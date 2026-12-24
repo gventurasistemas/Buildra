@@ -2866,3 +2866,25 @@ checksums e resultados das duas execuções.
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
 engenharia restrito ao cancelamento verificado**; **NO-GO de paridade global e
 NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: duas execuções reproduzíveis (24/12/2026)
+
+O job `differential-duckdb` foi executado duas vezes no mesmo commit `75a86c2`
+no Run [#51504644036](https://github.com/gventurasistemas/Buildra/actions/runs/51504644036):
+tentativa 1 e tentativa 2 passaram com 32/32 testes e zero ignorados. As duas
+execuções incluíram a fixture vazia, o cancelamento e as comparações
+diferenciais existentes.
+
+O workflow global falhou nas duas tentativas somente por
+`differential-postgresql` e `differential-sqlserver` legados. Esses resultados
+continuam separados e não foram usados para declarar paridade.
+
+Estado: **GO restrito para reprodutibilidade do escopo diferencial DuckDB**;
+**NO-GO para gate global**, devido aos jobs legados falhos.
+
+Próxima etapa: analisar os logs dos dois jobs legados e decidir, com evidência,
+se há correção autorizada ou se devem permanecer bloqueadores de release.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito ao escopo diferencial reproduzível**; **NO-GO de paridade
+global e NO-GO de release público** permanecem.

@@ -105,3 +105,21 @@ legados PostgreSQL/SQL Server falharam separadamente.
 Estado desta etapa: **GO restrito para fixture vazia rejeitada e cancelamento
 durante execução no runner**. Permanecem pendentes duas execuções completas
 reproduzíveis no mesmo commit.
+
+## Etapa 6 — reprodutibilidade do escopo diferencial aprovado
+
+O job `differential-duckdb` foi executado duas vezes no mesmo commit `75a86c2`
+no Run [#51504644036](https://github.com/gventurasistemas/Buildra/actions/runs/51504644036):
+tentativa 1 e tentativa 2 passaram ambas com 32/32 testes e zero ignorados,
+incluindo fixture vazia, cancelamento e as comparações diferenciais existentes.
+Os jobs PostgreSQL/SQL Server específicos aprovados também passaram nas duas
+tentativas quando aplicáveis.
+
+O workflow global permaneceu `failure` nas duas tentativas porque os jobs
+legados `differential-postgresql` e `differential-sqlserver` falharam. Essa
+falha não foi convertida em sucesso nem misturada à evidência positiva do
+escopo DuckDB/proteções do gate.
+
+Estado desta etapa: **GO restrito para reprodutibilidade do escopo diferencial
+DuckDB aprovado**. **NO-GO para gate global**, enquanto os jobs legados não
+forem corrigidos ou formalmente retirados do escopo com evidência revisada.
