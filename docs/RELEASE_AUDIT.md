@@ -65,3 +65,19 @@ directory check and uninstall. The evidence is
 This does not replace the remote Linux/Windows gate, Docker smoke, OIDC
 provenance verification or missing differential/database prerequisites. Public
 release remains **NO-GO**.
+
+## Prompt 7 update — remote gate and provenance (2026-12-24)
+
+The [P41 release gate run 51595373825](https://github.com/gventurasistemas/Buildra/actions/runs/51595373825)
+passed on commit `f0bb0a4fbfc7c94041f4f06c543638721b7d45d4`: build/test,
+clean install on Ubuntu and Windows, Docker smoke, and provenance verification.
+The five TRX files totalled 425/425 passed and zero skipped. The remote package
+digest was `D74F68143B457F6219BF6062060905FE6887BBEE08CCC7ADF969F9672348B506`,
+matching both clean-install evidence files.
+
+The preserved artifacts have GitHub digests recorded in
+`docs/specs/prompt-7-technical-release-audit.md`; `verification.json` confirms
+the OIDC/SLSA attestation for the exact repository, workflow and commit. This
+closes the technical Prompt 7 gate in the executed scope, but it does not prove
+global parity and does not replace human legal/brand approval or reconcile the
+29-versus-30 lockfile finding. Public release remains **NO-GO**.

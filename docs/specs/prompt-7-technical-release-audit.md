@@ -73,3 +73,35 @@ de `target/compiled` e desinstalou o tool. A evidência está em
 Este smoke é local e Windows-only; não substitui os jobs Linux/Windows do gate
 remoto, o smoke Docker, a verificação de proveniência OIDC nem a execução dos
 45 testes condicionais que dependem de referências/banco ausentes.
+
+## Etapa 5 — gate remoto de instalação, Docker e proveniência
+
+O workflow manual [P41 release gate run
+51595373825](https://github.com/gventurasistemas/Buildra/actions/runs/51595373825)
+foi executado no commit exato `f0bb0a4fbfc7c94041f4f06c543638721b7d45d4`.
+Todos os jobs passaram: `build-test`, `clean-install (ubuntu-latest)`,
+`clean-install (windows-latest)`, `docker-smoke` e `provenance`.
+
+O gate remoto executou 5 TRX, totalizando **425/425 aprovados, 0 ignorados**:
+16, 79, 32, 14 e 284 testes por assembly. As instalações limpas passaram nos
+dois sistemas, com instalação, `version`, `help`, compilação e desinstalação.
+O Docker smoke também passou. O pacote candidato remoto teve SHA-256
+`D74F68143B457F6219BF6062060905FE6887BBEE08CCC7ADF969F9672348B506`, registrado
+em `cli-candidate/SHA256.json`; os dois `result.json` de instalação confirmam
+esse mesmo hash.
+
+`provenance-verification/verification.json` confirma a atestação SLSA/OIDC do
+workflow `.github/workflows/p41-release-gate.yml`, do repositório e do commit
+`f0bb0a4`, em runner hospedado pelo GitHub. Os digests dos artefatos preservados
+foram: `gate-results` `sha256:495b4fea782d78c0ab6907dbd5b3b993bcd52979fbfc80ba93c86cb3b2c62f9e`,
+`cli-candidate` `sha256:62df9fc52c4783a1fb7e4d79a5c81a4c453a501a478d714cf782d6e4b160e00b`,
+`install-ubuntu-latest` `sha256:5bb570115abcbb9b3e78aeca03c9651ef6ef61f8b80aec95ee065af9c8e3babf`,
+`install-windows-latest` `sha256:459a33b877f7d704eff366a4c28906d73dda1ee59d21589ba7caed2b426541b9`,
+`docker-smoke-logs` `sha256:1c28569b98d570a1b1638c4496788a57a4e5c6f15f3f6be3d61048c8f26277fb` e
+`provenance-verification` `sha256:a5489817227c659c0a3a6978bf539823eb98feb147db8416a99863b03b5d2a13`.
+
+Este resultado fecha os gates técnicos do Prompt 7 no escopo executado, mas não
+é uma declaração de paridade: os 425 testes são a suíte do release gate, e a
+decisão de paridade continua separada da decisão de release público. Revisão
+jurídica/marca humana e reconciliação da divergência de 29 versus 30 lockfiles
+continuam pendentes.

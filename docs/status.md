@@ -2986,3 +2986,31 @@ Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
 para empacotamento/instalação local verificável**; **NO-GO para release público**
 permanece por causa dos pré-requisitos diferenciais ausentes, da divergência de
 lockfiles e da falta de atestação/revisão humana.
+
+### Prompt 7 — gate remoto de instalação, Docker e proveniência (24/12/2026)
+
+O [run remoto 51595373825](https://github.com/gventurasistemas/Buildra/actions/runs/51595373825)
+executou o commit exato `f0bb0a4` e passou nos jobs `build-test`, instalação
+limpa Ubuntu, instalação limpa Windows, `docker-smoke` e `provenance`.
+Os cinco TRX totalizaram **425/425 aprovados e 0 ignorados** (16 + 79 + 32 +
+14 + 284). A instalação bilateral confirmou `version`, `help`, compilação e
+desinstalação; o smoke Docker passou.
+
+O pacote remoto teve SHA-256
+`D74F68143B457F6219BF6062060905FE6887BBEE08CCC7ADF969F9672348B506`, igual nos
+dois `result.json` de instalação. `verification.json` confirmou a atestação
+OIDC/SLSA do workflow, repositório e commit. Os digests dos artefatos estão
+registrados no spec do Prompt 7.
+
+Esta evidência fecha os gates técnicos do Prompt 7 no escopo do workflow, mas
+não declara paridade global nem autoriza release público. Permanecem como
+bloqueios externos a revisão jurídica/marca humana e a reconciliação dos 29
+lockfiles atuais contra os 30 registrados em P41.36.
+
+Próxima etapa: Prompt 8 — decisão final e passagem de bastão, rechecando o
+commit candidato e consolidando a matriz/denominador sem promover native para
+differential.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO técnico de
+release gate no escopo verificado**; **NO-GO para paridade global e NO-GO para
+release público** permanecem até os bloqueios externos e a revisão da matriz.
