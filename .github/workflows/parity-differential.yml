@@ -964,7 +964,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $env:DATABUILDRA_SQLSERVER_TABLE_CANDIDATE = 'Server=localhost,1433;Database=master;User ID=sa;Password=DataBuildra_CI_SqlServer_2026!;Encrypt=True;TrustServerCertificate=True'
+          $env:DATABUILDRA_SQLSERVER_TABLE_CANDIDATE = 'Server=localhost,1433;Database=master;User ID=sa;Password=DataBuildra_CI_SqlServer_2026!;Encrypt=False;TrustServerCertificate=True'
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json *> results/sqlserver-table/candidate.log
           if ($LASTEXITCODE -ne 0) { throw "candidate table run failed with exit code $LASTEXITCODE" }
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll compile --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json *> results/sqlserver-table/compile.log
