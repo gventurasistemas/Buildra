@@ -116,6 +116,16 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public async Task ReferenceRunnerHonorsCancellationBeforeStartingAJob()
+    {
+        var runner = new ReferenceRunner(null);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.RunWithEvidenceAsync("fixtures/simple_model", cancellation.Token));
+    }
+
+    [Fact]
     public async Task ConfiguredReferenceRunnerPerformsRealSqlSchemaAndDataComparison()
     {
         var options = RequireReferenceOptions();
