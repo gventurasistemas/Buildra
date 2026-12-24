@@ -3025,8 +3025,8 @@ verificou o workflow, a branch e o commit `9d8b40e`; o pacote remoto teve SHA-25
 `B594A69716365DB5EBDF2FE69A408C369ECAE26E3C1396DB40A91F19421302CF`, igual nas
 duas evidências de instalação.
 
-A matriz consolidada permanece com 34 linhas: **23 passed, 1 partial, 7
-not-tested, 1 unsupported, 1 native-only e 1 failed histórico**. As linhas
+A matriz consolidada permanece com 34 linhas: **24 passed, 7 not-tested, 1
+unsupported, 1 native-only e 1 failed histórico**. As linhas
 `native-only` não foram contadas como differential. O gate remoto de release
 não altera a matriz de paridade, limitada às fixtures bilaterais observadas.
 
@@ -3043,3 +3043,21 @@ preservado.
 Decisões finais: **GO técnico P41.39** permanece histórico; **NO-GO de paridade
 global** permanece; **NO-GO de release público** permanece. O GO técnico do
 workflow não autoriza publicação nem promove a matriz.
+
+### Remediação da célula P4.03 — filtros DuckDB (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync`.
+No [Run #51602864588](https://github.com/gventurasistemas/Buildra/actions/runs/51602864588),
+commit `656dc09`, dbt OSS 2.0.11 e DataBuildra executaram a mesma fixture em
+DuckDBs separados. A comparação verificou SQL normalizado, schema, linhas,
+exit codes e presença de artefatos; o TRX do job DuckDB registrou 33/33
+aprovados, incluindo a nova célula. O artefato
+`parity-duckdb-results` tem digest
+`sha256:cee61a957dd9d43b413a0a888830892e405a269b64b7033e7d70e033bfe0ea87`.
+
+Estado: **P4.03 passed**, somente para `trim`, `lower`, `upper`, `range` e
+`join` desta fixture. `map`, `select`, `reject` e outros filtros continuam
+`not-tested` diferencialmente. Nenhum resultado native foi promovido.
+
+Próxima etapa: remediar a próxima célula obrigatória pendente da matriz, sem
+reabrir P4.03.

@@ -10,9 +10,15 @@ restrita do Prompt 3, DAG e resultados observáveis quando a fixture os expõe.
 | `source` | mesmo teste | supported para a fixture | Uma fonte DuckDB. |
 | `var` e macro local | mesmo teste | supported para a fixture | Um var escalar e uma macro local. |
 | alias, schema, `this` | `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` | supported para a fixture | Configuração de projeto/caminho somente. |
-| filtros `trim/lower/upper/range/join` | `ConfiguredDbtReferenceAgreesOnFiltersAndFunctionAsync` histórico | partial | Comparação de compile Jinja; não CLI-to-CLI para todos os filtros. |
+| filtros `trim/lower/upper/range/join` | `ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync`; dbt e DataBuildra em DuckDBs separados, SQL/schema/rows/exit codes/artefatos | passed | Fixture exata; não cobre `map/select/reject` nem todos os filtros. Run [#51602864588](https://github.com/gventurasistemas/Buildra/actions/runs/51602864588), commit `656dc09`; artefato `parity-duckdb-results`, `sha256:cee61a957dd9d43b413a0a888830892e405a269b64b7033e7d70e033bfe0ea87`. |
 | configuração inline `{% config %}` | probe dbt OSS 2.0.11 | not-tested | A referência rejeita a statement (`dbt1502`); não há equivalência declarada. |
 | diagnósticos de erro | nenhuma fixture comparável publicada | not-tested | Mensagens/códigos não são normalizados nem comparados. |
 
-Em 21/12/2026, os dois testes CLI-to-CLI acima passaram 2/2. Qualquer linha
+Em 24/12/2026, a nova fixture CLI-to-CLI de filtros passou no run remoto
+`#51602864588`; o TRX do job DuckDB teve 33/33 aprovados e zero ignorados.
+Os dois testes CLI-to-CLI anteriores e esta célula passaram no escopo exato.
+Qualquer linha
 fora da tabela permanece `not-tested`; a matriz não afirma equivalência global.
+
+O resultado não promove filtros nativos fora da fixture: `map`, `select` e
+`reject` continuam sem evidência diferencial nesta etapa.

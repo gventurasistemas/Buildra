@@ -352,14 +352,14 @@ This is the canonical inventory for the current demand. It reconciles the
 P4–P8 specifications, Prompt 10, the release audit and the verified run
 history. A `passed` row is only the exact fixture/scenario named in that row;
 it does not promote a broader feature family. `native` rows are deliberately
-not differential evidence. The inventory has 34 rows: 23 passed, 1 partial,
-7 not-tested, 1 unsupported, 1 native-only and 1 historical failed run.
+not differential evidence. The inventory has 34 rows: 24 passed, 7 not-tested,
+1 unsupported, 1 native-only and 1 historical failed run.
 
 | ID | Reference/version | Adapter | Scenario and scope | Fixture/commands | Run, commit, artifact/digest | Classification | Gap or gate effect |
 |---|---|---|---|---|---|---|---|
 | P4.01 | dbt OSS 2.0.11 | DuckDB | `ref`, source, two-model DAG, SQL, schema, rows, tests and input hashes | `ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync`; parse/compile/run/test | Run [#197](https://github.com/gventurasistemas/Buildra/actions/runs/51200635050), `337e804`; digest not recorded in current audit | passed | Exact fixture only; no general selector/import claim. |
 | P4.02 | dbt OSS 2.0.11 | DuckDB | project path, alias, schema, `this`, local macro/var, SQL/schema/rows/hashes | `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` | Runs [#198](https://github.com/gventurasistemas/Buildra/actions/runs/51203500195)/[#199](https://github.com/gventurasistemas/Buildra/actions/runs/51203677762), `b45cab5`/`0e14736`; digest not recorded | passed | Fixture scope only. |
-| P4.03 | dbt OSS 2.0.11 | DuckDB | `trim`, `lower`, `upper`, range and join filter semantics | configured differential filter test | local configured test; no current remote artifact identified | partial | Compile comparison is narrower than full CLI-to-CLI capability. |
+| P4.03 | dbt OSS 2.0.11 | DuckDB | `trim`, `lower`, `upper`, range and join filter semantics | `ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync`; dbt and DataBuildra ran against separate DuckDB files; normalized SQL, schema, rows, exit codes and artifact presence compared | Run [#51602864588](https://github.com/gventurasistemas/Buildra/actions/runs/51602864588), `656dc09`; artifact `parity-duckdb-results`, `sha256:cee61a957dd9d43b413a0a888830892e405a269b64b7033e7d70e033bfe0ea87`; TRX 33/33 passed | passed | Exact fixture only; `map`, `select`, `reject` and other filters remain outside this claim. |
 | P4.04 | dbt OSS 2.0.11 | DuckDB | inline `{% config %}` | dbt probe; reference returns `dbt1502` | no accepted run/artifact | not-tested | Fixed reference rejects the statement; no equivalence is claimed. |
 | P4.05 | dbt OSS 2.0.11 | DuckDB | comparable error diagnostics and exit/status semantics | no published bilateral fixture | no run/artifact | not-tested | Messages/codes are not normalized by a differential fixture. |
 | P5.01 | dbt OSS 2.0.11 | DuckDB | incremental `delete+insert`, two real loads, key `id`, final schema/multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync` | Run [#53](https://github.com/gventurasistemas/Buildra/actions/runs/51177777873), `115fc33`; DuckDB `sha256:86314b31676b3c84d88a31771390bb4527f95155409e46473b34e614ef8546e6` | passed | Exact strategy only. |
@@ -410,8 +410,8 @@ Ubuntu and Windows, Docker smoke passed, and OIDC/SLSA provenance verified the
 workflow, branch and commit. This is release-gate evidence, not differential
 parity evidence.
 
-The reconciled denominator remains 34 rows: 23 `passed`, 1 `partial`, 7
-`not-tested`, 1 `unsupported`, 1 `native-only` and 1 historical `failed`.
+The reconciled denominator remains 34 rows: 24 `passed`, 7 `not-tested`, 1
+`unsupported`, 1 `native-only` and 1 historical `failed`.
 Native-only rows remain outside the differential denominator for promotion and
 no row is broadened beyond its named fixture. Therefore the final decision is
 **NO-GO for global parity**. The independent release decision is also

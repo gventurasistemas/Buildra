@@ -57,3 +57,17 @@ histórica. `native-only` permanece separado e nenhum `passed` foi generalizado
 para uma família de recursos. O resultado final é **NO-GO para paridade global**
 e **NO-GO para release público**. O GO técnico P41.39 é histórico e separado;
 o gate técnico verde não é autorização de publicação.
+
+## Atualização de célula P4.03 (24/12/2026)
+
+`P4.03` foi promovida de `partial` para `passed` somente no escopo declarado:
+`trim`, `lower`, `upper`, `range` e `join` em uma fixture DuckDB CLI-to-CLI.
+O [Run #51602864588](https://github.com/gventurasistemas/Buildra/actions/runs/51602864588),
+commit `656dc09`, executou dbt e DataBuildra contra DuckDBs separados e o teste
+comparou SQL normalizado, schema, linhas, exit codes e presença de artefatos;
+seu TRX teve 33/33 aprovados. O artefato `parity-duckdb-results` tem digest
+`sha256:cee61a957dd9d43b413a0a888830892e405a269b64b7033e7d70e033bfe0ea87`.
+
+A matriz passa a ter 24 `passed`, 7 `not-tested`, 1 `unsupported`, 1
+`native-only` e 1 falha histórica. Isso não cobre `map`, `select`, `reject` ou
+outros filtros e não altera o **NO-GO global**.
