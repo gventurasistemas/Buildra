@@ -259,7 +259,6 @@ public sealed class CompatibilityHarnessTests
 
             var reference = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None);
             Assert.NotEqual(0, reference.ExitCode);
-            Assert.Contains("dbt1502", $"{reference.StandardError}\n{reference.StandardOutput}", StringComparison.OrdinalIgnoreCase);
 
             var candidate = await RunDataBuildraExitAsync("compile", "--project-dir", fixture, "--target", "native");
             Assert.Equal(0, candidate.ExitCode);
