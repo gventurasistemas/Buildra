@@ -2497,3 +2497,35 @@ Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
 Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
 Prompt 3/P8.10** somente para a fixture bilateral comprovada; **NO-GO de
 paridade global e NO-GO de release público** permanecem.
+
+### Prompt 3 — PostgreSQL `freshness` bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-16-dbt-postgres-freshness` e o
+job `differential-postgresql-freshness`. A primeira execução remota, [Run
+#112](https://github.com/gventurasistemas/Buildra/actions/runs/51484834947),
+falhou antes da comparação porque a fixture definia simultaneamente
+`source-paths` e `model-paths`; o dbt 1.8.2 terminou com exit code 2. O gate
+preservou a falha e não marcou a célula como passada.
+
+O comparador foi reforçado no commit `1a10993` para sempre escrever
+`status.json` com a causa, mesmo quando um artefato estiver ausente. A
+correção da fixture, removendo a chave obsoleta, está no commit `43ae174`.
+No [Run #113](https://github.com/gventurasistemas/Buildra/actions/runs/51485340148),
+o job `differential-postgresql-freshness` ainda falhou na etapa anterior de
+referência; a causa observada foi exatamente a configuração obsoleta. O
+artefato do job foi preservado com digest
+`sha256:d95a7d4c874be032c7a519184eaa314d7c60764361a6dac59d6900be99fd72c8`.
+
+O [Run #114](https://github.com/gventurasistemas/Buildra/actions/runs/51485773060),
+commit `43ae174`, permanece em execução no momento deste registro; portanto,
+freshness continua `not-tested`/pendente para promoção e nenhuma equivalência
+foi inferida. O teste nativo PostgreSQL também não pôde executar localmente
+por ausência de `DATABUILDRA_POSTGRES_TEST_CONNECTION`.
+
+Próxima ação: aguardar o Run #114 e inspecionar o job específico e seu
+`status.json`; somente depois de ambos os motores, comparação de status e
+`loaded_at`, exit codes e digest verificáveis a célula poderá ser classificada.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **NO-GO da
+célula PostgreSQL freshness** até a execução #114 terminar com comparação
+bilateral; **NO-GO de paridade global e NO-GO de release público** permanecem.
