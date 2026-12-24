@@ -1,0 +1,5 @@
+name: p4116
+config-version: 2
+profile: warehouse
+model-paths: [models]
+source-paths: [models]

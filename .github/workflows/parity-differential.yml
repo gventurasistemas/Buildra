@@ -648,6 +648,110 @@ jobs:
         if: always()
         with: { name: parity-postgresql-table-results, path: results }
 
+  differential-postgresql-freshness:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: warehouse
+          POSTGRES_USER: databuildra
+          POSTGRES_PASSWORD: databuildra-parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U databuildra -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.8.2 dbt-postgres==1.8.2 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL freshness fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate,results/candidate/native-profiles,results/postgresql-freshness | Out-Null
+          Copy-Item tests/Fixtures/p41-16-dbt-postgres-freshness/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-16-dbt-postgres-freshness/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_freshness_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: postgres
+                connection_string_env: DATABUILDRA_PG_FRESHNESS_CANDIDATE
+                schema: candidate_freshness_pg
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+      - name: Create identical PostgreSQL freshness sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE SCHEMA reference_freshness_pg; CREATE SCHEMA candidate_freshness_pg; CREATE TABLE reference_freshness_pg.orders (id integer NOT NULL, loaded_at timestamptz NOT NULL); CREATE TABLE candidate_freshness_pg.orders (id integer NOT NULL, loaded_at timestamptz NOT NULL); INSERT INTO reference_freshness_pg.orders VALUES (1, NOW() - INTERVAL '5 minutes'); INSERT INTO candidate_freshness_pg.orders SELECT * FROM reference_freshness_pg.orders;"
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Execute PostgreSQL freshness reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          (Get-Content results/reference/models/schema.yml -Raw).Replace('raw_freshness_pg','reference_freshness_pg') | Set-Content results/reference/models/schema.yml
+          dbt source freshness --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference freshness failed with exit code $LASTEXITCODE" }
+      - name: Execute PostgreSQL freshness candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:DATABUILDRA_PG_FRESHNESS_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_freshness_pg'
+          $candidateLog = 'results/postgresql-freshness/candidate.log'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll freshness --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json *> $candidateLog
+          if ($LASTEXITCODE -ne 0) { throw "candidate freshness failed with exit code $LASTEXITCODE" }
+      - name: Compare PostgreSQL freshness results
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reference = Get-Content results/reference/target/sources.json -Raw | ConvertFrom-Json
+          $candidateLine = Get-Content results/postgresql-freshness/candidate.log | Where-Object { $_ -match '^\{"status"' } | Select-Object -Last 1
+          if ([string]::IsNullOrWhiteSpace($candidateLine)) { throw 'Candidate freshness JSON is missing.' }
+          $candidate = $candidateLine | ConvertFrom-Json
+          $referenceResult = @($reference.results)[0]
+          $candidateResult = @($candidate.sources)[0]
+          $referenceStatus = [string]$referenceResult.status
+          $candidateStatus = [string]$candidateResult.Status
+          $referenceLoaded = ([DateTimeOffset]$referenceResult.max_loaded_at).ToUniversalTime().ToString('o')
+          $candidateLoaded = ([DateTimeOffset]$candidateResult.LoadedAtUtc).ToUniversalTime().ToString('o')
+          $result = [ordered]@{ adapter='postgres'; status='passed'; reference_exit=0; candidate_exit=0; reference_status=$referenceStatus; candidate_status=$candidateStatus; reference_loaded_at=$referenceLoaded; candidate_loaded_at=$candidateLoaded; status_equal=($referenceStatus -eq 'pass' -and $candidateStatus -eq 'Fresh'); loaded_at_equal=($referenceLoaded -eq $candidateLoaded); artifacts=@('reference/target/sources.json','candidate/freshness.log'); reason=$null }
+          if (-not $result.status_equal -or -not $result.loaded_at_equal) { $result.status='failed'; $result.reason='Freshness status or loaded_at diverged.' }
+          $result | ConvertTo-Json -Depth 6 | Set-Content results/postgresql-freshness/status.json
+          if ($result.status -ne 'passed') { throw $result.reason }
+      - name: Hash PostgreSQL freshness evidence
+        if: always()
+        shell: bash
+        run: sha256sum results/postgresql-freshness/status.json > results/postgresql-freshness/digest.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-postgresql-freshness-results, path: results }
+
   differential-sqlserver:
     runs-on: ubuntu-latest
     services:
