@@ -30,6 +30,9 @@ function Invoke-Captured([string]$File, [string[]]$Arguments, [string]$Log) {
 
 function Normalize-ComparableSql([string]$Sql) {
     $normalized = $Sql -replace '"([A-Za-z_][A-Za-z0-9_]*)"', '$1'
+    # PostgreSQL dbt may emit database.schema.table while the native adapter emits schema.table.
+    # Compare the relation at schema scope; schema, types and rows remain independently checked.
+    $normalized = $normalized -replace '\b[A-Za-z_][A-Za-z0-9_]*\.(?=[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\b)', ''
     return ([regex]::Replace($normalized, '\s+', ' ')).Trim()
 }
 
