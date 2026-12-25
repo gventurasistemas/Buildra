@@ -3129,6 +3129,19 @@ O teste foi novamente deixado explicitamente `Skip`. Esta reprodução confirma
 o comportamento da referência fixada, mas ainda não fornece artefato bilateral;
 P6.05 permanece `not-tested` e não altera o denominador nem as decisões de GO.
 
+### Reconciliação de lockfiles da auditoria de release (24/12/2026)
+
+O comando `dotnet restore DataBuildra.slnx -p:RestoreLockedMode=true
+--ignore-failed-sources` passou. O inventário atual contém 29
+`packages.lock.json` NuGet e um `package-lock.json` npm de `DataBuildra.Web`:
+30 lockfiles de dependência no total, em ecossistemas distintos. A divergência
+histórica 29-versus-30 foi reconciliada nos documentos P41.36, Prompt 7 e na
+auditoria de release; não era um lockfile NuGet ausente.
+
+Essa reconciliação remove apenas esse achado documental. A aprovação humana
+jurídica/marca, os bloqueios de paridade e a proibição de publicação continuam
+inalterados.
+
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 

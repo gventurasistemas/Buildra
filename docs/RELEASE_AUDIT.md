@@ -46,10 +46,10 @@ releases, production execution, or P42+.
   Apache-2.0 `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.md` and the license
   inventory are present.
 
-The workspace currently has 29 NuGet lockfiles while the older P41.36 document
-states 30; this is an audit finding, not an approval. External attestation and
-human legal/brand review remain pending. The decision remains **NO-GO for public
-release**.
+The lockfile count has been reconciled as 29 NuGet `packages.lock.json` files
+plus one npm `package-lock.json`; these are different ecosystems, not a missing
+NuGet lockfile. External attestation and human legal/brand review remain
+pending. The decision remains **NO-GO for public release**.
 
 ## Prompt 7 update — package dry-run and clean install (2026-12-24)
 
@@ -79,8 +79,8 @@ The preserved artifacts have GitHub digests recorded in
 `docs/specs/prompt-7-technical-release-audit.md`; `verification.json` confirms
 the OIDC/SLSA attestation for the exact repository, workflow and commit. This
 closes the technical Prompt 7 gate in the executed scope, but it does not prove
-global parity and does not replace human legal/brand approval or reconcile the
-29-versus-30 lockfile finding. Public release remains **NO-GO**.
+global parity and does not replace human legal/brand approval. Public release
+remains **NO-GO**.
 
 ## Prompt 8 update — final candidate decision (2026-12-24)
 
@@ -96,5 +96,5 @@ Final decisions are intentionally separate: historical **GO technical P41.39**
 is preserved; **NO-GO for global parity** remains because the 34-row matrix has
 partial, not-tested, unsupported, native-only and historical-failed rows; and
 **NO-GO for public release** remains because legal/brand human approval is
-missing, the 29-versus-30 lockfile discrepancy is unresolved, and publication,
-tags and releases are not authorized. No publication was performed.
+missing and publication, tags and releases are not authorized. No publication
+was performed.
