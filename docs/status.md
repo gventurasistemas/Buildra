@@ -3171,9 +3171,10 @@ inalterados.
 ### Gate jurídico e de marca — bloqueio externo confirmado (24/12/2026)
 
 Foram revisados `docs/MASTER.md`, `docs/legal/name-search.md` e a auditoria de
-release. O gate de nome permanece fechado: não há busca direta datada em INPI,
-WIPO, USPTO, EUIPO/TMview, GitHub, NuGet, domínios ou Registro.br, nem aprovação
-humana para nome, notices, identidade de pacote e destino de publicação.
+release. O gate de nome permanece fechado: não há conjunto completo de buscas
+diretas datadas em INPI, WIPO, USPTO, EUIPO/TMview, GitHub, NuGet, domínios ou
+Registro.br, nem aprovação humana para nome, notices, identidade de pacote e
+destino de publicação.
 
 Ação externa/responsável: a pessoa ou equipe autorizada para revisão jurídica e
 de marca deve registrar as consultas, a avaliação das classes Nice 9 e 42 e a
@@ -3185,10 +3186,11 @@ não há autorização para tag, pacote público, release ou mudança de brandin
 Foi executada uma descoberta pública automatizada pelo termo exato
 `DataBuildra`, incluindo formas de consulta para web, GitHub, NuGet e INPI.
 Não houve resultado indexado. Os portais INPI e WIPO não expuseram resultado
-nominal legível para essa consulta automatizada, e a USPTO direciona a busca ao
-seu sistema interativo. A evidência limitada foi registrada em
-`docs/legal/name-search.md`; ela não é consulta direta às bases, clearance,
-parecer jurídico ou aprovação de disponibilidade.
+nominal legível para essa consulta automatizada. A USPTO foi então consultada
+interativamente com `Wordmark = DataBuildra`: a página mostrou `No results
+found`, com zero registros live e dead. A evidência limitada foi registrada em
+`docs/legal/name-search.md`; ela não cobre variantes, classes ou jurisdições e
+não é clearance, parecer jurídico ou aprovação de disponibilidade.
 
 Estado: o gate jurídico/de marca continua **bloqueado**. Próxima ação externa:
 revisor humano deve executar e registrar as buscas diretas de variantes e das

@@ -33,3 +33,14 @@ searches (including variants and Nice classes 9 and 42) in INPI, WIPO, USPTO
 and EUIPO/TMview, assess conflicts, and explicitly approve or reject the name
 and publication identity. No name, domain, package, repository organization or
 trademark was reserved or registered in this activity.
+
+## Direct USPTO exact-wordmark check — 2026-12-26
+
+The official USPTO Trademark Search system was queried interactively with the
+default `Wordmark` refinement and the exact string `DataBuildra`. The displayed
+result was `No results found`, with the page counters showing zero live and
+zero dead records. This is evidence solely for that exact, unfiltered US
+wordmark query at that time. It does not assess `Data Buildra`, `DataBuild`,
+`Buildra`, phonetic or confusingly similar marks, owners, goods/services,
+classes, other jurisdictions, common-law use, or availability. It is not a
+clearance or legal opinion.
