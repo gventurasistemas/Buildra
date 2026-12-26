@@ -352,7 +352,7 @@ This is the canonical inventory for the current demand. It reconciles the
 P4–P8 specifications, Prompt 10, the release audit and the verified run
 history. A `passed` row is only the exact fixture/scenario named in that row;
 it does not promote a broader feature family. `native` rows are deliberately
-not differential evidence. The inventory has 34 rows: 28 passed, 3 not-tested,
+not differential evidence. The inventory has 34 rows: 29 passed, 2 not-tested,
 1 unsupported, 1 native-only and 1 historical failed run.
 
 | ID | Reference/version | Adapter | Scenario and scope | Fixture/commands | Run, commit, artifact/digest | Classification | Gap or gate effect |
@@ -373,7 +373,7 @@ not differential evidence. The inventory has 34 rows: 28 passed, 3 not-tested,
 | P6.02 | dbt OSS 2.0.11 | DuckDB | check snapshot, first load and changed version, active history | snapshot fixture through both CLIs | Run [#57](https://github.com/gventurasistemas/Buildra/actions/runs/51185270573), `7c224b8`; same DuckDB artifact above | passed | Exact check strategy/key scope only. |
 | P6.03 | dbt OSS 2.0.11 | DuckDB | timestamp snapshot, changed version, tombstone and snapshot error behavior | `ConfiguredDbtReferenceMatchesNativeDuckDbTimestampTombstoneAndErrorAsync`; dbt snapshots and DataBuildra DuckDB snapshot adapter against isolated source databases | Run [#51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933), `e979b40`; artifact `parity-duckdb-results`, TRX 37/37 passed | passed | Exact timestamp/tombstone/error fixture; `dbt_is_deleted` is cast to boolean for type normalization, and other snapshot strategies remain outside scope. |
 | P6.04 | native contract only | SQL Server | snapshot execution | adapter explicitly does not advertise snapshot execution | no dbt differential run | unsupported | Not a failed parity claim; capability is outside the declared adapter contract. |
-| P6.05 | dbt OSS 2.0.11 | DuckDB | freshness/SLA and null behavior | guard fixture prepared for fresh/warn/null states; dbt `source freshness` probe | Run [#51613749728](https://github.com/gventurasistemas/Buildra/actions/runs/51613749728) failed in the guard because dbt exited 1 without `sources.json`; no bilateral artifact accepted | not-tested | External/reference blocker: dbt OSS 2.0.11 DuckDB freshness produced no reference artifact; no equivalence claimed. |
+| P6.05 | dbt OSS 2.0.11 | DuckDB | freshness/SLA and null behavior | `ConfiguredDbtReferenceMatchesNativeDuckDbFreshnessStatusesAndNullAsync`; dbt `freshness --resource-type source` and DataBuildra `freshness` against isolated DuckDB files | Run [#51959343764](https://github.com/gventurasistemas/Buildra/actions/runs/51959343764), `9f62382`; artifact `parity-duckdb-results`, `sha256:e2ef6453cb859e203918b2e209d9ba308a4df473da33b372f95e1e70e9629dbd`; TRX 38/38 passed | passed | Exact fresh/warn/null fixture only. dbt v2 config is nested under `config:` and `run_results.json` is accepted when `sources.json` is absent. |
 | P7.01 | dbt OSS 2.0.11 | DuckDB | `not_null` failure and repair | configured compatibility failure/recovery fixture | Run [#195](https://github.com/gventurasistemas/Buildra/actions/runs/51198557240), `86687a3`; artifact audit recorded 15/15, digest not recorded | passed | Exact test and recovery path only. |
 | P7.02 | dbt OSS 2.0.11 | DuckDB | `unique` failure and recovery | bilateral unique fixture | Run [#201](https://github.com/gventurasistemas/Buildra/actions/runs/51204774965), `3aae542`; digest not recorded | passed | Exact fixture only. |
 | P7.03 | dbt OSS 2.0.11 | DuckDB | singular test failure and recovery | bilateral singular fixture | Run [#203](https://github.com/gventurasistemas/Buildra/actions/runs/51206141973), `ab44d27`; digest not recorded | passed | Exact fixture only. |
@@ -500,3 +500,17 @@ P4.04 é `passed` somente como rejeição da statement inválida; não é promo�
 de configuração inline além da forma e das fixtures explicitamente cobertas.
 O denominador atual é 34 linhas: 28 `passed`, 3 `not-tested`, 1 `unsupported`,
 1 `native-only` e 1 falha histórica.
+
+## Atualização de P6.05 — freshness DuckDB (26/12/2026)
+
+A fixture foi corrigida para o contrato dbt v2: `freshness` e
+`loaded_at_field` ficaram sob `config:`, e a referência executou
+`dbt freshness --resource-type source`. No [Run #51959343764](https://github.com/gventurasistemas/Buildra/actions/runs/51959343764),
+commit `9f62382`, os 10 jobs passaram. O TRX DuckDB registrou 38/38 aprovados
+e a fixture comparou os estados fresh, warn e nulo entre dbt OSS 2.0.11 e
+DataBuildra em bancos isolados.
+
+O leitor aceita `sources.json` ou o `run_results.json` emitido pela referência
+v2 e normaliza apenas a capitalização/representação textual do status. P6.05 é
+`passed` somente nessa fixture; o denominador atual é 34 linhas: 29 `passed`,
+2 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica.

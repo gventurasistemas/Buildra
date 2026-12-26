@@ -144,3 +144,18 @@ P4.04 é `passed` somente para a rejeição da statement inválida. O denominado
 atual é 28 `passed`, 3 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
 falha histórica. A decisão permanece **NO-GO para paridade global** e
 **NO-GO para release público**; o **GO técnico P41.39** é histórico e separado.
+
+### Atualização P6.05 — freshness/SLA/nulo (26/12/2026)
+
+O contrato da fixture foi ajustado para dbt v2: freshness e `loaded_at_field`
+sob `config:`, com `dbt freshness --resource-type source`. No [Run
+#51959343764](https://github.com/gventurasistemas/Buildra/actions/runs/51959343764),
+commit `9f62382`, os 10 jobs passaram e o TRX DuckDB registrou 38/38 testes
+aprovados. A fixture comparou os estados fresh, warn e nulo em bancos DuckDB
+isolados; o leitor aceitou `sources.json` ou o `run_results.json` da referência
+e normalizou somente a representação de status.
+
+P6.05 é `passed` exclusivamente nesse escopo. O denominador atual é 29
+`passed`, 2 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica.
+Permanecem **NO-GO para paridade global** e **NO-GO para release público**;
+o **GO técnico P41.39** continua histórico e separado.

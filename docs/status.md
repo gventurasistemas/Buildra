@@ -3084,6 +3084,31 @@ comparável e artefato verificável; não reabrir P4.03 nem promover P4.04.
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
+### Remediação da célula P6.05 — freshness/SLA/nulo (26/12/2026)
+
+A investigação confirmou que a fixture usava a configuração antiga de source
+freshness. Para dbt OSS 2.0.11, `freshness` e `loaded_at_field` foram movidos
+para `config:` e o comando de referência passou a ser `dbt freshness
+--resource-type source`. O leitor aceita `sources.json` ou `run_results.json`
+e normaliza somente capitalização/enum de status.
+
+No [Run #51959343764](https://github.com/gventurasistemas/Buildra/actions/runs/51959343764),
+commit `9f62382`, os 10 jobs passaram. O TRX DuckDB registrou 38/38 testes
+aprovados; `ConfiguredDbtReferenceMatchesNativeDuckDbFreshnessStatusesAndNullAsync`
+comparou fresh, warn e nulo em DuckDBs isolados. O artefato
+`parity-duckdb-results` tem digest
+`sha256:e2ef6453cb859e203918b2e209d9ba308a4df473da33b372f95e1e70e9629dbd`.
+
+Estado: **P6.05 passed** somente para esses três estados. O denominador atual
+é 34 linhas: 29 `passed`, 2 `not-tested`, 1 `unsupported`, 1 `native-only` e
+1 falha histórica.
+
+Próxima etapa: reavaliar somente as células restantes `not-tested` e os gates
+externos de release, sem reabrir P4.04 ou P6.05 sem nova divergência.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
 ### Reconciliação da fila após o bloqueio de P6.05 (24/12/2026)
 
 Foi rechecada a matriz canônica e os documentos do plano para selecionar a
