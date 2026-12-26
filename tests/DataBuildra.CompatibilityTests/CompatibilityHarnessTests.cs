@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DataBuildra.Adapters.DuckDb;
@@ -71,6 +72,31 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
+    public void DifferentialHarnessNeverPassesWithMissingArtifacts()
+    {
+        var snapshot = Snapshot("select id", [Row(("id", 1))], null);
+        var execution = Execution(snapshot, [new DifferentialCommandEvidence("run", 0, "ok", "")], [], []);
+
+        var report = DifferentialHarness.Compare(execution, execution);
+
+        Assert.Equal(DifferentialResultStatus.Failed, report.Status);
+        Assert.Contains(report.Differences, difference => difference.Area == "artifacts");
+    }
+
+    [Fact]
+    public void DifferentialHarnessNeverPassesWithMissingCommandEvidence()
+    {
+        var snapshot = Snapshot("select id", [Row(("id", 1))], null);
+        var reference = Execution(snapshot, [], [], ["manifest.json"]);
+        var candidate = Execution(snapshot, [new DifferentialCommandEvidence("run", 0, "ok", "")], [], ["manifest.json"]);
+
+        var report = DifferentialHarness.Compare(reference, candidate);
+
+        Assert.Equal(DifferentialResultStatus.Failed, report.Status);
+        Assert.Contains(report.Differences, difference => difference.Area == "commands");
+    }
+
+    [Fact]
     public void DifferentialHarnessReportsNotTestedInsteadOfPassingWithoutReference()
     {
         var report = DifferentialHarness.NotTested("reference-required", "Fixed dbt executable is unavailable.");
@@ -88,6 +114,56 @@ public sealed class CompatibilityHarnessTests
         await Assert.ThrowsAsync<ReferenceUnavailableException>(() => runner.RunAsync("fixtures/simple_model", CancellationToken.None));
         Assert.False(runner.IsAvailable);
         Assert.Contains("fixtures/simple_model", CompatibilityFixtures.Identified);
+    }
+
+    [Fact]
+    public async Task ReferenceRunnerHonorsCancellationBeforeStartingAJob()
+    {
+        var runner = new ReferenceRunner(null);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.RunWithEvidenceAsync("fixtures/simple_model", cancellation.Token));
+    }
+
+    [Fact]
+    public async Task ReferenceRunnerRejectsAnEmptyFixtureOperationally()
+    {
+        var options = ReferenceRunnerOptions.FromEnvironment();
+        if (options is null)
+            return;
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-empty-reference-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(fixture);
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new ReferenceRunner(options).RunWithEvidenceAsync(fixture, CancellationToken.None));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ReferenceRunnerHonorsCancellationDuringExecution()
+    {
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+
+        var root = Path.Combine(Path.GetTempPath(), $"databuildra-cancel-reference-{Guid.NewGuid():N}");
+        var fixture = Path.Combine(root, "fixture");
+        var executable = Path.Combine(root, "slow-reference.sh");
+        Directory.CreateDirectory(fixture);
+        await File.WriteAllTextAsync(executable, "#!/bin/sh\nsleep 30\n");
+        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        try
+        {
+            var runner = new ReferenceRunner(new ReferenceRunnerOptions(executable, fixture, Path.Combine(root, "reference.duckdb")));
+            using var cancellation = new CancellationTokenSource();
+            var running = runner.RunWithEvidenceAsync(fixture, cancellation.Token);
+            await Task.Delay(250);
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     [Fact]
@@ -121,6 +197,246 @@ public sealed class CompatibilityHarnessTests
             Assert.Contains("manifest.json", execution.Artifacts.Keys);
         }
         finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p403-filters-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p403_filter_semantics\nprofile: p403_filter_semantics\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p403_filter_semantics:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "filter_semantics.sql"), "select '{{ ' Hello ' | trim | lower | upper }}:{{ range(3) | join('-') }}' as filter_value\n");
+            var inputHashes = await HashProjectInputsAsync(fixture);
+
+            var referenceCommands = ImmutableArray.Create(
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "parse", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None));
+            var nativeCommands = ImmutableArray.Create(
+                await RunDataBuildraCliAsync("parse", "--project-dir", fixture, "--target", "native"),
+                await RunDataBuildraCliAsync("compile", "--project-dir", fixture, "--target", "native"),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--target", "native", "--apply"));
+
+            var referenceSql = await File.ReadAllTextAsync(Path.Combine(fixture, "reference-target", "compiled", "p403_filter_semantics", "models", "filter_semantics.sql"));
+            var nativeSql = await File.ReadAllTextAsync(Path.Combine(fixture, "target", "compiled", "filter_semantics.sql"));
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT filter_value FROM main.filter_semantics", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT filter_value FROM main.filter_semantics", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("p403-filter-semantics", NormalizeIsolatedDuckDbCatalog(referenceSql, referenceDatabase), reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("p403-filter-semantics", nativeSql, candidate.Schema, candidate.Rows, null));
+
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+            Assert.Equal(inputHashes, await HashProjectInputsAsync(fixture));
+            Assert.NotEmpty(await HashArtifactsAsync(Path.Combine(fixture, "reference-target")));
+            Assert.NotEmpty(await HashArtifactsAsync(Path.Combine(fixture, "target")));
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
+    public async Task InlineConfigStatementIsRejectedByBothEnginesAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p404-inline-config-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p404_inline_config\nprofile: p404_inline_config\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p404_inline_config:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "inline_config.sql"), "{% config(materialized='table') %}\nselect 1 as id\n");
+
+            var reference = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "compile", "reference", "reference-target", CancellationToken.None);
+            Assert.NotEqual(0, reference.ExitCode);
+
+            var candidate = await RunDataBuildraExitAsync("compile", "--project-dir", fixture, "--target", "native");
+            Assert.NotEqual(0, candidate.ExitCode);
+            Assert.Contains("config", candidate.StandardError + candidate.StandardOutput, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceAndDataBuildraReportComparableMissingRelationDiagnosticsAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p405-diagnostics-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p405_diagnostics\nprofile: p405_diagnostics\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p405_diagnostics:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "missing_relation.sql"), "select * from p405_relation_that_does_not_exist\n");
+
+            var reference = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
+            var candidate = await RunDataBuildraExitAsync("run", "--project-dir", fixture, "--target", "native", "--apply");
+            var referenceDiagnostic = $"{reference.StandardOutput}\n{reference.StandardError}".Trim();
+            var candidateDiagnostic = $"{candidate.StandardOutput}\n{candidate.StandardError}".Trim();
+
+            Assert.NotEqual(0, reference.ExitCode);
+            Assert.NotEqual(0, candidate.ExitCode);
+            Assert.False(string.IsNullOrWhiteSpace(referenceDiagnostic));
+            Assert.False(string.IsNullOrWhiteSpace(candidateDiagnostic));
+            Assert.True(HasMissingRelationDiagnostic(referenceDiagnostic));
+            Assert.True(HasMissingRelationDiagnostic(candidateDiagnostic));
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbEphemeralConsumerAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p507-ephemeral-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p507_ephemeral\nprofile: p507_ephemeral\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p507_ephemeral:\n  target: native\n  outputs:\n    reference: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n    native: {{ type: duckdb, path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: analytics, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "base.sql"), "{{ config(materialized='ephemeral') }}\nselect 1 as id union all select 2 as id\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "consumer.sql"), "{{ config(materialized='table') }}\nselect id from {{ ref('base') }} order by id\n");
+
+            var reference = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
+            var candidate = await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--target", "native", "--apply");
+            var referenceSnapshot = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id FROM main.consumer ORDER BY id", CancellationToken.None);
+            var candidateSnapshot = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id FROM analytics.consumer ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("p507-ephemeral-consumer", "select id from base order by id", referenceSnapshot.Schema, referenceSnapshot.Rows, null),
+                new CompatibilitySnapshot("p507-ephemeral-consumer", "select id from base order by id", candidateSnapshot.Schema, candidateSnapshot.Rows, null));
+
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.Equal(0, reference.ExitCode);
+            Assert.Equal(0, candidate.ExitCode);
+            Assert.Empty((await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main' AND table_name = 'base'", CancellationToken.None)).Rows);
+            Assert.Empty((await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'analytics' AND table_name = 'base'", CancellationToken.None)).Rows);
+            Assert.NotEmpty(await HashArtifactsAsync(Path.Combine(fixture, "reference-target")));
+            Assert.NotEmpty(await HashArtifactsAsync(Path.Combine(fixture, "target")));
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbTimestampTombstoneAndErrorAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p603-snapshot-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "snapshots"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p603_snapshot\nprofile: p603_snapshot\nsnapshot-paths: [snapshots]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p603_snapshot:\n  target: dev\n  outputs:\n    dev: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            var snapshot = Path.Combine(fixture, "snapshots", "history.sql");
+            await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='timestamp', updated_at='updated_at', target_schema='snap', hard_deletes='new_record') }}\nselect id, updated_at from raw_orders\n{% endsnapshot %}\n");
+
+            await CreateSnapshotSourceAsync(referenceDatabase, "2026-12-24 10:00:00+00", includeSecond: true);
+            await CreateSnapshotSourceAsync(nativeDatabase, "2026-12-24 10:00:00+00", includeSecond: true);
+            var firstReference = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-1", CancellationToken.None);
+            var nativeAdapter = new DuckDbAdapter($"Data Source={nativeDatabase}");
+            await nativeAdapter.ApplySnapshotAsync("snap", "history", "SELECT id, updated_at FROM raw_orders", "id", "updated_at", SnapshotDeletePolicy.Tombstone, CancellationToken.None, SnapshotStrategy.Timestamp);
+
+            await ReplaceSnapshotSourceAsync(referenceDatabase, "2026-12-24 11:00:00+00");
+            await ReplaceSnapshotSourceAsync(nativeDatabase, "2026-12-24 11:00:00+00");
+            var secondReference = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-2", CancellationToken.None);
+            await nativeAdapter.ApplySnapshotAsync("snap", "history", "SELECT id, updated_at FROM raw_orders", "id", "updated_at", SnapshotDeletePolicy.Tombstone, CancellationToken.None, SnapshotStrategy.Timestamp);
+
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, updated_at, dbt_valid_to IS NULL AS active, CAST(dbt_is_deleted AS BOOLEAN) AS deleted FROM snap.history ORDER BY id, updated_at, active DESC", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, updated_at, valid_to_utc IS NULL AS active, is_deleted AS deleted FROM snap.history ORDER BY id, updated_at, active DESC", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(new CompatibilitySnapshot("p603-timestamp-tombstone", "snapshot history", reference.Schema, reference.Rows, null), new CompatibilitySnapshot("p603-timestamp-tombstone", "snapshot history", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, $"{report.ToJson()} reference_schema={JsonSerializer.Serialize(reference.Schema)} candidate_schema={JsonSerializer.Serialize(candidate.Schema)} reference_rows={JsonSerializer.Serialize(reference.Rows)} candidate_rows={JsonSerializer.Serialize(candidate.Rows)}");
+            Assert.All(new[] { firstReference, secondReference }, command => Assert.Equal(0, command.ExitCode));
+
+            await File.WriteAllTextAsync(snapshot, "{% snapshot history %}\n{{ config(unique_key='id', strategy='timestamp', updated_at='missing_column', target_schema='snap', hard_deletes='new_record') }}\nselect id, updated_at from raw_orders\n{% endsnapshot %}\n");
+            var referenceFailure = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "snapshot", "dev", "reference-target-error", CancellationToken.None);
+            await Assert.ThrowsAnyAsync<Exception>(() => nativeAdapter.ApplySnapshotAsync("snap", "history", "SELECT id, missing_column FROM raw_orders", "id", "missing_column", SnapshotDeletePolicy.Tombstone, CancellationToken.None, SnapshotStrategy.Timestamp));
+            Assert.NotEqual(0, referenceFailure.ExitCode);
+            Assert.False(string.IsNullOrWhiteSpace($"{referenceFailure.StandardOutput}\n{referenceFailure.StandardError}".Trim()));
+        }
+        finally
+        {
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbFreshnessStatusesAndNullAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p605-freshness-{Guid.NewGuid():N}");
+        var referenceProject = Path.Combine(fixture, "reference");
+        var candidateProject = Path.Combine(fixture, "candidate");
+        var referenceDatabase = Path.Combine(referenceProject, "reference.duckdb");
+        var candidateDatabase = Path.Combine(candidateProject, "candidate.duckdb");
+        const string connectionVariable = "DATABUILDRA_P605_DUCKDB";
+        Directory.CreateDirectory(Path.Combine(referenceProject, "models"));
+        Directory.CreateDirectory(Path.Combine(candidateProject, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "dbt_project.yml"), "name: p605_reference\nprofile: p605_reference\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "profiles.yml"), $"p605_reference:\n  target: dev\n  outputs:\n    dev: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "models", "placeholder.sql"), "select 1 as id\n");
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "models", "schema.yml"), "version: 2\nsources:\n  - name: raw\n    schema: raw\n    config:\n      freshness:\n        warn_after: {count: 60, period: minute}\n        error_after: {count: 120, period: minute}\n      loaded_at_field: loaded_at\n    tables:\n      - name: orders\n");
+            await File.WriteAllTextAsync(Path.Combine(candidateProject, "databuildra.yml"), "name: p605_candidate\nconfig_version: 1\nprofile: warehouse\nsources:\n  raw:\n    schema: raw\n    tables: { orders: orders }\n    freshness:\n      orders: { loaded_at: loaded_at, warn_after_minutes: 60, error_after_minutes: 120 }\n");
+            await File.WriteAllTextAsync(Path.Combine(candidateProject, "profiles.yml"), $"warehouse:\n  target: dev\n  outputs:\n    dev: {{ adapter: duckdb, connection_string_env: {connectionVariable}, schema: raw, timeout_seconds: 60 }}\n");
+            await File.WriteAllTextAsync(Path.Combine(candidateProject, "models", "placeholder.sql"), "select 1 as id\n");
+
+            await CreateFreshnessSourceAsync(referenceDatabase, DateTimeOffset.UtcNow.AddMinutes(-5));
+            await CreateFreshnessSourceAsync(candidateDatabase, DateTimeOffset.UtcNow.AddMinutes(-5));
+            Environment.SetEnvironmentVariable(connectionVariable, $"Data Source={candidateDatabase}");
+            var freshReference = await RunDbtExitWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-fresh", ["freshness", "--resource-type", "source"], CancellationToken.None);
+            var freshCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
+            Assert.Equal("pass", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-fresh")));
+            Assert.True(freshReference.ExitCode == freshCandidate.ExitCode, $"dbt stdout={freshReference.StandardOutput} stderr={freshReference.StandardError}; candidate stdout={freshCandidate.StandardOutput} stderr={freshCandidate.StandardError}");
+            Assert.Equal("Fresh", ReadNativeFreshnessStatus(freshCandidate));
+
+            await ReplaceFreshnessSourceAsync(referenceDatabase, DateTimeOffset.UtcNow.AddMinutes(-90));
+            await ReplaceFreshnessSourceAsync(candidateDatabase, DateTimeOffset.UtcNow.AddMinutes(-90));
+            var warnReference = await RunDbtWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-warn", ["freshness", "--resource-type", "source"], CancellationToken.None);
+            var warnCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
+            Assert.Equal(0, warnReference.ExitCode);
+            Assert.Equal(0, warnCandidate.ExitCode);
+            Assert.Equal("warn", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-warn")));
+            Assert.Equal("Warn", ReadNativeFreshnessStatus(warnCandidate));
+
+            await ReplaceFreshnessSourceAsync(referenceDatabase, null);
+            await ReplaceFreshnessSourceAsync(candidateDatabase, null);
+            var nullReference = await RunDbtExitWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-null", ["freshness", "--resource-type", "source"], CancellationToken.None);
+            var nullCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
+            Assert.NotEqual(0, nullReference.ExitCode);
+            Assert.NotEqual(0, nullCandidate.ExitCode);
+            Assert.Equal("error", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-null")));
+            Assert.Equal("Error", ReadNativeFreshnessStatus(nullCandidate));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(connectionVariable, null);
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
     }
 
     [Fact]
@@ -164,6 +480,170 @@ public sealed class CompatibilityHarnessTests
         {
             if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
         }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbTableAndViewDataAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-table-view-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_table_view\nprofile: p5_table_view\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_table_view:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders_table.sql"), "{{ config(materialized='table') }}\nselect 1 as id, 10 as amount union all select 2 as id, 20 as amount\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders_view.sql"), "{{ config(materialized='view') }}\nselect 1 as id, 10 as amount union all select 2 as id, 20 as amount\n");
+
+            var referenceCommand = await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target", CancellationToken.None);
+            var nativeCommand = await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply");
+            foreach (var model in new[] { "orders_table", "orders_view" })
+            {
+                var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, $"SELECT id, amount FROM main.{model} ORDER BY id", CancellationToken.None);
+                var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, $"SELECT id, amount FROM analytics.{model} ORDER BY id", CancellationToken.None);
+                var report = CompatibilityComparer.Compare(
+                    new CompatibilitySnapshot($"table-view-{model}", "select id, amount from orders", reference.Schema, reference.Rows, null),
+                    new CompatibilitySnapshot($"table-view-{model}", "select id, amount from orders", candidate.Schema, candidate.Rows, null));
+                Assert.True(report.Equivalent, $"{model}: {report.ToJson()}");
+            }
+
+            Assert.Equal(0, referenceCommand.ExitCode);
+            Assert.Equal(0, nativeCommand.ExitCode);
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbFullRefreshDataAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-full-refresh-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_full_refresh\nprofile: p5_full_refresh\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_full_refresh:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "models", "orders.sql"), "{{ config(materialized='table') }}\nselect 1 as id, 10 as amount\n");
+
+            var referenceCommand = await RunDbtWithTargetAndArgsAsync(options.ExecutablePath, fixture, "reference", "reference-target", ["run", "--full-refresh"], CancellationToken.None);
+            var nativeCommand = await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply", "--full-refresh");
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("full-refresh", "select id, amount from orders", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("full-refresh", "select id, amount from orders", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.Equal(0, referenceCommand.ExitCode);
+            Assert.Equal(0, nativeCommand.ExitCode);
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbAppendDataAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-append-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_append\nprofile: p5_append\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_append:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            var model = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(model, "{{ config(materialized='incremental', incremental_strategy='append') }}\n{% if is_incremental() %}select 2 as id, 20 as amount{% else %}select 1 as id, 10 as amount{% endif %}\n");
+
+            var referenceCommands = new[]
+            {
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-1", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-2", CancellationToken.None)
+            };
+            var nativeCommands = new[]
+            {
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply"),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply")
+            };
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("append", "incremental-append", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("append", "incremental-append", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbUpsertMergeDataAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-upsert-merge-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_upsert_merge\nprofile: p5_upsert_merge\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_upsert_merge:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            var model = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(model, "{{ config(materialized='incremental', unique_key='id', incremental_strategy='merge') }}\n{% if is_incremental() %}select 1 as id, 11 as amount union all select 2 as id, 20 as amount{% else %}select 1 as id, 10 as amount{% endif %}\n");
+            var referenceCommands = new[]
+            {
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-1", CancellationToken.None),
+                await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-2", CancellationToken.None)
+            };
+            await File.WriteAllTextAsync(model, "{{ config(materialized='incremental', unique_key='id', incremental_strategy='upsert') }}\n{% if is_incremental() %}select 1 as id, 11 as amount union all select 2 as id, 20 as amount{% else %}select 1 as id, 10 as amount{% endif %}\n");
+            var nativeCommands = new[]
+            {
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply"),
+                await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply")
+            };
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("upsert-merge", "incremental-upsert-merge-observable", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("upsert-merge", "incremental-upsert-merge-observable", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+            Assert.All(referenceCommands.Concat(nativeCommands), command => Assert.Equal(0, command.ExitCode));
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
+    }
+
+    [Fact]
+    public async Task ConfiguredDbtReferenceMatchesNativeDuckDbRollbackAfterFailureAsync()
+    {
+        var options = RequireReferenceOptions();
+        var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p5-rollback-{Guid.NewGuid():N}");
+        var referenceDatabase = Path.Combine(fixture, "reference.duckdb");
+        var nativeDatabase = Path.Combine(fixture, "native.duckdb");
+        Directory.CreateDirectory(Path.Combine(fixture, "models"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture, "dbt_project.yml"), "name: p5_rollback\nprofile: p5_rollback\nmodel-paths: [models]\n");
+            await File.WriteAllTextAsync(Path.Combine(fixture, "profiles.yml"), $"p5_rollback:\n  target: native\n  outputs:\n    reference:\n      type: duckdb\n      path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: main\n      threads: 1\n    native:\n      type: duckdb\n      path: '{nativeDatabase.Replace("\\", "/", StringComparison.Ordinal)}'\n      schema: analytics\n      threads: 1\n");
+            var project = Path.Combine(fixture, "models", "orders.sql");
+            await File.WriteAllTextAsync(project, "{{ config(materialized='table') }}\nselect 1 as id, 10 as amount\n");
+            await RunDbtWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-initial", CancellationToken.None);
+            await RunDataBuildraCliAsync("run", "--project-dir", fixture, "--apply");
+            await File.WriteAllTextAsync(project, "{{ config(materialized='table') }}\nselect * from relation_that_does_not_exist\n");
+            var referenceFailure = await RunDbtExitWithTargetAsync(options.ExecutablePath, fixture, "run", "reference", "reference-target-failure", CancellationToken.None);
+            var nativeFailure = await RunDataBuildraExitAsync("run", "--project-dir", fixture, "--apply");
+            Assert.NotEqual(0, referenceFailure.ExitCode);
+            Assert.NotEqual(0, nativeFailure.ExitCode);
+            var reference = await ReferenceRunner.ReadDuckDbAsync(referenceDatabase, "SELECT id, amount FROM main.orders ORDER BY id", CancellationToken.None);
+            var candidate = await ReferenceRunner.ReadDuckDbAsync(nativeDatabase, "SELECT id, amount FROM analytics.orders ORDER BY id", CancellationToken.None);
+            var report = CompatibilityComparer.Compare(
+                new CompatibilitySnapshot("rollback", "table-after-failed-run", reference.Schema, reference.Rows, null),
+                new CompatibilitySnapshot("rollback", "table-after-failed-run", candidate.Schema, candidate.Rows, null));
+            Assert.True(report.Equivalent, report.ToJson());
+        }
+        finally { if (Directory.Exists(fixture)) Directory.Delete(fixture, true); }
     }
 
     [Fact]
@@ -656,11 +1136,119 @@ public sealed class CompatibilityHarnessTests
         return evidence;
     }
 
+    private static async Task<DifferentialCommandEvidence> RunDbtWithTargetAndArgsAsync(string executable, string fixture, string target, string targetPath, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--target"); start.ArgumentList.Add(target); start.ArgumentList.Add("--target-path"); start.ArgumentList.Add(targetPath); start.ArgumentList.Add("--no-send-anonymous-usage-stats"); start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
+        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken); var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        var evidence = new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
+        if (process.ExitCode != 0) throw new InvalidOperationException($"dbt {arguments[0]} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
+        return evidence;
+    }
+
+    private static async Task<DifferentialCommandEvidence> RunDbtExitWithTargetAsync(string executable, string fixture, string command, string target, string targetPath, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        start.ArgumentList.Add(command); start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--target"); start.ArgumentList.Add(target); start.ArgumentList.Add("--target-path"); start.ArgumentList.Add(targetPath); start.ArgumentList.Add("--no-send-anonymous-usage-stats"); start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
+        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken); var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        return new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
+    }
+
+    private static async Task<DifferentialCommandEvidence> RunDbtExitWithTargetAndArgsAsync(string executable, string fixture, string target, string targetPath, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        start.ArgumentList.Add("--project-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--profiles-dir"); start.ArgumentList.Add(fixture); start.ArgumentList.Add("--target"); start.ArgumentList.Add(target); start.ArgumentList.Add("--target-path"); start.ArgumentList.Add(targetPath); start.ArgumentList.Add("--no-send-anonymous-usage-stats"); start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
+        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken); var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        return new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
+    }
+
+    private static async Task<string> ReadDbtFreshnessStatusAsync(string targetPath)
+    {
+        var artifact = Path.Combine(targetPath, "sources.json");
+        if (!File.Exists(artifact)) artifact = Path.Combine(targetPath, "run_results.json");
+        if (!File.Exists(artifact))
+        {
+            var files = Directory.Exists(targetPath)
+                ? string.Join(";", Directory.EnumerateFiles(targetPath, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(targetPath, path)).OrderBy(path => path, StringComparer.Ordinal))
+                : "<target-path-missing>";
+            throw new FileNotFoundException($"dbt freshness artifact is absent; target files: {files}", artifact);
+        }
+        var text = await File.ReadAllTextAsync(artifact);
+        using var document = JsonDocument.Parse(text);
+        var results = document.RootElement.GetProperty("results");
+        if (results.GetArrayLength() == 0)
+        {
+            var manifestPath = Path.Combine(targetPath, "manifest.json");
+            var sources = "<manifest-missing>";
+            if (File.Exists(manifestPath))
+            {
+                using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath));
+                sources = manifest.RootElement.TryGetProperty("sources", out var sourceNodes)
+                    ? string.Join(",", sourceNodes.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal))
+                    : "<sources-property-missing>";
+            }
+            throw new InvalidOperationException($"dbt freshness artifact has no results; manifest sources: {sources}; artifact: {text}");
+        }
+        return results[0].GetProperty("status").GetString()!.ToLowerInvariant();
+    }
+
+    private static string ReadNativeFreshnessStatus(DifferentialCommandEvidence evidence)
+    {
+        using var document = JsonDocument.Parse(evidence.StandardOutput);
+        var source = document.RootElement.GetProperty("sources")[0];
+        var status = source.TryGetProperty("Status", out var namedStatus) ? namedStatus : source.GetProperty("status");
+        return status.ValueKind switch
+        {
+            JsonValueKind.String => status.GetString()!,
+            JsonValueKind.Number => ((FreshnessStatus)status.GetInt32()).ToString(),
+            _ => throw new InvalidOperationException($"Native freshness status is not text or enum value: {evidence.StandardOutput}")
+        };
+    }
+
     private static async Task CreateOrdersAsync(string databasePath)
     {
         var adapter = new DuckDbAdapter($"Data Source={databasePath}");
         await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
         await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand("CREATE TABLE orders (id integer); INSERT INTO orders VALUES (1), (2)", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
+    }
+
+    private static async Task CreateSnapshotSourceAsync(string databasePath, string timestamp, bool includeSecond)
+    {
+        var adapter = new DuckDbAdapter($"Data Source={databasePath}");
+        await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
+        var second = includeSecond ? ", (2, TIMESTAMPTZ '2026-12-24 10:00:00+00')" : string.Empty;
+        await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"CREATE TABLE raw_orders (id integer, updated_at TIMESTAMPTZ); INSERT INTO raw_orders VALUES (1, TIMESTAMPTZ '{timestamp}'){second}", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
+    }
+
+    private static async Task ReplaceSnapshotSourceAsync(string databasePath, string timestamp)
+    {
+        var adapter = new DuckDbAdapter($"Data Source={databasePath}");
+        await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
+        await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"DELETE FROM raw_orders; INSERT INTO raw_orders VALUES (1, TIMESTAMPTZ '{timestamp}')", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
+    }
+
+    private static async Task CreateFreshnessSourceAsync(string databasePath, DateTimeOffset? loadedAt)
+    {
+        var adapter = new DuckDbAdapter($"Data Source={databasePath}");
+        await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
+        var value = loadedAt is null ? "NULL" : $"TIMESTAMPTZ '{loadedAt.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss}+00'";
+        await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"CREATE SCHEMA raw; CREATE TABLE raw.orders (loaded_at TIMESTAMPTZ); INSERT INTO raw.orders VALUES ({value})", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
+    }
+
+    private static async Task ReplaceFreshnessSourceAsync(string databasePath, DateTimeOffset? loadedAt)
+    {
+        var adapter = new DuckDbAdapter($"Data Source={databasePath}");
+        await using var session = await adapter.OpenSessionAsync(CancellationToken.None);
+        var value = loadedAt is null ? "NULL" : $"TIMESTAMPTZ '{loadedAt.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss}+00'";
+        await session.ExecuteAsync(new DataBuildra.Adapters.Abstractions.AdapterCommand($"DELETE FROM raw.orders; INSERT INTO raw.orders VALUES ({value})", ImmutableArray<DataBuildra.Adapters.Abstractions.AdapterParameter>.Empty), CancellationToken.None);
     }
 
     private static async Task<DifferentialCommandEvidence> RunDataBuildraCliAsync(params string[] arguments)
@@ -675,6 +1263,23 @@ public sealed class CompatibilityHarnessTests
         if (process.ExitCode != 0) throw new InvalidOperationException($"DataBuildra CLI failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
         return evidence;
     }
+
+    private static async Task<DifferentialCommandEvidence> RunDataBuildraExitAsync(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "DataBuildra.Cli.dll"));
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start DataBuildra CLI.");
+        var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return new DifferentialCommandEvidence(arguments[0], process.ExitCode, await stdout, await stderr);
+    }
+
+    private static bool HasMissingRelationDiagnostic(string diagnostic) =>
+        diagnostic.Contains("p405_relation_that_does_not_exist", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("does not exist", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("not found", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("missing", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<ImmutableDictionary<string, string>> HashArtifactsAsync(string target)
     {

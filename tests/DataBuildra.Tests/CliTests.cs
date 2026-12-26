@@ -49,7 +49,7 @@ public sealed class CliTests
         try
         {
             var init = await RunAsync("init", project);
-            await File.WriteAllTextAsync(Path.Combine(project, "models", "staging", "example.sql"), "{% config(tags='finance') %}\nSELECT 1 AS id\n");
+            await File.WriteAllTextAsync(Path.Combine(project, "models", "staging", "example.sql"), "{{ config(tags='finance') }}\nSELECT 1 AS id\n");
             Directory.CreateDirectory(Path.Combine(project, "models", "marts"));
             await File.WriteAllTextAsync(Path.Combine(project, "models", "marts", "summary.sql"), "SELECT id FROM {{ ref('example') }}\n");
             var parse = await RunAsync("parse", "--project-dir", project, "--log-format", "json");

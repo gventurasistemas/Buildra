@@ -1,0 +1,4 @@
+name: p412
+config-version: 2
+profile: warehouse
+model-paths: [models]

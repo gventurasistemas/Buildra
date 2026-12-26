@@ -1,0 +1,13 @@
+name: p4116
+config_version: 1
+profile: warehouse
+sources:
+  raw:
+    schema: raw_freshness_pg
+    tables:
+      orders: orders
+    freshness:
+      orders:
+        loaded_at: loaded_at
+        warn_after_minutes: 60
+        error_after_minutes: 120

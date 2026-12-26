@@ -64,6 +64,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Force -Path results/reference,results/candidate | Out-Null
           Copy-Item tests/Fixtures/p41-11-dbt-postgres/* results/reference -Recurse -Force
           Copy-Item tests/Fixtures/p41-11-dbt-postgres/* results/candidate -Recurse -Force
@@ -99,8 +100,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           dbt seed --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-seed-reference --no-send-anonymous-usage-stats --log-level error
           dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-reference --no-send-anonymous-usage-stats --log-level error
+          dbt snapshot --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-snapshot-reference --no-send-anonymous-usage-stats --log-level error
+          @'
+          select 1 as id, TIMESTAMPTZ '2026-12-23 01:00:00+00' as updated_at
+          '@ | Set-Content results/reference/models/orders.sql
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --select orders --target-path results/reference/target-reference-second --no-send-anonymous-usage-stats --log-level error
+          dbt snapshot --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-snapshot-reference-second --no-send-anonymous-usage-stats --log-level error
           dbt test --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-test-reference --no-send-anonymous-usage-stats --log-level error
       - name: Snapshot PostgreSQL schema and rows
         shell: bash
@@ -108,12 +116,14 @@ jobs:
           set -euo pipefail
           schema="reference_pg"
           test -n "$schema"
-          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders), 'orders_labeled', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders_labeled'), 'orders_labeled_rows', (SELECT json_agg(json_build_object('id', id, 'state', state) ORDER BY id) FROM \"${schema}\".orders_labeled), 'orders_incremental', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders_incremental), 'parity_seed', (SELECT json_agg(json_build_object('id', id, 'label', label) ORDER BY id) FROM \"${schema}\".parity_seed));" > results/reference.json
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders), 'orders_snapshot', (SELECT json_agg(json_build_object('id', id, 'updated_at', updated_at, 'active', dbt_valid_to IS NULL) ORDER BY id, dbt_valid_from) FROM \"${schema}\".orders_snapshot), 'orders_labeled', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders_labeled'), 'orders_labeled_rows', (SELECT json_agg(json_build_object('id', id, 'state', state) ORDER BY id) FROM \"${schema}\".orders_labeled), 'orders_incremental', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders_incremental), 'parity_seed', (SELECT json_agg(json_build_object('id', id, 'label', label) ORDER BY id) FROM \"${schema}\".parity_seed));" > results/reference.json
         env:
           DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
       - name: Execute PostgreSQL candidate
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Force results/candidate/native-profiles | Out-Null
           @'
           warehouse:
@@ -125,25 +135,36 @@ jobs:
                 schema: candidate_pg
                 timeout_seconds: 60
           '@ | Set-Content results/candidate/native-profiles/profiles.yml
-          $env:DATABUILDRA_PG_CANDIDATE = 'postgresql://databuildra:databuildra-parity@localhost:5432/warehouse'
+          $env:DATABUILDRA_PG_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_pg'
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll seed --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --select seed:parity_seed --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate seed failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --select orders --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate first run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll snapshot --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate snapshot failed with exit code $LASTEXITCODE" }
+          @'
+          select 1 as id, TIMESTAMPTZ '2026-12-23 01:00:00+00' as updated_at
+          '@ | Set-Content results/candidate/models/orders.sql
           dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
-          psql 'postgresql://databuildra:databuildra-parity@localhost:5432/warehouse' -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS candidate_pg; CREATE TABLE IF NOT EXISTS candidate_pg.parity_seed (id integer, label text); TRUNCATE candidate_pg.parity_seed; INSERT INTO candidate_pg.parity_seed (id, label) VALUES (1, ''alpha''), (2, ''beta'');'
-          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate second run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll snapshot --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate second snapshot failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate test failed with exit code $LASTEXITCODE" }
       - name: Snapshot PostgreSQL candidate
         shell: bash
         run: |
           set -euo pipefail
           schema="candidate_pg"
           test -n "$schema"
-          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders), 'orders_labeled', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders_labeled'), 'orders_labeled_rows', (SELECT json_agg(json_build_object('id', id, 'state', state) ORDER BY id) FROM \"${schema}\".orders_labeled), 'orders_incremental', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders_incremental), 'parity_seed', (SELECT json_agg(json_build_object('id', id, 'label', label) ORDER BY id) FROM \"${schema}\".parity_seed));" > results/candidate.json
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders), 'orders_snapshot', (SELECT json_agg(json_build_object('id', id, 'updated_at', updated_at, 'active', valid_to_utc IS NULL) ORDER BY id, valid_from_utc) FROM \"${schema}\".orders_snapshot), 'orders_labeled', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders_labeled'), 'orders_labeled_rows', (SELECT json_agg(json_build_object('id', id, 'state', state) ORDER BY id) FROM \"${schema}\".orders_labeled), 'orders_incremental', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders_incremental), 'parity_seed', (SELECT json_agg(json_build_object('id', id, 'label', label) ORDER BY id) FROM \"${schema}\".parity_seed));" > results/candidate.json
         env:
           DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
       - name: Compare PostgreSQL differential results
         shell: pwsh
         run: |
-          ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-11-dbt-postgres -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/profiles.yml
+          $env:DATABUILDRA_PG_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_pg'
+          ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-11-dbt-postgres -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml
       - name: Report PostgreSQL differential status
         if: always()
         shell: pwsh
@@ -151,13 +172,599 @@ jobs:
           if (Test-Path results/postgresql/status.json) {
             $s = Get-Content results/postgresql/status.json -Raw | ConvertFrom-Json
             "adapter=$($s.adapter) status=$($s.status) reason=$($s.reason)"
-            "reference_exit=$($s.reference_exit) candidate_exit=$($s.candidate_exit) sql_equal=$($s.sql_equal) schema_equal=$($s.schema_equal) rows_equal=$($s.rows_equal)"
+            "reference_exit=$($s.reference_exit) candidate_exit=$($s.candidate_exit) sql_equal=$($s.sql_equal) schema_equal=$($s.schema_equal) rows_equal=$($s.rows_equal) snapshot_equal=$($s.snapshot_equal)"
             if (Test-Path results/postgresql/reference.log) { '--- reference.log (tail)'; Get-Content results/postgresql/reference.log -Tail 30 }
             if (Test-Path results/postgresql/candidate.log) { '--- candidate.log (tail)'; Get-Content results/postgresql/candidate.log -Tail 30 }
           } else { 'status.json missing' }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: parity-postgresql-results, path: results }
+
+  differential-postgresql-ref:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: warehouse
+          POSTGRES_USER: databuildra
+          POSTGRES_PASSWORD: databuildra-parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U databuildra -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.8.2 dbt-postgres==1.8.2 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL ref fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate | Out-Null
+          New-Item -ItemType Directory -Force -Path results/candidate/native-profiles | Out-Null
+          Copy-Item tests/Fixtures/p41-12-dbt-postgres-ref/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-12-dbt-postgres-ref/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_ref_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: candidate_ref_pg
+          '@ | Set-Content results/candidate/profiles.yml
+      - name: Execute PostgreSQL ref reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference ref run failed with exit code $LASTEXITCODE" }
+          dbt compile --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-compile --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference ref compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot PostgreSQL ref reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='reference_ref_pg' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"reference_ref_pg\".orders));" > results/reference.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Execute PostgreSQL ref candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force results/candidate/native-profiles | Out-Null
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: postgres
+                connection_string_env: DATABUILDRA_PG_REF_CANDIDATE
+                schema: candidate_ref_pg
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $env:DATABUILDRA_PG_REF_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_ref_pg'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate ref run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll compile --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate ref compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot PostgreSQL ref candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='candidate_ref_pg' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"candidate_ref_pg\".orders));" > results/candidate.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Compare PostgreSQL ref differential results
+        shell: pwsh
+        run: |
+          ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-12-dbt-postgres-ref -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql-ref -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml -RequireSnapshot:$false -ReferenceSchema reference_ref_pg -CandidateSchema candidate_ref_pg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-postgresql-ref-results, path: results }
+
+  differential-postgresql-not-null:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: warehouse
+          POSTGRES_USER: databuildra
+          POSTGRES_PASSWORD: databuildra-parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U databuildra -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.8.2 dbt-postgres==1.8.2 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL not-null fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate | Out-Null
+          Copy-Item tests/Fixtures/p41-13-dbt-postgres-not-null/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-13-dbt-postgres-not-null/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_not_null_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: candidate_not_null_pg
+                sslmode: disable
+          '@ | Set-Content results/candidate/profiles.yml
+      - name: Execute PostgreSQL not-null reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build DataBuildra.slnx -c Release --no-restore --warnaserror -p:NuGetAudit=false -m:1 | Out-Null
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-invalid --no-send-anonymous-usage-stats --log-level error
+          $ErrorActionPreference = 'Continue'
+          dbt test --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-test-invalid --no-send-anonymous-usage-stats --log-level error
+          $invalidExit = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          if ($invalidExit -eq 0) { throw 'Reference not_null test unexpectedly passed for NULL id.' }
+          @'
+          select 1 as id
+          '@ | Set-Content results/reference/models/orders.sql
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-repaired --no-send-anonymous-usage-stats --log-level error
+          dbt test --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-test-repaired --no-send-anonymous-usage-stats --log-level error
+          $repairedExit = $LASTEXITCODE
+          if ($repairedExit -ne 0) { throw "Reference repaired not_null test failed with exit code $repairedExit." }
+          [ordered]@{ invalid_test_exit = $invalidExit; repaired_test_exit = $repairedExit } | ConvertTo-Json | Set-Content results/reference/quality.json
+      - name: Execute PostgreSQL not-null candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force results/candidate/native-profiles | Out-Null
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: postgres
+                connection_string_env: DATABUILDRA_PG_NOT_NULL_CANDIDATE
+                schema: candidate_not_null_pg
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $env:DATABUILDRA_PG_NOT_NULL_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_not_null_pg'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "Candidate invalid run failed with exit code $LASTEXITCODE." }
+          $ErrorActionPreference = 'Continue'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          $invalidExit = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          if ($invalidExit -eq 0) { throw 'Candidate not_null test unexpectedly passed for NULL id.' }
+          @'
+          select 1 as id
+          '@ | Set-Content results/candidate/models/orders.sql
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "Candidate repaired run failed with exit code $LASTEXITCODE." }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll test --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          $repairedExit = $LASTEXITCODE
+          if ($repairedExit -ne 0) { throw "Candidate repaired not_null test failed with exit code $repairedExit." }
+          [ordered]@{ invalid_test_exit = $invalidExit; repaired_test_exit = $repairedExit } | ConvertTo-Json | Set-Content results/candidate/quality.json
+      - name: Snapshot PostgreSQL not-null final schema and rows
+        shell: bash
+        run: |
+          set -euo pipefail
+          for schema in reference_not_null_pg candidate_not_null_pg; do
+            psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${schema}' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id) ORDER BY id) FROM \"${schema}\".orders));" > "results/${schema}.json"
+          done
+          mv results/reference_not_null_pg.json results/reference.json
+          mv results/candidate_not_null_pg.json results/candidate.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Compare PostgreSQL not-null differential results
+        shell: pwsh
+        run: |
+          $referenceQuality = Get-Content results/reference/quality.json -Raw | ConvertFrom-Json
+          $candidateQuality = Get-Content results/candidate/quality.json -Raw | ConvertFrom-Json
+          if ($referenceQuality.invalid_test_exit -eq 0 -or $candidateQuality.invalid_test_exit -eq 0) { throw 'Both invalid not_null tests must fail.' }
+          if ($referenceQuality.repaired_test_exit -ne 0 -or $candidateQuality.repaired_test_exit -ne 0) { throw 'Both repaired not_null tests must pass.' }
+          [ordered]@{ reference_invalid_test_exit = $referenceQuality.invalid_test_exit; candidate_invalid_test_exit = $candidateQuality.invalid_test_exit; reference_repaired_test_exit = $referenceQuality.repaired_test_exit; candidate_repaired_test_exit = $candidateQuality.repaired_test_exit } | ConvertTo-Json | Set-Content results/quality.json
+          ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-13-dbt-postgres-not-null -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql-not-null -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml -RequireSnapshot:$false -ReferenceSchema reference_not_null_pg -CandidateSchema candidate_not_null_pg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-postgresql-not-null-results, path: results }
+
+  differential-postgresql-source:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: warehouse
+          POSTGRES_USER: databuildra
+          POSTGRES_PASSWORD: databuildra-parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U databuildra -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.8.2 dbt-postgres==1.8.2 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL source fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate | Out-Null
+          New-Item -ItemType Directory -Force -Path results/candidate/native-profiles | Out-Null
+          Copy-Item tests/Fixtures/p41-14-dbt-postgres-source/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-14-dbt-postgres-source/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_source_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: candidate_source_pg
+                sslmode: disable
+          '@ | Set-Content results/candidate/profiles.yml
+      - name: Create isolated PostgreSQL source tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA raw_source_pg; CREATE TABLE raw_source_pg.orders (id integer NOT NULL, amount integer NOT NULL); INSERT INTO raw_source_pg.orders VALUES (1, 10), (2, 20);'
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Execute PostgreSQL source reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference source run failed with exit code $LASTEXITCODE" }
+          dbt compile --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-compile --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference source compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot PostgreSQL source reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='reference_source_pg' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id, 'amount', amount) ORDER BY id) FROM \"reference_source_pg\".orders));" > results/reference.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Execute PostgreSQL source candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: postgres
+                connection_string_env: DATABUILDRA_PG_SOURCE_CANDIDATE
+                schema: candidate_source_pg
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $env:DATABUILDRA_PG_SOURCE_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_source_pg'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate source run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll compile --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate source compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot PostgreSQL source candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='candidate_source_pg' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id, 'amount', amount) ORDER BY id) FROM \"candidate_source_pg\".orders));" > results/candidate.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Compare PostgreSQL source differential results
+        shell: pwsh
+        run: |
+          ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-14-dbt-postgres-source -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql-source -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml -RequireSnapshot:$false -ReferenceSchema reference_source_pg -CandidateSchema candidate_source_pg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-postgresql-source-results, path: results }
+
+  differential-postgresql-table:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: warehouse
+          POSTGRES_USER: databuildra
+          POSTGRES_PASSWORD: databuildra-parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U databuildra -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.8.2 dbt-postgres==1.8.2 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL table fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate,results/candidate/native-profiles | Out-Null
+          Copy-Item tests/Fixtures/p41-15-dbt-postgres-table/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-15-dbt-postgres-table/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_table_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: candidate_table_pg
+                sslmode: disable
+          '@ | Set-Content results/candidate/profiles.yml
+      - name: Execute PostgreSQL table reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference table run failed with exit code $LASTEXITCODE" }
+          dbt compile --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-compile --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference table compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot PostgreSQL table reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='reference_table_pg' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id, 'amount', amount) ORDER BY id) FROM \"reference_table_pg\".orders));" > results/reference.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Execute PostgreSQL table candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: postgres
+                connection_string_env: DATABUILDRA_PG_TABLE_CANDIDATE
+                schema: candidate_table_pg
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $env:DATABUILDRA_PG_TABLE_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_table_pg'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate table run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll compile --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate table compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot PostgreSQL table candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -At -c "SELECT json_build_object('schema', (SELECT json_agg(json_build_object('name', column_name, 'type', data_type, 'nullable', is_nullable = 'YES') ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='candidate_table_pg' AND table_name='orders'), 'rows', (SELECT json_agg(json_build_object('id', id, 'amount', amount) ORDER BY id) FROM \"candidate_table_pg\".orders));" > results/candidate.json
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Compare PostgreSQL table differential results
+        shell: pwsh
+        run: |
+          ./scripts/run-adapter-differential.ps1 -Adapter postgres -Fixture tests/Fixtures/p41-15-dbt-postgres-table -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/postgresql-table -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml -RequireSnapshot:$false -ReferenceSchema reference_table_pg -CandidateSchema candidate_table_pg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-postgresql-table-results, path: results }
+
+  differential-postgresql-freshness:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: warehouse
+          POSTGRES_USER: databuildra
+          POSTGRES_PASSWORD: databuildra-parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U databuildra -d warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed PostgreSQL dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.8.2 dbt-postgres==1.8.2 psycopg2-binary==2.9.10
+      - name: Prepare PostgreSQL freshness fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate,results/candidate/native-profiles,results/postgresql-freshness | Out-Null
+          Copy-Item tests/Fixtures/p41-16-dbt-postgres-freshness/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-16-dbt-postgres-freshness/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: postgres
+                host: localhost
+                port: 5432
+                dbname: warehouse
+                user: databuildra
+                password: databuildra-parity
+                schema: reference_freshness_pg
+                sslmode: disable
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: postgres
+                connection_string_env: DATABUILDRA_PG_FRESHNESS_CANDIDATE
+                schema: candidate_freshness_pg
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+      - name: Create identical PostgreSQL freshness sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE SCHEMA reference_freshness_pg; CREATE SCHEMA candidate_freshness_pg; CREATE TABLE reference_freshness_pg.orders (id integer NOT NULL, loaded_at timestamptz NOT NULL); CREATE TABLE candidate_freshness_pg.orders (id integer NOT NULL, loaded_at timestamptz NOT NULL); INSERT INTO reference_freshness_pg.orders VALUES (1, NOW() - INTERVAL '5 minutes'); INSERT INTO candidate_freshness_pg.orders SELECT * FROM reference_freshness_pg.orders;"
+        env:
+          DATABASE_URL: postgresql://databuildra:databuildra-parity@localhost:5432/warehouse
+      - name: Execute PostgreSQL freshness reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          (Get-Content results/reference/models/schema.yml -Raw).Replace('raw_freshness_pg','reference_freshness_pg') | Set-Content results/reference/models/schema.yml
+          dbt source freshness --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference freshness failed with exit code $LASTEXITCODE" }
+      - name: Execute PostgreSQL freshness candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          (Get-Content results/candidate/databuildra.yml -Raw).Replace('raw_freshness_pg','candidate_freshness_pg') | Set-Content results/candidate/databuildra.yml
+          $env:DATABUILDRA_PG_FRESHNESS_CANDIDATE = 'Host=localhost;Port=5432;Database=warehouse;Username=databuildra;Password=databuildra-parity;Search Path=candidate_freshness_pg'
+          $candidateLog = 'results/postgresql-freshness/candidate.log'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll freshness --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json *> $candidateLog
+          if ($LASTEXITCODE -ne 0) { throw "candidate freshness failed with exit code $LASTEXITCODE" }
+      - name: Compare PostgreSQL freshness results
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $statusPath = 'results/postgresql-freshness/status.json'
+          $result = [ordered]@{ adapter='postgres'; status='failed'; reference_exit=0; candidate_exit=0; reference_status=$null; candidate_status=$null; reference_loaded_at=$null; candidate_loaded_at=$null; status_equal=$false; loaded_at_equal=$false; artifacts=@(); reason=$null }
+          try {
+            $referencePath = Get-ChildItem results/reference -Filter sources.json -File -Recurse | Select-Object -First 1
+            if ($null -eq $referencePath) { throw 'Reference freshness artifact sources.json is missing.' }
+            $reference = Get-Content $referencePath.FullName -Raw | ConvertFrom-Json
+            $candidateLine = Get-Content results/postgresql-freshness/candidate.log | Where-Object { $_ -match '^\{"status"' } | Select-Object -Last 1
+            if ([string]::IsNullOrWhiteSpace($candidateLine)) { throw 'Candidate freshness JSON is missing.' }
+            $candidate = $candidateLine | ConvertFrom-Json
+            $referenceResult = @($reference.results)[0]
+            $candidateResult = @($candidate.sources)[0]
+            $result.reference_status = [string]$referenceResult.status
+            $candidateStatus = [string]$candidateResult.Status
+            if ($candidateStatus -eq '0') { $candidateStatus = 'Fresh' }
+            $result.candidate_status = $candidateStatus
+            $result.reference_loaded_at = ([DateTimeOffset]$referenceResult.max_loaded_at).ToUniversalTime().ToString('o')
+            $result.candidate_loaded_at = ([DateTimeOffset]$candidateResult.LoadedAtUtc).ToUniversalTime().ToString('o')
+            $result.status_equal = ($result.reference_status -eq 'pass' -and $result.candidate_status -eq 'Fresh')
+            $result.loaded_at_equal = ($result.reference_loaded_at -eq $result.candidate_loaded_at)
+            $result.artifacts = @("reference/$($referencePath.FullName.Substring((Resolve-Path results/reference).Path.Length + 1).Replace('\\','/'))", 'candidate/freshness.log')
+            if (-not $result.status_equal -or -not $result.loaded_at_equal) { throw 'Freshness status or loaded_at diverged.' }
+            $result.status = 'passed'
+          } catch { $result.reason = $_.Exception.Message }
+          $result | ConvertTo-Json -Depth 6 | Set-Content $statusPath
+          if ($result.status -ne 'passed') { throw $result.reason }
+      - name: Hash PostgreSQL freshness evidence
+        if: always()
+        shell: bash
+        run: |
+          if [ -f results/postgresql-freshness/status.json ]; then sha256sum results/postgresql-freshness/status.json > results/postgresql-freshness/digest.txt; else echo 'status.json missing' > results/postgresql-freshness/digest.txt; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-postgresql-freshness-results, path: results }
 
   differential-sqlserver:
     runs-on: ubuntu-latest
@@ -234,7 +841,22 @@ jobs:
           docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id FROM dbo.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" > results/reference.json
       - name: Execute SQL Server candidate
         shell: pwsh
-        run: dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --apply --log-format json
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force results/candidate/native-profiles | Out-Null
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: sqlserver
+                connection_string_env: DATABUILDRA_SQLSERVER_CANDIDATE
+                schema: dbo
+                timeout_seconds: 60
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          $env:DATABUILDRA_SQLSERVER_CANDIDATE = 'Server=localhost,1433;Database=master;User Id=sa;Password=DataBuildra_CI_SqlServer_2026!;TrustServerCertificate=True'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --apply --log-format json
+          if ($LASTEXITCODE -ne 0) { throw "candidate run failed with exit code $LASTEXITCODE" }
       - name: Snapshot SQL Server candidate
         shell: bash
         run: |
@@ -245,7 +867,8 @@ jobs:
       - name: Compare SQL Server differential results
         shell: pwsh
         run: |
-          ./scripts/run-adapter-differential.ps1 -Adapter sqlserver -Fixture tests/Fixtures/p41-11-dbt-sqlserver -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/sqlserver -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/profiles.yml
+          $env:DATABUILDRA_SQLSERVER_CANDIDATE = 'Server=localhost,1433;Database=master;User Id=sa;Password=DataBuildra_CI_SqlServer_2026!;TrustServerCertificate=True'
+          ./scripts/run-adapter-differential.ps1 -Adapter sqlserver -Fixture tests/Fixtures/p41-11-dbt-sqlserver -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/sqlserver -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml
       - name: Report SQL Server differential status
         if: always()
         shell: pwsh
@@ -260,3 +883,126 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: parity-sqlserver-results, path: results }
+
+  differential-sqlserver-table:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: DataBuildra_CI_SqlServer_2026!
+        ports: ['1433:1433']
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -C -Q 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Build candidate CLI
+        run: dotnet build DataBuildra.slnx -c Release --warnaserror -p:NuGetAudit=false -m:1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install fixed SQL Server dbt reference
+        run: python -m pip install --disable-pip-version-check dbt-core==1.12.3 dbt-sqlserver==1.12.3 mssql-python==1.20.0
+      - name: Prepare SQL Server table fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path results/reference,results/candidate,results/candidate/native-profiles,results/sqlserver-table | Out-Null
+          Copy-Item tests/Fixtures/p41-17-dbt-sqlserver-table/* results/reference -Recurse -Force
+          Copy-Item tests/Fixtures/p41-17-dbt-sqlserver-table/* results/candidate -Recurse -Force
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: sqlserver
+                server: localhost
+                port: 1433
+                database: master
+                schema: reference_table_ss
+                user: sa
+                password: DataBuildra_CI_SqlServer_2026!
+                backend: mssql-python
+                encrypt: true
+                trust_cert: true
+          '@ | Set-Content results/reference/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                adapter: sqlserver
+                connection_string_env: DATABUILDRA_SQLSERVER_TABLE_CANDIDATE
+                schema: candidate_table_ss
+                timeout_seconds: 60
+                local_development: true
+                trust_cert: true
+          '@ | Set-Content results/candidate/native-profiles/profiles.yml
+          @'
+          warehouse:
+            target: dev
+            outputs:
+              dev:
+                type: sqlserver
+                server: localhost
+                port: 1433
+                database: master
+                schema: candidate_table_ss
+                user: sa
+                password: DataBuildra_CI_SqlServer_2026!
+                backend: mssql-python
+                encrypt: true
+                trust_cert: true
+                trust_server_certificate: true
+          '@ | Set-Content results/candidate/profiles.yml
+          $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
+          if ([string]::IsNullOrWhiteSpace($containerId)) { throw 'SQL Server container was not found.' }
+          docker exec $containerId /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -Q 'IF SCHEMA_ID(''reference_table_ss'') IS NULL EXEC(''CREATE SCHEMA reference_table_ss''); IF SCHEMA_ID(''candidate_table_ss'') IS NULL EXEC(''CREATE SCHEMA candidate_table_ss'');'
+          if ($LASTEXITCODE -ne 0) { throw 'SQL Server schema preparation failed.' }
+      - name: Execute SQL Server table reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dbt run --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference table run failed with exit code $LASTEXITCODE" }
+          dbt compile --project-dir results/reference --profiles-dir results/reference --target dev --target-path results/reference/target-compile --no-send-anonymous-usage-stats --log-level error
+          if ($LASTEXITCODE -ne 0) { throw "reference table compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot SQL Server table reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
+          docker exec $containerId /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='reference_table_ss' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id, amount FROM reference_table_ss.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" | Set-Content results/reference.json
+          if ($LASTEXITCODE -ne 0) { throw 'reference table snapshot failed.' }
+      - name: Execute SQL Server table candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:DATABUILDRA_SQLSERVER_TABLE_CANDIDATE = 'Server=localhost,1433;Database=master;User ID=sa;Password=DataBuildra_CI_SqlServer_2026!;Encrypt=False;TrustServerCertificate=True'
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll run --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --apply --log-format json *> results/sqlserver-table/candidate.log
+          if ($LASTEXITCODE -ne 0) { throw "candidate table run failed with exit code $LASTEXITCODE" }
+          dotnet src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll compile --project-dir results/candidate --profiles-dir results/candidate/native-profiles --target dev --log-format json *> results/sqlserver-table/compile.log
+          if ($LASTEXITCODE -ne 0) { throw "candidate table compile failed with exit code $LASTEXITCODE" }
+      - name: Snapshot SQL Server table candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $containerId = (docker ps -q --filter name=sqlserver | Select-Object -First 1)
+          docker exec $containerId /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'DataBuildra_CI_SqlServer_2026!' -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT (SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CAST(CASE WHEN IS_NULLABLE='YES' THEN 1 ELSE 0 END AS bit) AS [nullable] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='candidate_table_ss' AND TABLE_NAME='orders' ORDER BY ORDINAL_POSITION FOR JSON PATH) AS [schema], (SELECT id, amount FROM candidate_table_ss.orders ORDER BY id FOR JSON PATH) AS [rows] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;" | Set-Content results/candidate.json
+          if ($LASTEXITCODE -ne 0) { throw 'candidate table snapshot failed.' }
+      - name: Compare SQL Server table results
+        shell: pwsh
+        run: |
+          ./scripts/run-adapter-differential.ps1 -Adapter sqlserver -Fixture tests/Fixtures/p41-17-dbt-sqlserver-table -DbtExecutable (Get-Command dbt).Source -DataBuildraCli (Resolve-Path src/DataBuildra.Cli/bin/Release/net10.0/DataBuildra.Cli.dll) -OutputDirectory results/sqlserver-table -ReferenceSnapshot results/reference.json -CandidateSnapshot results/candidate.json -ReferenceProfiles results/reference/profiles.yml -CandidateProfiles results/candidate/native-profiles/profiles.yml -CandidateProjectProfiles results/candidate/profiles.yml -RequireSnapshot:$false -ReferenceSchema reference_table_ss -CandidateSchema candidate_table_ss
+      - name: Hash SQL Server table evidence
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path results/sqlserver-table/status.json) { Get-FileHash results/sqlserver-table/status.json -Algorithm SHA256 | ForEach-Object Hash | Set-Content results/sqlserver-table/digest.txt } else { 'status.json missing' | Set-Content results/sqlserver-table/digest.txt }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: parity-sqlserver-table-results, path: results }

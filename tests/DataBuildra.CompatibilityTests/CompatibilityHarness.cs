@@ -50,12 +50,16 @@ public static class DifferentialHarness
         ArgumentNullException.ThrowIfNull(candidate);
         var comparison = CompatibilityComparer.Compare(reference.Snapshot, candidate.Snapshot);
         var differences = comparison.Differences.ToBuilder();
+        if (reference.Commands.IsEmpty || candidate.Commands.IsEmpty)
+            differences.Add(new CompatibilityDifference("commands", "Required command evidence is missing."));
         AddCommandFailures("reference", reference.Commands, differences);
         AddCommandFailures("databuildra", candidate.Commands, differences);
         if (!reference.Dag.OrderBy(edge => edge, StringComparer.Ordinal).SequenceEqual(candidate.Dag.OrderBy(edge => edge, StringComparer.Ordinal)))
             differences.Add(new CompatibilityDifference("dag", "Dependency edges differ."));
         if (!reference.Artifacts.Keys.OrderBy(key => key, StringComparer.Ordinal).SequenceEqual(candidate.Artifacts.Keys.OrderBy(key => key, StringComparer.Ordinal)))
             differences.Add(new CompatibilityDifference("artifacts", "Artifact sets differ."));
+        else if (reference.Artifacts.IsEmpty || candidate.Artifacts.IsEmpty)
+            differences.Add(new CompatibilityDifference("artifacts", "Required differential artifacts are missing."));
         var allDifferences = differences.ToImmutable();
         return new DifferentialHarnessReport(reference.Snapshot.Scenario,
             allDifferences.IsEmpty ? DifferentialResultStatus.Passed : DifferentialResultStatus.Failed,
@@ -215,13 +219,21 @@ public sealed class ReferenceRunner(ReferenceRunnerOptions? options) : ICompatib
         start.ArgumentList.Add("--no-send-anonymous-usage-stats");
         start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("error");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the configured dbt reference executable.");
-        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        var evidence = new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
-        return evidence;
+        try
+        {
+            var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+            await process.WaitForExitAsync(cancellationToken);
+            var evidence = new DifferentialCommandEvidence(command, process.ExitCode, await stdout, await stderr);
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"dbt {command} failed with exit code {process.ExitCode}: {evidence.StandardError}\n{evidence.StandardOutput}");
+            return evidence;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            throw;
+        }
     }
 
     private static async Task<ImmutableDictionary<string, string>> HashArtifactsAsync(string targetPath, CancellationToken cancellationToken)

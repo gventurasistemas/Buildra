@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw_freshness_pg
+    freshness:
+      warn_after: {count: 60, period: minute}
+      error_after: {count: 120, period: minute}
+    loaded_at_field: loaded_at
+    tables:
+      - name: orders

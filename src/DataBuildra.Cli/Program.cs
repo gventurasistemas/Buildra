@@ -206,6 +206,7 @@ catch (OperationCanceledException) { Console.Error.WriteLine("Cancelled. Inspect
 catch (CliArgumentException e) { Console.Error.WriteLine(e.Message); return 2; }
 catch (BuildException e) { Console.Error.WriteLine(e.Message); return 2; }
 catch (FileNotFoundException e) { Console.Error.WriteLine($"Required runtime file was not found: {Path.GetFileName(e.FileName)}."); return 1; }
+catch (Npgsql.PostgresException e) { Console.Error.WriteLine($"PostgreSQL error SQLSTATE {e.SqlState}: {e.MessageText}"); return 1; }
 catch (Exception e) { Console.Error.WriteLine($"Unexpected error: {e.GetType().Name}. Details suppressed to avoid leaking credentials."); return 1; }
 
 static void Write(CliOptions options, object value) => Console.WriteLine(JsonSerializer.Serialize(value));
