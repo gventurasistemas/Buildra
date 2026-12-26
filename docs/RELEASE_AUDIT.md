@@ -93,8 +93,9 @@ The remote package digest was
 both installation records.
 
 Final decisions are intentionally separate: historical **GO technical P41.39**
-is preserved; **NO-GO for global parity** remains because the 34-row matrix has
-partial, not-tested, unsupported, native-only and historical-failed rows; and
-**NO-GO for public release** remains because legal/brand human approval is
-missing and publication, tags and releases are not authorized. No publication
-was performed.
+is preserved; **NO-GO for global parity** remains because the 39-row canonical
+matrix is limited to its exact fixtures and retains one `not-tested` release
+gate, one unsupported contract, one native-only contract and one historical
+failed run; and **NO-GO for public release** remains because legal/brand human
+approval is missing and publication, tags and releases are not authorized. No
+publication was performed.
