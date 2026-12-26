@@ -128,3 +128,19 @@ freshness comparável.
 
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
+
+### Atualização P4.04 — rejeição bilateral de statement config (26/12/2026)
+
+O parser do DataBuildra foi alinhado para rejeitar `{% config(...) %}` e as
+fixtures internas passaram a usar a expressão dbt válida `{{ config(...) }}`.
+No [Run #51957997525](https://github.com/gventurasistemas/Buildra/actions/runs/51957997525),
+commit `2231ade`, os 10 jobs passaram; o TRX DuckDB teve 37/37 testes
+executados e aprovados, um ignorado. A fixture
+`InlineConfigStatementIsRejectedByBothEnginesAsync` executou dbt OSS 2.0.11 e
+DataBuildra e confirmou exit code não zero nos dois motores, com o marcador
+`config` no diagnóstico do candidato.
+
+P4.04 é `passed` somente para a rejeição da statement inválida. O denominador
+atual é 28 `passed`, 3 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
+falha histórica. A decisão permanece **NO-GO para paridade global** e
+**NO-GO para release público**; o **GO técnico P41.39** é histórico e separado.

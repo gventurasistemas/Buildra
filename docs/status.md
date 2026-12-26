@@ -3154,6 +3154,32 @@ de marca deve registrar as consultas, a avaliação das classes Nice 9 e 42 e a
 aprovação explícita em `docs/legal/name-search.md`. Até essa decisão humana,
 não há autorização para tag, pacote público, release ou mudança de branding.
 
+### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
+
+O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo
+`{{ config(...) }}` como a forma dbt válida. As fixtures internas foram
+migradas para a expressão e a fixture diferencial passou a exigir rejeição nos
+dois motores.
+
+No [Run #51957997525](https://github.com/gventurasistemas/Buildra/actions/runs/51957997525),
+commit `2231ade`, os 10 jobs passaram. O TRX DuckDB registrou 37/37 testes
+executados e aprovados, um ignorado; a fixture
+`InlineConfigStatementIsRejectedByBothEnginesAsync` verificou exit code não
+zero em dbt OSS 2.0.11 e DataBuildra, e diagnóstico contendo `config` no
+candidato. O artefato `parity-duckdb-results` tem digest
+`sha256:977a1fb0e51cf1c69b6471dcbe056b04847af041211dc4d837762fed7b55e59c`.
+
+Estado: **P4.04 passed** exclusivamente para a rejeição da statement inválida.
+O denominador atual é 34 linhas: 28 `passed`, 3 `not-tested`, 1 `unsupported`,
+1 `native-only` e 1 falha histórica.
+
+Próxima etapa: P6.05 permanece bloqueada até que a referência dbt produza
+`sources.json` para a fixture fresh/warn/nulo; não reabrir P4.04 sem nova
+divergência observável.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
