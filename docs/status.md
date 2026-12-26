@@ -3142,6 +3142,18 @@ Essa reconciliação remove apenas esse achado documental. A aprovação humana
 jurídica/marca, os bloqueios de paridade e a proibição de publicação continuam
 inalterados.
 
+### Gate jurídico e de marca — bloqueio externo confirmado (24/12/2026)
+
+Foram revisados `docs/MASTER.md`, `docs/legal/name-search.md` e a auditoria de
+release. O gate de nome permanece fechado: não há busca direta datada em INPI,
+WIPO, USPTO, EUIPO/TMview, GitHub, NuGet, domínios ou Registro.br, nem aprovação
+humana para nome, notices, identidade de pacote e destino de publicação.
+
+Ação externa/responsável: a pessoa ou equipe autorizada para revisão jurídica e
+de marca deve registrar as consultas, a avaliação das classes Nice 9 e 42 e a
+aprovação explícita em `docs/legal/name-search.md`. Até essa decisão humana,
+não há autorização para tag, pacote público, release ou mudança de branding.
+
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
 
