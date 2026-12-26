@@ -1,0 +1,7 @@
+name: p415
+config-version: 2
+profile: warehouse
+model-paths: [models]
+models:
+  p415:
+    +materialized: table

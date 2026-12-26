@@ -2,8 +2,10 @@
 
 ## Evidências locais
 
-- Dependências são centralizadas em `Directory.Packages.props`; 30 projetos
-  possuem `packages.lock.json` gerado por `RestorePackagesWithLockFile=true`.
+- Dependências NuGet são centralizadas em `Directory.Packages.props`; 29
+  projetos possuem `packages.lock.json` gerado por `RestorePackagesWithLockFile=true`.
+  O front-end `DataBuildra.Web` possui adicionalmente um `package-lock.json`;
+  são 30 lockfiles de dependência no total, em dois ecossistemas distintos.
   `dotnet restore DataBuildra.slnx -p:RestoreLockedMode=true
   --ignore-failed-sources` passou.
 - `dotnet list DataBuildra.slnx package --include-transitive --vulnerable

@@ -51,7 +51,7 @@ public sealed class DbtJinjaRendererTests
     {
         var lower = new DbtJinjaConfigLayer(Materialization.Table, Schema: "warehouse", Alias: "default_name", Enabled: true, Tags: ["base"]);
         var context = Context(DbtJinjaPhase.Compile, layers: [lower]);
-        var result = await DbtJinjaRenderer.RenderAsync("{% config(materialized='incremental', schema='mart', alias='orders_current', incremental_strategy='upsert', unique_key='id', enabled=false, tags='finance', on_schema_change='sync_all_columns') %}select 1", "model.sql", context);
+        var result = await DbtJinjaRenderer.RenderAsync("{{ config(materialized='incremental', schema='mart', alias='orders_current', incremental_strategy='upsert', unique_key='id', enabled=false, tags='finance', on_schema_change='sync_all_columns') }}select 1", "model.sql", context);
 
         Assert.True(result.Render.Success);
         var configuration = Assert.IsType<DbtJinjaResolvedConfig>(result.Configuration);
@@ -78,7 +78,7 @@ public sealed class DbtJinjaRendererTests
     [Fact]
     public async Task RejectsUnknownInlineConfigurationKeysAsync()
     {
-        var result = await DbtJinjaRenderer.RenderAsync("{% config(unsupported='value') %}select 1", "model.sql", Context(DbtJinjaPhase.Compile));
+        var result = await DbtJinjaRenderer.RenderAsync("{{ config(unsupported='value') }}select 1", "model.sql", Context(DbtJinjaPhase.Compile));
 
         Assert.False(result.Render.Success);
         Assert.Contains(result.Render.Diagnostics, diagnostic => diagnostic.Message.Contains("Unsupported config", StringComparison.Ordinal));
@@ -103,7 +103,7 @@ public sealed class DbtJinjaRendererTests
     {
         var baseModel = new Model("base", "models/base.sql", new Relation("analytics", "base"), Materialization.View, "select 1 as id", []);
         var consumer = new Model("consumer", "models/consumer.sql", new Relation("analytics", "consumer"), Materialization.View,
-            "{% config(alias='consumer_current') %}select '{{ this }}' as self_relation from {{ ref('base') }}", []);
+            "{{ config(alias='consumer_current') }}select '{{ this }}' as self_relation from {{ ref('base') }}", []);
         var project = new Project("demo", ".", "dev", [baseModel, consumer], new Dictionary<string, Relation>());
         var options = new DbtJinjaCompilationOptions(modelConfigurationLayers: new Dictionary<string, IReadOnlyList<DbtJinjaConfigLayer>>
         {

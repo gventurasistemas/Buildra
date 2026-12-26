@@ -285,3 +285,235 @@ O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080
 ### Evidência adicional — Run #74
 
 O [Run #74](https://github.com/gventurasistemas/Buildra/actions/runs/51326525542) passou nos quatro jobs sobre `c72d723` e publicou os três artefatos. A fixture de seed PostgreSQL foi executada bilateralmente e passou. PostgreSQL ainda permanece parcial nas áreas não cobertas por fixtures específicas; não há promoção automática para GO de paridade.
+
+### Prompt 1 diagnostic update — PostgreSQL snapshot (23/12/2026)
+
+The latest remote Run #90 failed in `Execute PostgreSQL candidate`; its
+published PostgreSQL artifact was not treated as evidence because anonymous
+artifact download returned 401 and job-log download returned 403. A local
+PostgreSQL 17.12 disposable reproduction proved that the imported snapshot
+SQL retained `{{  }}` after `config(...)` removal, producing a syntax error
+near `{` (SQLSTATE class 42601). The importer and regression tests now remove
+the complete config block. The PostgreSQL fixture and comparator now require
+and compare a two-load snapshot history using key, change value and active
+state. This is local candidate evidence only: the fixed dbt reference could
+not be installed under the available Python 3.14, and no remote rerun has
+occurred. Therefore the PostgreSQL snapshot differential cell remains
+unaccepted for the remote gate; no native result is converted into
+differential evidence. The later local bilateral replay below supersedes the
+earlier local `not-tested` description only for the observed scenario.
+
+The comparator also has a verified negative path: when either required
+snapshot is absent it exits with code 2 and writes `status=not-tested` before
+running either engine. This prevents an uploaded or partial artifact from
+being promoted to `passed`. The remote PostgreSQL snapshot cell remains
+unaccepted until the fixed dbt reference and the remote bilateral gate execute
+on the corrected branch.
+
+### Local bilateral replay after Prompt 1 fix
+
+The corrected fixture was executed against PostgreSQL 17.12 with dbt Core
+1.8.2/dbt-postgres 1.8.2 and DataBuildra in isolated `reference_pg` and
+`candidate_pg` schemas. Both engines returned exit code 0 for seed, run,
+snapshot and test on the first load. After changing `orders.updated_at`, both
+selected only `orders` for the second run and returned exit code 0 for the
+second run, snapshot and test. Normalized comparisons passed for schema,
+rows, snapshot active/history, labeled model, incremental model and seed. The
+local reference and candidate snapshots share SHA-256
+`22CF3F4438A8573494C252090783FA7E53A2353299D5CC6E1A51C7F7A535BB90`.
+
+This is `partial` local bilateral evidence only. It remains unaccepted as a
+remote gate result until the workflow runs on the corrected branch with
+structured status and retained artifacts. No native result is counted as
+differential evidence.
+
+### Prompt 1 — remote bilateral gate on corrected branch
+
+The corrected branch commit `19110c1fc35ee933d6ae95cf5ef7b6124e5923fc` was
+validated by [Parity differential Run #91](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126),
+which passed `unit`, DuckDB, PostgreSQL and SQL Server. The PostgreSQL job
+comparison step reported `status=passed`, `reference_exit=0`,
+`candidate_exit=0`, `sql_equal=true`, `schema_equal=true`, `rows_equal=true`,
+`snapshot_equal=true` and `reason=null`. The [job log](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126/job/159046500399)
+shows the reference and candidate commands completed before comparison.
+
+The PostgreSQL snapshot cell is therefore accepted for this fixture and this
+commit. The run's retained artifact digests were PostgreSQL
+`sha256:103acd26820271318e6dd99805a0fd1fa6124bfc28cfb627a5873ada0bab9a93`,
+DuckDB `sha256:4f3930df9c3ded729d6f86bc735254c37c7c9d63a1703492e87cb5c1deac52de`
+and SQL Server
+`sha256:38328f3501c6cec341c0aba0ed0009160b2414e26509b9a134c4e140747bc110`.
+This result is not a global parity or public-release decision; native-only
+rows and unrelated historical cells remain classified independently.
+
+## Prompt 2 — reconciled parity inventory (23/12/2026)
+
+This is the canonical inventory for the current demand. It reconciles the
+P4–P8 specifications, Prompt 10, the release audit and the verified run
+history. A `passed` row is only the exact fixture/scenario named in that row;
+it does not promote a broader feature family. `native` rows are deliberately
+not differential evidence. The inventory has 39 rows: 35 passed, 1 not-tested,
+1 unsupported, 1 native-only and 1 historical failed run. The only remaining
+`not-tested` row is `RELEASE`; it is a public-release authorization gate, not
+unexecuted bilateral parity evidence.
+
+| ID | Reference/version | Adapter | Scenario and scope | Fixture/commands | Run, commit, artifact/digest | Classification | Gap or gate effect |
+|---|---|---|---|---|---|---|---|
+| P4.01 | dbt OSS 2.0.11 | DuckDB | `ref`, source, two-model DAG, SQL, schema, rows, tests and input hashes | `ImportedDbtProjectRunsThroughBothClisWithEquivalentDagSqlDataAndTestsAsync`; parse/compile/run/test | Run [#197](https://github.com/gventurasistemas/Buildra/actions/runs/51200635050), `337e804`; digest not recorded in current audit | passed | Exact fixture only; no general selector/import claim. |
+| P4.02 | dbt OSS 2.0.11 | DuckDB | project path, alias, schema, `this`, local macro/var, SQL/schema/rows/hashes | `ImportedDbtProjectResolvesProjectPathAndInlineRelationsEquivalentlyAsync` | Runs [#198](https://github.com/gventurasistemas/Buildra/actions/runs/51203500195)/[#199](https://github.com/gventurasistemas/Buildra/actions/runs/51203677762), `b45cab5`/`0e14736`; digest not recorded | passed | Fixture scope only. |
+| P4.03 | dbt OSS 2.0.11 | DuckDB | `trim`, `lower`, `upper`, range and join filter semantics | `ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync`; dbt and DataBuildra ran against separate DuckDB files; normalized SQL, schema, rows, exit codes and artifact presence compared | Run [#51602864588](https://github.com/gventurasistemas/Buildra/actions/runs/51602864588), `656dc09`; artifact `parity-duckdb-results`, `sha256:cee61a957dd9d43b413a0a888830892e405a269b64b7033e7d70e033bfe0ea87`; TRX 33/33 passed | passed | Exact fixture only; `map`, `select`, `reject` and other filters remain outside this claim. |
+| P4.04 | dbt OSS 2.0.11 | DuckDB | rejection of inline statement `{% config %}` | `InlineConfigStatementIsRejectedByBothEnginesAsync`; dbt `compile` and DataBuildra `compile` against isolated DuckDB profiles | Run [#51957997525](https://github.com/gventurasistemas/Buildra/actions/runs/51957997525), `2231ade`; artifact `parity-duckdb-results`, `sha256:977a1fb0e51cf1c69b6471dcbe056b04847af041211dc4d837762fed7b55e59c`; TRX 37/37 passed, 1 skipped | passed | Exact negative fixture only: both engines reject `{% config %}`. The valid dbt expression `{{ config(...) }}` remains covered only by separately scoped fixtures. |
+| P4.05 | dbt OSS 2.0.11 | DuckDB | missing-relation diagnostic and non-zero exit semantics | `ConfiguredDbtReferenceAndDataBuildraReportComparableMissingRelationDiagnosticsAsync`; dbt `run` and DataBuildra `run --apply` against isolated DuckDB profiles | Run [#51606160190](https://github.com/gventurasistemas/Buildra/actions/runs/51606160190), `7df834c`; artifact `parity-duckdb-results`, TRX 35/35 passed | passed | Exact missing-relation fixture only; compares non-zero exit, non-empty output and stable missing-relation marker, not byte-identical text or all error classes. |
+| P5.01 | dbt OSS 2.0.11 | DuckDB | incremental `delete+insert`, two real loads, key `id`, final schema/multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbIncrementalDataAsync` | Run [#53](https://github.com/gventurasistemas/Buildra/actions/runs/51177777873), `115fc33`; DuckDB `sha256:86314b31676b3c84d88a31771390bb4527f95155409e46473b34e614ef8546e6` | passed | Exact strategy only. |
+| P5.02 | dbt OSS 2.0.11 | DuckDB | `table` and `view` materialization, one real run, schema and row multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbTableAndViewDataAsync`; separate reference/native DuckDB files | Run [#126](https://github.com/gventurasistemas/Buildra/actions/runs/51496401906), `5c14928`; TRX SHA-256 `97B77A3DC6574B171C3B8580B735520EFE346D7D8D9B66B7F2338D4FC8E7F3FA`; differential-duckdb job passed and test was 23/23 | passed | Exact table/view fixture only; no claim for incremental strategies or rollback. |
+| P5.03 | dbt OSS 2.0.11 | DuckDB | explicit `run --full-refresh`, schema and row multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbFullRefreshDataAsync`; separate reference/native DuckDB files | Run [#127](https://github.com/gventurasistemas/Buildra/actions/runs/51497067267), `ee15fc0`; TRX SHA-256 `F71A6F35D370B83758B3945BE9E3ED804C65113FBADF872E8775FF8A4C2EBF50`; differential-duckdb job passed and test suite was 24/24 | passed | Exact full-refresh fixture only. |
+| P5.04 | dbt OSS 2.0.11 | DuckDB | incremental `append`, two real loads, final schema and row multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbAppendDataAsync`; separate reference/native DuckDB files | Run [#128](https://github.com/gventurasistemas/Buildra/actions/runs/51497728293), `6d159b5`; TRX SHA-256 `A0A9A3734E939134F39F7B26FE591C1E299F7CA4A05DD39EB424154BE5AED030`; differential-duckdb job passed and test suite was 25/25 | passed | Exact append fixture only. |
+| P5.05 | dbt OSS 2.0.11 | DuckDB | `merge` no dbt versus `upsert` no candidato, duas cargas, chave `id`, schema e row multiset | `ConfiguredDbtReferenceMatchesNativeDuckDbUpsertMergeDataAsync`; separate reference/native DuckDB files; adapter-specific strategy mapping recorded | Run [#130](https://github.com/gventurasistemas/Buildra/actions/runs/51499020687), `5b5e3e6`; TRX SHA-256 `09669B46D02F9598FDD1CC028046002037772C8D151AE5253DC48EC44CFC9C99`; differential-duckdb job passed and test suite was 26/26 | passed | SQL text is intentionally compared under the canonical observable strategy identity; schema and rows remain exact. |
+| P5.06 | dbt OSS 2.0.11 | DuckDB | rollback after a real failed second run, preserving prior schema and rows | `ConfiguredDbtReferenceMatchesNativeDuckDbRollbackAfterFailureAsync`; initial successful load followed by failed run in both engines | Run [#131](https://github.com/gventurasistemas/Buildra/actions/runs/51499672743), `b9d98b4`; TRX SHA-256 `F1F4DADFEF5E9C6011C347470CC3DF8BBE99FA2615A7E4CCE47A92295C0C770C`; differential-duckdb job passed and test suite was 27/27 | passed | Exact failure/rollback fixture only. |
+| P5.07 | dbt OSS 2.0.11 | DuckDB | ephemeral model referenced by table consumer; consumer schema/rows and absence of physical ephemeral relation | `ConfiguredDbtReferenceMatchesNativeDuckDbEphemeralConsumerAsync`; dbt and DataBuildra `run` against isolated DuckDB profiles | Run [#51607541194](https://github.com/gventurasistemas/Buildra/actions/runs/51607541194), `9f588c3`; artifact `parity-duckdb-results`, TRX 36/36 passed | passed | Exact ephemeral-consumer fixture only; no broad materialization or adapter claim. |
+| P6.01 | dbt OSS 2.0.11 | DuckDB | CSV seed, schema and row multiset | seed fixture through both CLIs | Run [#57](https://github.com/gventurasistemas/Buildra/actions/runs/51185270573), `7c224b8`; DuckDB `sha256:9f05acac16a3769c9b9b0fd94a019b44636e7671c3b7c475d68e4e10f659fbba` | passed | Exact seed fixture only. |
+| P6.02 | dbt OSS 2.0.11 | DuckDB | check snapshot, first load and changed version, active history | snapshot fixture through both CLIs | Run [#57](https://github.com/gventurasistemas/Buildra/actions/runs/51185270573), `7c224b8`; same DuckDB artifact above | passed | Exact check strategy/key scope only. |
+| P6.03 | dbt OSS 2.0.11 | DuckDB | timestamp snapshot, changed version, tombstone and snapshot error behavior | `ConfiguredDbtReferenceMatchesNativeDuckDbTimestampTombstoneAndErrorAsync`; dbt snapshots and DataBuildra DuckDB snapshot adapter against isolated source databases | Run [#51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933), `e979b40`; artifact `parity-duckdb-results`, TRX 37/37 passed | passed | Exact timestamp/tombstone/error fixture; `dbt_is_deleted` is cast to boolean for type normalization, and other snapshot strategies remain outside scope. |
+| P6.04 | native contract only | SQL Server | snapshot execution | adapter explicitly does not advertise snapshot execution | no dbt differential run | unsupported | Not a failed parity claim; capability is outside the declared adapter contract. |
+| P6.05 | dbt OSS 2.0.11 | DuckDB | freshness/SLA and null behavior | `ConfiguredDbtReferenceMatchesNativeDuckDbFreshnessStatusesAndNullAsync`; dbt `freshness --resource-type source` and DataBuildra `freshness` against isolated DuckDB files | Run [#51959343764](https://github.com/gventurasistemas/Buildra/actions/runs/51959343764), `9f62382`; artifact `parity-duckdb-results`, `sha256:e2ef6453cb859e203918b2e209d9ba308a4df473da33b372f95e1e70e9629dbd`; TRX 38/38 passed | passed | Exact fresh/warn/null fixture only. dbt v2 config is nested under `config:` and `run_results.json` is accepted when `sources.json` is absent. |
+| P7.01 | dbt OSS 2.0.11 | DuckDB | `not_null` failure and repair | configured compatibility failure/recovery fixture | Run [#195](https://github.com/gventurasistemas/Buildra/actions/runs/51198557240), `86687a3`; artifact audit recorded 15/15, digest not recorded | passed | Exact test and recovery path only. |
+| P7.02 | dbt OSS 2.0.11 | DuckDB | `unique` failure and recovery | bilateral unique fixture | Run [#201](https://github.com/gventurasistemas/Buildra/actions/runs/51204774965), `3aae542`; digest not recorded | passed | Exact fixture only. |
+| P7.03 | dbt OSS 2.0.11 | DuckDB | singular test failure and recovery | bilateral singular fixture | Run [#203](https://github.com/gventurasistemas/Buildra/actions/runs/51206141973), `ab44d27`; digest not recorded | passed | Exact fixture only. |
+| P7.04 | dbt OSS 2.0.11 | DuckDB | pre-hook and post-hook markers | bilateral hook fixtures | Runs [#205](https://github.com/gventurasistemas/Buildra/actions/runs/51207707129)/[#207](https://github.com/gventurasistemas/Buildra/actions/runs/51208536589), `c73a45e`/`49672ea`; digests not recorded | passed | Hook cases only; no general cancellation claim. |
+| P7.05 | dbt OSS 2.0.11 | DuckDB | `store_failures` and materialized failure relation | bilateral store-failures fixture | Run [#209](https://github.com/gventurasistemas/Buildra/actions/runs/51209331072), `3a18499`; digest not recorded | passed | Exact `not_null` store-failure path only. |
+| P7.06 | dbt OSS 2.0.11 | DuckDB | `accepted_values` failure and recovery | bilateral accepted-values fixture | Run [#211](https://github.com/gventurasistemas/Buildra/actions/runs/51212826277), `ad901a6`; digest not recorded | passed | Exact fixture only. |
+| P7.07 | dbt OSS 2.0.11 | DuckDB | `relationships` failure and recovery | bilateral relationships fixture | Run [#213](https://github.com/gventurasistemas/Buildra/actions/runs/51214575590), `b43b2a5`; digest not recorded | passed | Exact fixture only. |
+| P8.01 | dbt Core 1.12.3 + dbt-postgres 1.11.0 | PostgreSQL 17 | minimum view `select 1 as id`, isolated schemas, SQL/schema/row/artifacts | PostgreSQL bilateral view fixture | Run [#42](https://github.com/gventurasistemas/Buildra/actions/runs/51135633386), `d5f6df7`; PostgreSQL `sha256:b5ce81e1c1140251566bc1e86dc22038d85417c5cf44a9ac333a2806f19a26ec` | passed | One v1 view cell; not broad PostgreSQL parity. |
+| P8.02 | dbt Core 1.12.3 + dbt-sqlserver 1.12.3 | SQL Server 2022 | minimum view `select 1 as id`, `dbo.orders:id:int`, row 1 and artifacts | SQL Server bilateral view fixture | Run [#42](https://github.com/gventurasistemas/Buildra/actions/runs/51135633386), `d5f6df7`; SQL Server `sha256:c0ed118cab010232509f16d1b71478a2428f4b46f18a72d63c74ea96fa2c8091` | passed | One view cell; not broad SQL Server parity. |
+| P8.03 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | orders snapshot: first load, selected second load, active/history, schema/rows/artifacts | `p41-11-dbt-postgres`; seed/run/snapshot/test on both engines; comparator status JSON | Run [#91](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126), `19110c1`; PostgreSQL `sha256:103acd26820271318e6dd99805a0fd1fa6124bfc28cfb627a5873ada0bab9a93` | passed | Exact corrected two-load fixture; does not replace the broader P8 matrix. |
+| P8.04 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | `accepted_values` failure/recovery fixture | bilateral quality fixture and status JSON | Run [#66](https://github.com/gventurasistemas/Buildra/actions/runs/51226314196), `45d3360`; PostgreSQL `sha256:e660661397f5ca77149a3d0dde77b2ca2ef2f1bc0363f33d6186530e19889363` | passed | Exact quality test only. |
+| P8.05 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | incremental fixture, two loads and final comparison | bilateral incremental fixture | Run [#67](https://github.com/gventurasistemas/Buildra/actions/runs/51226938924), `38bc9dd`; artifact digest not recorded in current audit | passed | Exact incremental strategy/fixture only. |
+| P8.06 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | CSV seed and consumer model | bilateral seed fixture, schema/rows and status JSON | Run [#74](https://github.com/gventurasistemas/Buildra/actions/runs/51326525542), `c72d723`; PostgreSQL `sha256:fb46dabd3f13794949c120d2d6d8425a8293a098b076dda8918427b3dc960455` | passed | Exact seed fixture only. |
+| P8.07 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | two-model `ref`/DAG (`base_orders -> orders`), isolated schemas, SQL/schema/rows | `p41-12-dbt-postgres-ref`; reference dbt run/compile and candidate DataBuildra run/compile; status JSON | Run [#103](https://github.com/gventurasistemas/Buildra/actions/runs/51480363999), `f68e778`; PostgreSQL `sha256:fe797d44bc228a45f0ee3210c50c8c1c285f1bf8e36dae33659d0522f24e307a` | passed | Exact two-model DAG fixture only; snapshot history is not part of this cell. |
+| P8.08 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | `not_null` failure and repair, final schema/rows and differential comparison | `p41-13-dbt-postgres-not-null`; reference dbt and candidate DataBuildra run/test, repair and comparator | Run [#105](https://github.com/gventurasistemas/Buildra/actions/runs/51481399723), `5b6054b`; artifact `sha256:83a4ca100be7eafef97dd7c07da1cf9f612ab94a903116df1acde2ba86200605` | passed | Exact failure/recovery fixture only; global run remains blocked by unrelated legacy differential jobs. |
+| P8.09 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | `source('raw','orders')`, external source relation, isolated output schemas, SQL/schema/rows | `p41-14-dbt-postgres-source`; reference dbt and candidate DataBuildra run/compile with common immutable source and differential comparator | Run [#108](https://github.com/gventurasistemas/Buildra/actions/runs/51482882905), `ded20d4`; artifact `sha256:a453366fec76504b2605d4b27b266eae92d4c38698e390e8a0b0aacaf975b785` | passed | Exact source fixture only; three-part database qualification normalized in comparator; global legacy jobs remain failed. |
+| P8.10 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | `table` materialization, run/compile, isolated schemas, SQL/schema/rows | `p41-15-dbt-postgres-table`; reference dbt and candidate DataBuildra run/compile with differential comparator | Run [#110](https://github.com/gventurasistemas/Buildra/actions/runs/51483700740), `3d80d36`; artifact `sha256:8df0aaeff0d6e3cbac3bd15c83b12818edae11e441e2b3378be1eefb07fadd52` | passed | Exact table fixture only; global legacy jobs remain failed. |
+| P8.11 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | source freshness/SLA, isolated source schemas, status and `loaded_at` | `p41-16-dbt-postgres-freshness`; dbt `source freshness` and candidate `freshness` executed against identical rows, with independent status JSON comparison | Run [#118](https://github.com/gventurasistemas/Buildra/actions/runs/51488137218), `5577665`; artifact `sha256:e757d6877f40553a3b67fb684cc570c0fc334d7f44663d9f2b413c088a2c84ce` | passed | Exact freshness fixture only; reference/candidate exits 0, both fresh, identical UTC `loaded_at`; global legacy jobs remain failed. |
+| P8.12 | dbt Core 1.12.3 + dbt-sqlserver 1.12.3 | SQL Server 2022 | `table` materialization, isolated schemas, schema/rows and differential comparison | `p41-17-dbt-sqlserver-table`; reference and candidate executed with independent snapshots and comparator | Run [#126](https://github.com/gventurasistemas/Buildra/actions/runs/51495314833), commit `12e16a5`; artifact `parity-sqlserver-table-results`, digest `F9B98AAAB7954F15504AB3789CBD95029623C8871FA9942C3EBAD2FC1F3A3D44`; `status.json` has both exits 0 and `sql_equal=true`, `schema_equal=true`, `rows_equal=true` | passed | Exact SQL Server `table` fixture only; the global workflow remains failed in the unrelated legacy `differential-sqlserver` job. |
+| P8.NATIVE | native contracts | PostgreSQL, SQL Server, DuckDB | physical adapters, freshness, hooks and quality contracts without dbt reference | native test suites and disposable DB checks | individual native runs; no differential artifact | native | Must remain separate from differential inventory. |
+| HIST-PG-90 | dbt Core 1.8.2 + dbt-postgres 1.8.2 | PostgreSQL 17 | candidate snapshot failure before correction | Run #90 `Execute PostgreSQL candidate` | Run [#90](https://github.com/gventurasistemas/Buildra/actions/runs/51426859309), `2c3c7cc`; artifact presence not accepted as proof | failed (historical) | Superseded by Run #91; retained for diagnosis, never counted as current pass. |
+| RELEASE | release audit requirements | all | public package/tag/release, security/dependency review, human approval and rollback | `docs/RELEASE_AUDIT.md` | no release run/tag/package | not-tested | Explicit NO-GO; no publication is authorized by this inventory. |
+
+The matrix is a denominator for this prompt, not a compatibility promise. The
+mandatory global gate remains **NO-GO** while the `partial`, `not-tested`,
+`unsupported` and release rows remain unresolved or explicitly out of scope.
+
+## Prompt 8 — decisão final da demanda (24/12/2026)
+
+The exact candidate commit `9d8b40e` was rechecked by [P41 release gate run
+51596646345](https://github.com/gventurasistemas/Buildra/actions/runs/51596646345):
+425/425 configured tests passed with zero skipped, clean installation passed on
+Ubuntu and Windows, Docker smoke passed, and OIDC/SLSA provenance verified the
+workflow, branch and commit. This is release-gate evidence, not differential
+parity evidence.
+
+The reconciled denominator remains 34 rows: 24 `passed`, 7 `not-tested`, 1
+`unsupported`, 1 `native-only` and 1 historical `failed`.
+Native-only rows remain outside the differential denominator for promotion and
+no row is broadened beyond its named fixture. Therefore the final decision is
+**NO-GO for global parity**. The independent release decision is also
+**NO-GO**: public publication still lacks human legal/brand approval and has
+no authorization for tag/release/publication. Historical technical GO P41.39
+remains separate.
+
+## Atualização de célula P4.04 — configuração inline (24/12/2026)
+
+O guard negativo `InlineConfigReferenceRejectionRemainsNotTestedAsync` passou no
+[Run #51604943687](https://github.com/gventurasistemas/Buildra/actions/runs/51604943687),
+commit `6638cf5`; o TRX DuckDB registrou 34/34 aprovados e zero ignorados. Na
+fixture exata, dbt OSS 2.0.11 retornou exit code não zero para
+`{% config(materialized='table') %}`, enquanto o DataBuildra retornou 0 no
+compile. O resultado foi classificado como `DifferentialHarness.NotTested`.
+
+Isso documenta a rejeição da sintaxe pela referência, não uma comparação de
+equivalência. A linha P4.04 permanece `not-tested` e o denominador continua 34
+linhas: 24 `passed`, 7 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
+`failed` histórica.
+
+## Atualização de célula P4.05 — diagnósticos de relação inexistente (24/12/2026)
+
+No [Run #51606160190](https://github.com/gventurasistemas/Buildra/actions/runs/51606160190),
+commit `7df834c`, a fixture executou dbt OSS 2.0.11 e DataBuildra em DuckDBs
+isolados. O TRX do job DuckDB registrou 35/35 aprovados e zero ignorados. O
+`run` de ambos retornou exit code não zero, saída diagnóstica não vazia e o
+marcador estável de relação inexistente.
+
+P4.05 é `passed` somente para essa semântica de falha. Mensagens textuais
+completas, códigos específicos e outras classes de erro continuam fora da
+afirmação.
+
+O denominador atual da matriz é 34 linhas: 27 `passed`, 4 `not-tested`, 1
+`unsupported`, 1 `native-only` e 1 `failed` histórica.
+
+## Atualização de célula P5.07 — ephemeral (24/12/2026)
+
+No [Run #51607541194](https://github.com/gventurasistemas/Buildra/actions/runs/51607541194),
+commit `9f588c3`, dbt OSS 2.0.11 e DataBuildra executaram um modelo ephemeral
+referenciado por um consumidor table em DuckDBs isolados. O TRX do job DuckDB
+registrou 36/36 aprovados e zero ignorados. O schema e as linhas do consumidor
+foram equivalentes, ambos retornaram exit code 0 e nenhuma relação física do
+modelo ephemeral foi encontrada.
+
+P5.07 é `passed` somente para essa fixture; não generaliza materializações,
+adapters ou grafos além do caso observado.
+
+## Atualização de célula P6.03 — timestamp, tombstone e erro (24/12/2026)
+
+Após duas execuções diagnósticas, a fixture passou no [Run
+#51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933),
+commit `e979b40`; o workflow completo passou e o TRX DuckDB registrou 37/37
+testes aprovados e zero ignorados. dbt OSS 2.0.11 e o adapter DuckDB do
+DataBuildra compararam duas versões timestamp, a deleção com novo registro
+`is_deleted`, e uma execução inválida por coluna ausente; os dois lados
+falharam na etapa inválida.
+
+O campo `dbt_is_deleted` foi convertido para booleano no SELECT comparador,
+normalização de tipo observável, sem alterar valores ou multiplicidade. P6.03 é
+`passed` somente para essa fixture; outras estratégias e adapters permanecem
+fora da afirmação.
+
+## Bloqueio de P6.05 — freshness DuckDB (24/12/2026)
+
+A fixture guard foi preparada para estados fresh, warn e nulo, com DuckDBs
+isolados e os comandos dbt `source freshness` e DataBuildra `freshness`. No
+[Run #51613749728](https://github.com/gventurasistemas/Buildra/actions/runs/51613749728),
+o dbt OSS 2.0.11 retornou exit code 1 no estado fresh e não produziu
+`sources.json`; sem o artefato de referência não existe comparação verificável.
+
+O teste foi deixado explicitamente `Skip` com esse bloqueio, sem converter a
+falha em sucesso. P6.05 permanece `not-tested`; o denominador não muda.
+
+## Atualização de P4.04 — rejeição bilateral da statement config (26/12/2026)
+
+O parser deixou de aceitar `{% config(...) %}` como statement e as fixtures
+internas foram migradas para a expressão dbt válida `{{ config(...) }}`. No
+[Run #51957997525](https://github.com/gventurasistemas/Buildra/actions/runs/51957997525),
+commit `2231ade`, os 10 jobs passaram. O TRX DuckDB registrou 37/37 testes
+executados e aprovados, um ignorado, e a fixture
+`InlineConfigStatementIsRejectedByBothEnginesAsync` confirmou exit code não
+zero nos dois motores e diagnóstico contendo `config` no candidato.
+
+P4.04 é `passed` somente como rejeição da statement inválida; não é promoção
+de configuração inline além da forma e das fixtures explicitamente cobertas.
+O denominador atual é 34 linhas: 28 `passed`, 3 `not-tested`, 1 `unsupported`,
+1 `native-only` e 1 falha histórica.
+
+## Atualização de P6.05 — freshness DuckDB (26/12/2026)
+
+A fixture foi corrigida para o contrato dbt v2: `freshness` e
+`loaded_at_field` ficaram sob `config:`, e a referência executou
+`dbt freshness --resource-type source`. No [Run #51959343764](https://github.com/gventurasistemas/Buildra/actions/runs/51959343764),
+commit `9f62382`, os 10 jobs passaram. O TRX DuckDB registrou 38/38 aprovados
+e a fixture comparou os estados fresh, warn e nulo entre dbt OSS 2.0.11 e
+DataBuildra em bancos isolados.
+
+O leitor aceita `sources.json` ou o `run_results.json` emitido pela referência
+v2 e normaliza apenas a capitalização/representação textual do status. P6.05 é
+`passed` somente nessa fixture; a recontagem verificável da matriz canônica é
+39 linhas: 35 `passed`, 1 `not-tested` (`RELEASE`), 1 `unsupported`, 1
+`native-only` e 1 falha histórica.

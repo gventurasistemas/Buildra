@@ -66,7 +66,6 @@ public static class JinjaParser
                 if (keyword == "extends") { var include = Include(statementStart); nodes.Add(new JinjaExtendsNode(include.TemplateName, statementStart.Span)); continue; }
                 if (keyword == "block") { nodes.Add(Block(statementStart)); continue; }
                 if (keyword is "import" or "from") { nodes.Add(Import(statementStart, keyword == "from")); continue; }
-                if (keyword == "config") { nodes.Add(Config(statementStart)); continue; }
                 if (keyword == "statement") { nodes.Add(Statement(statementStart)); continue; }
                 Error("JINJA2001", $"Unexpected closing or unsupported statement '{keyword}'.", statementStart); SkipTag();
             }
@@ -172,25 +171,6 @@ public static class JinjaParser
             }
             Expect(JinjaTokenKind.StatementEnd);
             return new(path.Lexeme.Trim('\'', '"'), namespaceName, names.ToImmutable(), start.Span);
-        }
-        private JinjaExpressionStatementNode Config(JinjaToken start)
-        {
-            ExpectPunctuation("(");
-            var arguments = ImmutableArray.CreateBuilder<JinjaCallArgument>();
-            if (Current.Lexeme != ")")
-            {
-                do
-                {
-                    string? name = null;
-                    if (Current.Kind == JinjaTokenKind.Identifier && pos + 1 < tokens.Length && tokens[pos + 1] is { Kind: JinjaTokenKind.Operator, Lexeme: "=" }) { name = Take().Lexeme; Take(); }
-                    arguments.Add(new(name, Expression()));
-                    if (Current.Lexeme != ",") break;
-                    Take();
-                } while (true);
-            }
-            ExpectPunctuation(")");
-            Expect(JinjaTokenKind.StatementEnd);
-            return new(new JinjaCallExpression(new JinjaNameExpression("config", start.Span), arguments.ToImmutable(), start.Span), start.Span);
         }
         private JinjaStatementNode Statement(JinjaToken start)
         {

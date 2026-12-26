@@ -1,0 +1,7 @@
+name: p4117
+config-version: 2
+profile: warehouse
+model-paths: [models]
+models:
+  p4117:
+    +materialized: table

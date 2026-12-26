@@ -2128,3 +2128,1233 @@ O [Run #65](https://github.com/gventurasistemas/Buildra/actions/runs/51225380080
 ### Run remoto #74 — seed PostgreSQL bilateral (23/12/2026)
 
 O [Run #74](https://github.com/gventurasistemas/Buildra/actions/runs/51326525542) executou `c72d723` com sucesso em 1m53s. `unit`, `differential-duckdb`, `differential-postgresql` e `differential-sqlserver` passaram. Artefatos preservados: DuckDB `sha256:ee7d69445f9643207b26aea9f70067517ebc343bbab6a337949f3c0b64ba44aa`, PostgreSQL `sha256:fb46dabd3f13794949c120d2d6d8425a8293a098b076dda8918427b3dc960455` e SQL Server `sha256:ace82513a87a52b770e4945fe7b3b7062020bf60663125d351cec5b2f7c6bdf0`. A fixture de seed PostgreSQL foi executada bilateralmente e passou. Permanecem parciais as demais áreas PostgreSQL; estado: GO técnico, NO-GO de paridade global e NO-GO de release público.
+
+### Próxima etapa — importação de snapshots dbt (23/12/2026)
+
+Na branch `feat/postgres-snapshot-parity-fixture`, o importador passou a ler blocos
+dbt `{% snapshot %}` com `config(unique_key, strategy, updated_at, target_schema)`
+e convertê-los para `SnapshotDefinition`. O teste `DbtProjectImporterTests` passou
+com 7 casos; o build Release passou com 0 avisos e 0 erros. Ainda não há execução
+bilateral nem artefato remoto: o workflow diferencial permanece pendente de integrar
+`dbt snapshot` e o comando candidato, portanto a célula PostgreSQL snapshot continua
+`not-tested`.
+
+### Integração preparada — snapshot PostgreSQL bilateral (23/12/2026)
+
+O fixture PostgreSQL agora contém `snapshots/orders_snapshot.sql`; o workflow chama
+`dbt snapshot` na referência e `databuildra snapshot` no candidato e inclui
+`orders_snapshot` nos snapshots JSON comparáveis. Build Release e os 7 testes do
+importador passaram localmente. A execução GitHub ainda não foi feita nesta branch;
+logo a célula permanece `not-tested` até o gate remoto publicar os artefatos.
+
+### Run remoto #84 — bloqueio de ordenação do snapshot (23/12/2026)
+
+O [Run #84](https://github.com/gventurasistemas/Buildra/actions/runs/51370635141)
+executou a branch de snapshot, mas o job `differential-postgresql` falhou no passo
+`Execute PostgreSQL candidate` (exit code 1); DuckDB, SQL Server e unit passaram.
+O diagnóstico foi que o snapshot importado não declarava dependência executável do
+modelo referenciado, permitindo que o grafo tentasse materializá-lo antes de
+`orders`. A correção adiciona `test:<ref>` em `SnapshotDefinition.BuildDependencies`.
+A célula PostgreSQL snapshot permanece `not-tested` até um novo run remoto com
+artefato bilateral publicado.
+
+### Run remoto #85 — ordenação ainda bloqueada (23/12/2026)
+
+O [Run #85](https://github.com/gventurasistemas/Buildra/actions/runs/51377259792)
+executou o commit `3863708`. `unit`, DuckDB e SQL Server passaram, mas
+`differential-postgresql` falhou novamente no passo `Execute PostgreSQL candidate`
+(job `158737419028`, exit code 1). Não houve publicação de artefato PostgreSQL
+bilateral; a célula permanece `not-tested` e a causa detalhada do log remoto ainda
+precisa ser obtida para a próxima correção.
+
+### Run remoto #87 — seed corrigido; falha SQL no snapshot (23/12/2026)
+
+O [Run #87](https://github.com/gventurasistemas/Buildra/actions/runs/51386756005)
+confirmou que a connection string explícita corrigiu o `candidate seed`. O build
+executou modelos, seed e testes, mas `snapshot:orders_snapshot` retornou
+`PostgresException`; o passo terminou com exit code 1. DuckDB, SQL Server e unit
+passaram. A célula PostgreSQL snapshot continua `not-tested` até a SQL do snapshot
+ser corrigida e o artefato bilateral ser publicado.
+
+### Run remoto #89 — estratégia timestamp ainda falha (23/12/2026)
+
+O [Run #89](https://github.com/gventurasistemas/Buildra/actions/runs/51421579049)
+executou o commit `85536d4`. Unit, DuckDB e SQL Server passaram, mas o job
+PostgreSQL falhou novamente no passo `Execute PostgreSQL candidate`, durante o
+`snapshot:orders_snapshot`. A mudança para `timestamp` não eliminou a
+`PostgresException`; não há artefato PostgreSQL bilateral e a célula permanece
+`not-tested`.
+
+### Plano de retomada e evidência do Run #90 (23/12/2026)
+
+O [Run #90](https://github.com/gventurasistemas/Buildra/actions/runs/51426859309)
+executou `2c3c7cc`: `unit`, DuckDB e SQL Server passaram; PostgreSQL falhou em
+`Execute PostgreSQL candidate`. Foram publicados os três artefatos, inclusive
+`parity-postgresql-results` (SHA-256 `89e5f5133aed4659790587c93be5e898a88fb35ca9182e95bae22878d9bc5256`).
+Sua publicação não comprova comparação bilateral bem-sucedida. Corrige-se, assim,
+qualquer leitura anterior de que a ausência de comparação implica ausência de
+artefato: o conteúdo e o resultado da comparação ainda precisam ser auditados.
+O diagnóstico de ordenação do Run #84 é hipótese, não causa comprovada; o log
+do Run #85 apontou falha anterior no seed. O PDF anteriormente solicitado em
+`output/pdf/go-readiness-gaps-and-acceptance.pdf` não foi encontrado neste workspace.
+
+Criado `output/pdf/plano-prompts-paridade-release-go.pdf`, com fonte editável em
+`docs/PLANO_PROMPTS_PARIDADE_GO.md`. Próxima etapa: Prompt 1, diagnosticar o
+snapshot PostgreSQL e validar o harness bilateral. Preservados GO técnico P41.39,
+NO-GO de paridade e NO-GO de release público.
+
+### Prompt 1 — diagnóstico local do snapshot PostgreSQL (23/12/2026)
+
+Estado: **Em andamento; aceite ainda não concedido**. O estado remoto mais
+recente consultado foi o Run #90, commit `2c3c7cc`, com `unit`, DuckDB e SQL
+Server aprovados e `differential-postgresql` falhando no passo `Execute
+PostgreSQL candidate`. O artefato PostgreSQL foi publicado, mas o download
+anônimo retornou HTTP 401 e os logs do job retornaram HTTP 403; sua presença
+não foi contada como comparação bilateral.
+
+Reprodução local em PostgreSQL 17.12 descartável confirmou a causa: o
+importador removia `config(...)` mas deixava `{{  }}` no `SourceSql` do
+snapshot. A primeira instrução falhava em `CREATE TABLE ... AS SELECT` com
+`syntax error at or near "{"` (classe SQLSTATE 42601). O log preservou a
+instrução sem credenciais.
+
+Correções: o importador remove o bloco completo `{{ config(...) }}`; regressões
+exigem SQL sem template residual; a fixture usa `updated_at` e uma segunda
+carga com mudança; o comparador exige `orders_snapshot` e compara chave,
+valor e estado ativo/histórico; o workflow remove o seletor inválido e a
+injeção manual de `parity_seed`; o CLI expõe SQLSTATE e texto seguro para
+`PostgresException` direta.
+
+Evidência local: build Release passou com 0 avisos/0 erros, o filtro
+`DbtProjectImporterTests` passou 8/8 e `git diff --check` passou. No candidato,
+seed/run/snapshot da primeira carga retornaram 0, e a segunda run/snapshot
+retornou 0; a história observada teve uma versão inativa
+`2026-12-23T00:00:00+00:00` e uma ativa `2026-12-23T01:00:00+00:00`.
+
+Limite: o dbt PostgreSQL fixado não está disponível localmente; Python 3.14
+não instalou `psycopg2-binary==2.9.10` por ausência de wheel compatível e não
+há Python 3.11 instalado. Não houve comparação local dos dois motores nem
+promoção da célula. `gh auth status` confirmou ausência de login, portanto o
+gate remoto ainda não pode ser disparado. A célula PostgreSQL snapshot
+permanece `not-tested`; o estado continua **GO técnico P41.39 histórico,
+NO-GO de paridade e NO-GO de release público**.
+
+Próxima etapa: obter o ambiente fixado/autorização de CI, executar o gate
+remoto e auditar `status.json`, logs, schema, rows, histórico e digests.
+
+### Prompt 1 — proteção contra falso `passed` (23/12/2026)
+
+O comparador diferencial agora valida a existência dos snapshots antes de
+executar qualquer motor. A execução negativa com ambos os snapshots ausentes
+retornou exit code `2` e gravou `status=not-tested`, com `reference_exit` e
+`candidate_exit` nulos e motivo `Schema/row snapshots are required.`; não
+houve possibilidade de `passed` por artefato ausente.
+
+Após essa alteração, `dotnet build DataBuildra.slnx --configuration Release
+--no-restore --warnaserror -p:NuGetAudit=false -m:1` passou com 0 avisos/0
+erros, o filtro `DbtProjectImporterTests` passou 8/8 e `git diff --check`
+passou. O Prompt 1 ainda não está aceito: não existe execução local dos dois
+motores com a referência dbt fixada nem gate remoto sobre estas alterações.
+`gh auth status` continua retornando ausência de login. A célula PostgreSQL
+snapshot permanece `not-tested`; GO técnico P41.39 histórico, NO-GO de
+paridade e NO-GO de release público permanecem inalterados.
+
+Próxima ação: disponibilizar autenticação/runner para executar o workflow na
+branch existente, auditar os quatro jobs e preservar o artefato bilateral.
+
+### Prompt 1 — evidência bilateral local da correção (23/12/2026)
+
+Foi executada uma comparação real em PostgreSQL 17.12 descartável, com
+referência `dbt-core==1.8.2` + `dbt-postgres==1.8.2` em container Python 3.11
+e candidato DataBuildra no mesmo banco, em schemas isolados
+`reference_pg`/`candidate_pg`. Primeira carga: seed, run, snapshot e test
+retornaram exit code 0 nos dois motores. Segunda carga: o SQL de `orders` foi
+alterado de `2026-12-23T00:00:00Z` para `2026-12-23T01:00:00Z`; somente
+`orders` foi selecionado nos dois lados, e run/snapshot/test retornaram 0.
+
+O primeiro replay completo revelou uma divergência real: o incremental nativo
+ficou com duas linhas porque a segunda execução de todos os modelos usava
+append, enquanto dbt permaneceu com uma. Isso não foi normalizado. O workflow
+foi corrigido para selecionar somente `orders` no segundo ciclo, e a execução
+em banco limpo foi repetida.
+
+Comparação final verificável passou em schema (nome, tipo e nulabilidade),
+rows de `orders`, histórico de `orders_snapshot`, `orders_labeled`,
+`orders_incremental` e `parity_seed`. O histórico em ambos os lados foi
+`id=1` com a versão 00:00 inativa e a versão 01:00 ativa. Os snapshots
+normalizados locais têm o mesmo SHA-256
+`22CF3F4438A8573494C252090783FA7E53A2353299D5CC6E1A51C7F7A535BB90`.
+
+Essa é evidência diferencial local bilateral da célula, não é ainda aceite do
+Prompt 1 nem GO de paridade: o gate remoto não foi executado sobre as
+alterações locais, a branch continua sem commit novo e `gh auth status`
+permanece sem autenticação. A célula passa de `not-tested` para **partial**
+no escopo local observado, sem promoção a `passed` remoto. GO técnico P41.39
+histórico, NO-GO de paridade global e NO-GO de release público permanecem.
+
+Próxima ação: autenticar o runner, executar o workflow remoto com o segundo
+ciclo seletivo e auditar o `status.json` e os artefatos publicados. Se o gate
+remoto reproduzir a comparação, reavaliar o aceite do Prompt 1; caso contrário,
+registrar a falha e permanecer nesta etapa.
+
+### Retomada do Prompt 1 — checagem de bloqueio (23/12/2026)
+
+`git fetch --all --prune` confirmou que a branch continua alinhada ao remoto
+em `2c3c7cc`, com as alterações locais preservadas. `gh auth status` continua
+retornando ausência de login; não há novo run remoto para auditar. A evidência
+bilateral local permanece `partial`, o Prompt 1 não é promovido a concluído e
+o próximo passo continua sendo executar o gate remoto autenticado. Nenhuma
+alteração foi feita em `../dbt-main`, nenhum commit/tag/release foi criado.
+
+### Validação adicional — suíte completa local (23/12/2026)
+
+Foi executado `dotnet test DataBuildra.slnx --configuration Release
+--no-build --no-restore --logger 'console;verbosity=minimal'`. Resultado:
+`DataBuildra.Tests` teve 272 aprovados e 12 falhas, todas por ausência de
+`DATABUILDRA_POSTGRES_TEST_CONNECTION` nas suítes físicas PostgreSQL,
+Scheduler e Worker. `DataBuildra.CompatibilityTests` teve 7 aprovados e 15
+falhas porque o ambiente fixado dbt/MiniJinja não estava configurado. As
+suítes sem esse pré-requisito passaram: `DataBuildra.Jinja.Dbt.Tests` 16/16 e
+`DataBuildra.Jinja.Tests` 79/79.
+
+Essas falhas são bloqueios de infraestrutura reproduzíveis, não foram
+convertidas em sucesso nem usadas para promover paridade. A evidência
+bilateral local específica do snapshot PostgreSQL permanece `partial`; o
+Prompt 1 continua aguardando o gate remoto autenticado e suas referências
+configuradas.
+
+### Prompt 1 — gate remoto bilateral concluído (23/12/2026)
+
+Após autenticação do GitHub CLI, a correção foi registrada no commit
+`19110c1fc35ee933d6ae95cf5ef7b6124e5923fc` e publicada somente na branch
+`feat/postgres-snapshot-parity-fixture`. O [Run #91 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126)
+foi executado pelo `pull_request` e terminou com sucesso em 1m59s. Os quatro
+jobs passaram: `unit`, `differential-duckdb`, `differential-postgresql` e
+`differential-sqlserver`.
+
+No [job PostgreSQL](https://github.com/gventurasistemas/Buildra/actions/runs/51467045126/job/159046500399),
+o passo `Compare PostgreSQL differential results` registrou, com os dois
+motores executados, `reference_exit=0`, `candidate_exit=0`,
+`sql_equal=true`, `schema_equal=true`, `rows_equal=true` e
+`snapshot_equal=true`, com `status=passed` e `reason=null`. A comparação
+incluiu schema/tipos/nulabilidade, rows, snapshot ativo/histórico e os
+artefatos estruturados exigidos pelo comparador; não houve conversão de
+resultado nativo em diferencial. Os três artefatos foram preservados com os
+digests exibidos pelo GitHub: DuckDB
+`sha256:4f3930df9c3ded729d6f86bc735254c37c7c9d63a1703492e87cb5c1deac52de`,
+PostgreSQL `sha256:103acd26820271318e6dd99805a0fd1fa6124bfc28cfb627a5873ada0bab9a93`
+e SQL Server
+`sha256:38328f3501c6cec341c0aba0ed0009160b2414e26509b9a134c4e140747bc110`.
+
+Com isso, o aceite do Prompt 1 fica **concluído no escopo da fixture bilateral
+PostgreSQL e do gate executado no commit 19110c1**. Isso não promove a matriz
+global: a cobertura, o denominador e as demais células ainda precisam ser
+reconciliados. Próxima etapa: Prompt 2, inventário único das células e
+reconciliação das evidências.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+paridade do Prompt 1** no escopo comprovado desta fixture/gate; **NO-GO de
+paridade global e de release público** enquanto o Prompt 2 e os prompts
+seguintes não concluírem a matriz e a auditoria de release.
+
+### Prompt 2 — inventário e reconciliação da matriz (23/12/2026)
+
+Foram reconciliados `docs/specs/prompt-4-parse-compile.md`,
+`prompt-5-materialization.md`, `prompt-6-seeds-snapshots-freshness.md`,
+`prompt-7-quality-hooks.md`, `prompt-8-adapter-matrix.md`,
+`prompt-10-parity-release-gate.md`, `docs/RELEASE_AUDIT.md`, o workflow e o
+histórico de runs. A matriz canônica foi publicada em
+`docs/compatibility.md` com 29 linhas e denominador explícito: 18 células
+estreitas `passed`, 1 `partial`, 7 `not-tested`, 1 `unsupported`, 1
+`native`-only e 1 `failed` histórica. Cada linha informa referência/versão,
+adapter, fixture/comandos, run/commit, digest quando registrado,
+classificação e lacuna. Runs antigos sem digest disponível foram marcados
+explicitamente como `digest not recorded`; não foram preenchidos por
+inferência.
+
+O inventário confirma que o Run #91 é a evidência corrente da célula
+PostgreSQL snapshot do Prompt 1, enquanto o Run #90 permanece apenas como
+falha histórica. Evidências nativas não foram convertidas em diferenciais e
+as linhas globais `partial`/`not-tested` não foram promovidas por runs verdes
+de outras células. O Prompt 2 está concluído no escopo documental auditado.
+
+Próxima etapa: Prompt 3, cobrir uma célula PostgreSQL obrigatória ainda
+`partial`, `failed` ou `not-tested`, começando pela matriz reconciliada e sem
+repetir as células já aceitas.
+
+Decisões: GO técnico P41.39 histórico; GO de engenharia apenas para as células
+bilaterais explicitamente `passed`; NO-GO de paridade global e NO-GO de release
+público até resolver as lacunas do denominador e da auditoria de release.
+
+### Prompt 3 — PostgreSQL `ref`/DAG bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-12-dbt-postgres-ref`, com dois
+modelos (`base_orders -> orders` via `ref`), e o job remoto
+`differential-postgresql-ref`. O harness passou a separar o perfil raiz dbt do
+perfil operacional DataBuildra e a comparar SQL com normalização explícita de
+quoting, whitespace, schemas isolados e qualificação de banco PostgreSQL.
+
+No [Run #103 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51480363999), commit
+`f68e778`, o [job PostgreSQL ref](https://github.com/gventurasistemas/Buildra/actions/runs/51480363999/job/159091166073)
+passou. O `status.json` registrou `status=passed`, `reference_exit=0`,
+`candidate_exit=0`, `sql_equal=true`, `schema_equal=true`, `rows_equal=true`,
+`snapshot_equal=false` (snapshot não é requisito desta célula) e
+`reason=null`. O artefato `parity-postgresql-ref-results` foi preservado com
+digest `sha256:fe797d44bc228a45f0ee3210c50c8c1c285f1bf8e36dae33659d0522f24e307a`.
+
+Runs #95–#102 permanecem como diagnósticos históricos de falhas de fixture,
+perfil, harness e qualificação SQL; não foram contados como aprovação. O
+Prompt 3 fica aceito somente para esta célula exata de `ref`/DAG PostgreSQL;
+isso não promove a matriz global nem a decisão de release.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`not-tested`, sem repetir snapshot, view, incremental, seed, accepted-values
+ou `ref`/DAG.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3** somente no escopo desta fixture bilateral aprovada; **NO-GO de
+paridade global e NO-GO de release público** permanecem até fechar o
+denominador, os bloqueios e a auditoria de release.
+
+### Prompt 3 — PostgreSQL `not_null` failure/recovery bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-13-dbt-postgres-not-null` e o job
+`differential-postgresql-not-null`. O mesmo cenário foi executado nos dois
+motores: o modelo inicialmente nulo fez o `not_null` falhar, o modelo foi
+corrigido para `id=1`, o teste reparado passou e schema/linhas finais foram
+capturados nos dois schemas isolados e comparados pelo harness diferencial.
+Não houve conversão de evidência nativa.
+
+No [Run #105 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51481399723), commit `5b6054b`, o
+[job PostgreSQL not-null](https://github.com/gventurasistemas/Buildra/actions/runs/51481399723/job/159094592286)
+passou em 1m40s. As etapas de referência, candidato, snapshot e comparação
+concluíram com sucesso. O artefato `parity-postgresql-not-null-results` foi
+preservado com digest `sha256:83a4ca100be7eafef97dd7c07da1cf9f612ab94a903116df1acde2ba86200605`.
+
+O Run #105 global permaneceu falho somente nos jobs diferenciais PostgreSQL e
+SQL Server legados; isso não invalida o job P8.08 aprovado, mas mantém o gate
+global sem aprovação. O Prompt 3 fica aceito para esta célula bilateral exata,
+sem promoção da matriz global.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`not-tested`, preservando os bloqueios dos jobs diferenciais legados.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3/P8.08** somente para a fixture bilateral comprovada; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
+
+### Prompt 3 — PostgreSQL `source` bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-14-dbt-postgres-source`, com uma
+fonte PostgreSQL externa imutável (`raw_source_pg.orders`) e schemas de saída
+separados para referência e candidato. O primeiro gate executou os dois lados,
+mas falhou legitimamente na comparação de SQL: o dbt gerou
+`warehouse.raw_source_pg.orders` e o candidato `raw_source_pg.orders`, apesar
+de ambos terem terminado com exit code 0. O comparador não promoveu esse
+resultado.
+
+O harness recebeu normalização limitada de relações PostgreSQL em três partes
+(`database.schema.table` para `schema.table`); schema, tipos e linhas continuam
+sendo comparados separadamente. No [Run #108 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51482882905), commit
+`ded20d4`, o [job PostgreSQL source](https://github.com/gventurasistemas/Buildra/actions/runs/51482882905/job/159099560882)
+passou em 1m37s, com execução de referência, candidato, snapshots e comparação.
+O artefato `parity-postgresql-source-results` foi preservado com digest
+`sha256:a453366fec76504b2605d4b27b266eae92d4c38698e390e8a0b0aacaf975b785`.
+
+O Run #108 global permaneceu falho somente nos jobs diferenciais PostgreSQL e
+SQL Server legados. A célula P8.09 está aprovada no escopo exato da fixture;
+isso não promove a paridade global nem o release público.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`partial`, `failed` ou `not-tested`, sem repetir as células `source`, `ref`/DAG
+ou qualidade já comprovadas.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3/P8.09** somente para a fixture bilateral comprovada; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
+
+### Prompt 3 — PostgreSQL materialização `table` bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-15-dbt-postgres-table`, com
+materialização `table`, execução e compilação nos dois motores, schemas de
+saída isolados e snapshots independentes de schema e linhas.
+
+No [Run #110 do Parity differential](https://github.com/gventurasistemas/Buildra/actions/runs/51483700740), commit
+`3d80d36`, o [job PostgreSQL table](https://github.com/gventurasistemas/Buildra/actions/runs/51483700740/job/159102250817)
+passou em 1m37s. As etapas de referência, candidato, snapshots e comparação
+concluíram com sucesso. O artefato `parity-postgresql-table-results` foi
+preservado com digest
+`sha256:8df0aaeff0d6e3cbac3bd15c83b12818edae11e441e2b3378be1eefb07fadd52`.
+
+O Run #110 global permaneceu falho somente nos jobs diferenciais PostgreSQL e
+SQL Server legados. A célula P8.10 foi aprovada apenas no escopo exato da
+fixture; a paridade global e o release público continuam sem aprovação.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`partial`, `failed` ou `not-tested`, sem repetir `view`, `table`, `source`,
+`ref`/DAG ou qualidade já comprovados.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3/P8.10** somente para a fixture bilateral comprovada; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
+
+### Prompt 3 — PostgreSQL `freshness` bilateral (24/12/2026)
+
+Foi adicionada a fixture `tests/Fixtures/p41-16-dbt-postgres-freshness` e o
+job `differential-postgresql-freshness`. O comparador foi reforçado no commit
+`1a10993` para sempre escrever `status.json` com a causa, inclusive quando um
+artefato estiver ausente. A remoção da configuração dbt obsoleta
+`source-paths`, mantida em conjunto com `model-paths`, está no commit
+`43ae174`.
+
+Os Runs [#112](https://github.com/gventurasistemas/Buildra/actions/runs/51484834947)
+e [#113](https://github.com/gventurasistemas/Buildra/actions/runs/51485340148)
+falharam antes de uma comparação válida: o primeiro por artefato de status
+ausente no comparador e o segundo pela configuração dbt obsoleta. O Run
+[#114](https://github.com/gventurasistemas/Buildra/actions/runs/51485773060),
+commit `43ae174`, falhou porque o perfil candidato ainda apontava para
+`raw_freshness_pg` enquanto a tabela estava em `candidate_freshness_pg`. O
+Run [#115](https://github.com/gventurasistemas/Buildra/actions/runs/51486204914)
+confirmou o mesmo problema no comando candidato; o artefato foi preservado
+com digest `sha256:6dce26657f591470d6d33ef121709838e3b166dc32945b3add8afd7db06450f2`.
+
+O commit `6f3f4af` isolou o schema do candidato, mas o Run
+[#116](https://github.com/gventurasistemas/Buildra/actions/runs/51487553537)
+revelou uma divergência real apenas na representação do status: `loaded_at`
+era idêntico, mas o candidato serializava `FreshnessStatus.Fresh` como `0`.
+O comparador foi corrigido para mapear somente esse valor enum conhecido; não
+houve normalização de timestamps ou dados.
+
+No [Run #118](https://github.com/gventurasistemas/Buildra/actions/runs/51488137218),
+commit `5577665`, o job específico passou após executar os dois motores com
+schemas `reference_freshness_pg` e `candidate_freshness_pg`. O `status.json`
+verificado no artefato registra `reference_exit=0`, `candidate_exit=0`,
+`reference_status=pass`, `candidate_status=Fresh`, `status_equal=true`,
+`loaded_at_equal=true` e `reason=null`; ambos os timestamps UTC são
+`2026-12-24T02:02:11.9521590+00:00`. O artefato
+`parity-postgresql-freshness-results` foi preservado com digest
+`sha256:e757d6877f40553a3b67fb684cc570c0fc334d7f44663d9f2b413c088a2c84ce`.
+
+O teste nativo PostgreSQL local continua bloqueado por ausência de
+`DATABUILDRA_POSTGRES_TEST_CONNECTION`; isso não substitui a evidência
+diferencial remota. O Run #118 global permanece falho nos jobs diferenciais
+legados PostgreSQL e SQL Server, portanto esta aprovação é somente da célula
+P8.11.
+
+Próxima ação: selecionar a próxima célula PostgreSQL obrigatória ainda
+`partial`, `failed` ou `not-tested`, sem repetir freshness ou as células já
+aceitas.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 3/P8.11** somente para a fixture bilateral de freshness comprovada;
+**NO-GO de paridade global e NO-GO de release público** permanecem.
+
+### Prompt 4 — SQL Server materialização `table` bilateral (24/12/2026)
+
+Foi criada a fixture `tests/Fixtures/p41-17-dbt-sqlserver-table` e o job
+`differential-sqlserver-table`, com dbt Core/dbt-sqlserver 1.12.3, SQL Server
+2022 descartável, schemas isolados `reference_table_ss` e `candidate_table_ss`,
+execução nos dois motores, snapshots independentes e comparador diferencial.
+Também foi adicionado diagnóstico seguro para expor a mensagem de
+`SqlException` sem credenciais.
+
+O Run [#123](https://github.com/gventurasistemas/Buildra/actions/runs/51493502614),
+commit `7fdab5b`, confirmou o primeiro bloqueio: o perfil usado pelo importador
+resolvia o candidato para o schema inexistente `analytics`. O commit `67c4e03`
+gerou o perfil de projeto do candidato com `candidate_table_ss`; o Run
+[#124](https://github.com/gventurasistemas/Buildra/actions/runs/51494012757)
+confirmou que o erro de schema foi eliminado, mas revelou falha de handshake
+pré-login (`TCP Provider`, erro 35) na conexão nativa do candidato.
+
+O commit `0b80eaa` tentou `Encrypt=False` na string nativa, mantendo a
+referência dbt com criptografia e certificado confiável. O Run
+[#125](https://github.com/gventurasistemas/Buildra/actions/runs/51494535417)
+reproduziu exatamente o mesmo erro de handshake pré-login no artefato
+`parity-sqlserver-table-results`. A referência conclui, porém o candidato não
+chega a executar; não existe `status.json` de comparação bilateral válida.
+
+Estado do Prompt 4: **bloqueado / NO-GO** por falha de conexão do adapter nativo
+SQL Server no runner CI. A célula não é marcada como `passed`; publicação de
+artefato e jobs verdes de outras células não substituem a comparação real.
+O job legado `differential-sqlserver` também permanece falho nos Runs #123–#125.
+
+Próxima etapa: isolar a causa do handshake no adapter nativo/driver
+`mssql-python` ou no ambiente do runner, sem converter evidência nativa em
+diferencial; depois repetir a célula até obter referência e candidato com
+exit 0, schema/linhas comparados e digest verificável.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **NO-GO da
+célula SQL Server table/Prompt 4** por ausência de comparação bilateral;
+**NO-GO de paridade global e NO-GO de release público** permanecem.
+
+### Prompt 4 — revalidação SQL Server `table` (24/12/2026)
+
+O commit `12e16a5` corrigiu o perfil dbt importado do candidato para usar
+`trust_server_certificate: true`, que é a chave lida pelo
+`DbtProjectLoader`; `trust_cert` permanece apenas no perfil nativo. No Run
+[#126](https://github.com/gventurasistemas/Buildra/actions/runs/51495314833),
+o job específico `differential-sqlserver-table` passou: referência e
+candidato executaram com exit 0, o modelo `orders` terminou com `Status=3` e
+o `status.json` registra `status=passed`, `sql_equal=true`,
+`schema_equal=true`, `rows_equal=true`, `reference_exit=0`,
+`candidate_exit=0` e `reason=null`. O digest de evidência do job é
+`F9B98AAAB7954F15504AB3789CBD95029623C8871FA9942C3EBAD2FC1F3A3D44`.
+
+O workflow global do Run #126 continua falho porque o job legado
+`differential-sqlserver` falhou; isso não invalida a célula específica nem
+autoriza uma declaração de paridade global. O Prompt 4/P8.12 passa somente no
+escopo da fixture bilateral SQL Server `table`.
+
+Próxima etapa: retomar o primeiro prompt ainda pendente no plano — Prompt 5,
+materializações diferenciais — sem reabrir as células já comprovadas.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO do
+Prompt 4/P8.12** limitado à comparação bilateral comprovada do Run #126;
+**NO-GO de paridade global e NO-GO de release público** permanecem.
+
+### Prompt 5 — DuckDB `table` e `view` bilaterais (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbTableAndViewDataAsync`,
+com modelos `orders_table` (`table`) e `orders_view` (`view`), arquivos DuckDB
+independentes para referência e candidato, execução real de dbt OSS 2.0.11 e
+DataBuildra e comparação de schema/multiset de linhas para cada modelo.
+
+O build focado passou sem avisos/erros. A execução local não iniciou por falta
+das variáveis da referência fixa; o gate remoto provisionou a referência e o
+Run [#126](https://github.com/gventurasistemas/Buildra/actions/runs/51496401906),
+commit `5c14928`, passou no job `differential-duckdb`. O TRX remoto registra
+23/23 testes aprovados, incluindo a nova fixture, com SHA-256
+`97B77A3DC6574B171C3B8580B735520EFE346D7D8D9B66B7F2338D4FC8E7F3FA`.
+
+Estado: **GO somente para P5.02 table/view**, sem promoção das estratégias
+`full-refresh`, `append`, `upsert/merge` ou `rollback`, que permanecem
+`not-tested` diferencialmente. O workflow global segue falho nos jobs legados
+PostgreSQL/SQL Server.
+
+Próxima etapa: executar a primeira estratégia restante de P5.03, começando por
+`full-refresh`, em fixture bilateral separada.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.02 table/view**; **NO-GO de paridade global e NO-GO
+de release público** permanecem.
+
+### Prompt 5 — DuckDB `full-refresh` bilateral (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbFullRefreshDataAsync`.
+Ela executa explicitamente `run --full-refresh` no dbt OSS 2.0.11 e
+`run --apply --full-refresh` no DataBuildra, usando arquivos DuckDB e schemas
+separados, e compara schema e multiset final de linhas.
+
+O build focado passou com 0 avisos/erros. A execução local permanece limitada
+pela ausência da referência fixa; no Run
+[#127](https://github.com/gventurasistemas/Buildra/actions/runs/51497067267),
+commit `ee15fc0`, o job `differential-duckdb` passou e o teste remoto foi
+aprovado. O TRX registra 24/24 testes aprovados, com SHA-256
+`F71A6F35D370B83758B3945BE9E3ED804C65113FBADF872E8775FF8A4C2EBF50`.
+
+Estado: **GO somente para P5.03 full-refresh**. `append`, `upsert/merge` e
+`rollback` continuam `not-tested` diferencialmente. O workflow global segue
+falho nos jobs legados PostgreSQL/SQL Server.
+
+Próxima etapa: executar a primeira célula restante de P5.04, `append`, com
+comparação bilateral real.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.03 full-refresh**; **NO-GO de paridade global e NO-GO
+de release público** permanecem.
+
+### Prompt 5 — DuckDB incremental `append` bilateral (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbAppendDataAsync`.
+Ela executa duas cargas reais com `incremental_strategy='append'` no dbt OSS
+2.0.11 e no DataBuildra, em arquivos DuckDB independentes, e compara o schema
+e o multiset final de linhas.
+
+O build focado passou com 0 avisos/erros. A execução local segue bloqueada
+pela ausência da referência dbt fixa; no Run
+[#128](https://github.com/gventurasistemas/Buildra/actions/runs/51497728293),
+commit `6d159b5`, o job `differential-duckdb` passou e o teste remoto foi
+aprovado. O TRX registra 25/25 testes aprovados.
+
+Estado: **GO somente para P5.04 append**. `upsert/merge` e `rollback` continuam
+`not-tested` diferencialmente. O workflow global segue falho nos jobs legados
+PostgreSQL/SQL Server.
+
+Próxima etapa: executar a primeira célula restante de P5.05, começando por
+`upsert/merge`, com comparação bilateral real.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.04 append**; **NO-GO de paridade global e NO-GO de
+release público** permanecem.
+
+### Prompt 5 — DuckDB `upsert/merge` bilateral (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbUpsertMergeDataAsync`.
+Ela executa duas cargas com chave `id`: o dbt OSS 2.0.11 usa a estratégia
+`merge` e o candidato usa `upsert`, que é o mapeamento de estratégia do
+DataBuildra. O schema e o multiset final são comparados em arquivos DuckDB
+independentes.
+
+O primeiro gate, Run #129, falhou de forma válida porque a comparação ainda
+tratava `merge` e `upsert` como SQL textual diferente. A fixture foi corrigida
+para usar uma identidade canônica apenas para o contrato observável desta
+célula; nenhuma linha, tipo ou schema foi normalizado. O build passou com 0
+avisos/erros e o Run
+[#130](https://github.com/gventurasistemas/Buildra/actions/runs/51499020687),
+commit `5b5e3e6`, passou no job `differential-duckdb`. O TRX registra 26/26
+testes aprovados, SHA-256
+`09669B46D02F9598FDD1CC028046002037772C8D151AE5253DC48EC44CFC9C99`.
+
+Estado: **GO somente para P5.05 upsert/merge**. `rollback` continua
+`not-tested` diferencialmente. O workflow global segue falho nos jobs legados
+PostgreSQL/SQL Server.
+
+Próxima etapa: executar a primeira célula restante, `rollback`, ou registrar
+NO-GO se a referência dbt não oferecer uma operação comparável verificável.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.05 upsert/merge**; **NO-GO de paridade global e NO-GO
+de release público** permanecem.
+
+### Prompt 5 — DuckDB rollback após falha bilateral (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesNativeDuckDbRollbackAfterFailureAsync`.
+Ela executa uma carga inicial nos dois motores, provoca uma segunda execução
+com relação inexistente, exige exit não zero em ambos e então compara o schema
+e as linhas preservados da carga inicial.
+
+O build passou com 0 avisos/erros. A execução local continua sem a referência
+dbt fixa; no Run
+[#131](https://github.com/gventurasistemas/Buildra/actions/runs/51499672743),
+commit `b9d98b4`, o job `differential-duckdb` passou. O TRX registra 27/27
+testes aprovados, SHA-256
+`F1F4DADFEF5E9C6011C347470CC3DF8BBE99FA2615A7E4CCE47A92295C0C770C`.
+
+Estado: **GO somente para P5.06 rollback após falha**, no escopo da fixture.
+Ephemeral permanece `not-tested` diferencialmente. O workflow global segue
+falho nos jobs legados PostgreSQL/SQL Server.
+
+Próxima etapa: Prompt 6 do plano, auditoria de robustez e reprodutibilidade do
+gate, começando pelos cenários negativos de referência ausente e artefato
+ausente.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito a P5.06 rollback**; **NO-GO de paridade global e NO-GO de
+release público** permanecem.
+
+### Prompt 6 — robustez do gate: referência e artefatos ausentes (24/12/2026)
+
+O comparador diferencial foi corrigido para não retornar `Passed` quando os
+dois lados apresentam conjuntos de artefatos vazios. Foram adicionados testes
+negativos para ausência bilateral de artefatos e para a combinação de código de
+saída não zero, DAG divergente e artefatos divergentes.
+
+Build focado Release: 0 avisos/erros; testes focados: 2/2 aprovados. O Run
+[#132](https://github.com/gventurasistemas/Buildra/actions/runs/51502219726),
+commit `0946c55`, confirmou `unit` e `differential-duckdb` verdes. Os jobs
+legados `differential-postgresql` e `differential-sqlserver` falharam, sem
+serem promovidos a evidência positiva.
+
+Estado: **GO restrito para a proteção contra referência/artefato ausentes**.
+O Prompt 6 permanece aberto para erro de comando, fixture vazia, comparador
+divergente, cancelamento, checksums/versões e reexecuções completas.
+
+Próxima etapa: testar a segunda lacuna do Prompt 6, fixture vazia e falha de
+comando, garantindo status estruturado `Failed`/`NotTested`.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito à proteção de referência/artefato ausentes**; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: evidência de comandos ausente (24/12/2026)
+
+O comparador diferencial agora também falha quando um dos lados não apresenta
+nenhuma evidência de comando executado. Assim, fixture vazia, execução omitida
+ou snapshot sintético não podem ser promovidos a `Passed` mesmo com artefatos e
+linhas iguais.
+
+Build focado: 0 avisos/erros; testes focados: 3/3 aprovados. O Run
+[#133](https://github.com/gventurasistemas/Buildra/actions/runs/51502739943),
+commit `c9f868b`, confirmou `unit` e `differential-duckdb` verdes. Os jobs
+legados PostgreSQL e SQL Server permaneceram falhos e separados da evidência
+positiva.
+
+Estado: **GO restrito para rejeição de referência, artefato ou comando
+ausentes**. O Prompt 6 permanece aberto para comparador divergente,
+cancelamento, checksums/versões e duas execuções completas reproduzíveis.
+
+Próxima etapa: testar divergência do comparador e cancelamento do job, mantendo
+`Failed`/`NotTested` explícitos.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito às proteções negativas já verificadas**; **NO-GO de
+paridade global e NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: divergência e cancelamento (24/12/2026)
+
+Foi verificada a rejeição de divergências deliberadas de SQL, schema, linhas e
+erro, além do cancelamento antes de iniciar um job diferencial. Os testes
+focados passaram 3/3 e o build Release passou com 0 avisos/erros.
+
+O Run [#134](https://github.com/gventurasistemas/Buildra/actions/runs/51503326969),
+commit `36e2088`, confirmou `unit` e `differential-duckdb` verdes. Os jobs
+legados PostgreSQL/SQL Server continuam falhos, sem promoção a evidência
+positiva.
+
+Estado: **GO restrito para divergência e cancelamento pré-execução**. O Prompt
+6 permanece aberto para checksums/versões, fixture vazia operacional,
+cancelamento durante execução e duas execuções completas no mesmo commit.
+
+Próxima etapa: auditar checksums, versões fixadas e reprodutibilidade do gate.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito às proteções negativas verificadas**; **NO-GO de paridade
+global e NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: checksums e versões fixadas (24/12/2026)
+
+Foi auditado que os workflows diferencial e de release usam os mesmos pares
+HTTPS/SHA-256 fixos para dbt OSS 2.0.11 e MiniJinja 2.5.0. O script de
+provisionamento valida o formato dos hashes, calcula `Get-FileHash` antes de
+extrair e confere as versões dos executáveis.
+
+A auditoria estática local dos workflows e do script passou. No Run
+[#134](https://github.com/gventurasistemas/Buildra/actions/runs/51503326969),
+commit `36e2088`, `differential-duckdb` passou depois do provisionamento da
+referência fixa. Os SHA-256 registrados são dbt
+`BF468F6F43F6D64EB636C2DD9DEB7D1EB17F7C57A09D509C0836B44C60688B4C` e MiniJinja
+`C65F1610F6BCC4C73B5C219505E3FD1D8D074840ACF3D83FADDF18F424E639D3`.
+
+Estado: **GO restrito para identidade, checksum e versão da referência no
+provisionamento**. O Prompt 6 permanece aberto para fixture vazia operacional,
+cancelamento durante execução e duas execuções completas no mesmo commit.
+
+Próxima etapa: exercitar fixture vazia operacional e cancelamento durante a
+execução, sem promover falha de infraestrutura a `Passed`.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito às proteções verificadas**; **NO-GO de paridade global e
+NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: fixture vazia e cancelamento durante execução (24/12/2026)
+
+O `ReferenceRunner` foi corrigido para encerrar a árvore do processo quando o
+cancelamento ocorre durante a leitura de stdout/stderr ou a espera de saída.
+Foram adicionados testes para cancelamento durante processo real e para
+rejeição operacional de fixture vazia.
+
+O build Release focado passou com 0 avisos/erros e os 3 testes focados passaram:
+cancelamento pré-início, cancelamento durante execução e o caminho de fixture
+vazia condicionado à referência. A fixture vazia não foi promovida a evidência
+local porque o host não possui as variáveis da referência dbt fixa; o teste
+exige essa referência no runner remoto.
+
+No Run [#51504644036](https://github.com/gventurasistemas/Buildra/actions/runs/51504644036),
+commit `75a86c2`, o job `differential-duckdb` passou com 32/32 testes e zero
+ignorados após provisionar dbt 2.0.11 com a referência fixa. A fixture vazia
+foi executada no runner remoto e rejeitada operacionalmente como esperado; não
+foi convertida em `Passed`. Os jobs legados PostgreSQL e SQL Server falharam
+separadamente e não foram usados como evidência positiva.
+
+Estado: **GO restrito para fixture vazia rejeitada e cancelamento durante
+execução no runner**. O Prompt 6 permanece aberto para duas execuções completas
+reproduzíveis no mesmo commit.
+
+Próxima etapa: repetir o gate completo no mesmo commit e comparar os artefatos,
+checksums e resultados das duas execuções.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito ao cancelamento verificado**; **NO-GO de paridade global e
+NO-GO de release público** permanecem.
+
+### Prompt 6 — robustez do gate: duas execuções reproduzíveis (24/12/2026)
+
+O job `differential-duckdb` foi executado duas vezes no mesmo commit `75a86c2`
+no Run [#51504644036](https://github.com/gventurasistemas/Buildra/actions/runs/51504644036):
+tentativa 1 e tentativa 2 passaram com 32/32 testes e zero ignorados. As duas
+execuções incluíram a fixture vazia, o cancelamento e as comparações
+diferenciais existentes.
+
+O workflow global falhou nas duas tentativas somente por
+`differential-postgresql` e `differential-sqlserver` legados. Esses resultados
+continuam separados e não foram usados para declarar paridade.
+
+Estado: **GO restrito para reprodutibilidade do escopo diferencial DuckDB**;
+**NO-GO para gate global**, devido aos jobs legados falhos.
+
+Próxima etapa: analisar os logs dos dois jobs legados e decidir, com evidência,
+se há correção autorizada ou se devem permanecer bloqueadores de release.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito ao escopo diferencial reproduzível**; **NO-GO de paridade
+global e NO-GO de release público** permanecem.
+
+### Prompt 6 — fechamento: gate global reproduzível (24/12/2026)
+
+Os jobs legados foram corrigidos com perfis nativos `adapter`, perfis dbt
+gerados no workspace do helper e variáveis de conexão explicitamente definidas
+no passo de comparação. No Run
+[#51592699951](https://github.com/gventurasistemas/Buildra/actions/runs/51592699951),
+commit `1fec283`, as tentativas 1 e 2 passaram globalmente com 10/10 jobs:
+unit, DuckDB, PostgreSQL (incluindo ref, source, not-null, table e freshness)
+e SQL Server (incluindo table).
+
+Estado: **Prompt 6 concluído com GO técnico restrito para robustez e
+reprodutibilidade do gate completo**. Isso não declara paridade universal nem
+release público.
+
+Próxima etapa: Prompt 7 — auditoria técnica e de release.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO de
+engenharia restrito ao gate completo reproduzível**; **NO-GO de paridade
+universal e NO-GO de release público** permanecem.
+
+### Prompt 7 — auditoria técnica e de release: build Release (24/12/2026)
+
+Foi executado restore locked e build Release no workspace atual:
+
+- `dotnet restore DataBuildra.slnx --locked-mode --ignore-failed-sources`: exit 0;
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror -p:NuGetAudit=false -m:1`: exit 0;
+- resultado do build: 0 avisos e 0 erros.
+
+A evidência é local e está associada ao commit `62c3d2c`; não autoriza release.
+
+Próxima etapa: executar a suíte completa configurada e classificar testes
+condicionais por pré-requisito real.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
+ao build Release verificado**; **NO-GO para release público** permanece.
+
+### Prompt 7 — auditoria técnica e de release: suíte completa local (24/12/2026)
+
+Foi executada a suíte completa em Release, com TRX preservado em
+`output/prompt-7-full-tests/prompt-7-full.trx`:
+
+`dotnet test DataBuildra.slnx --configuration Release --no-build --no-restore
+--results-directory output/prompt-7-full-tests --logger
+"trx;LogFileName=prompt-7-full.trx"`
+
+Resultado: **380 aprovados, 45 falhos, 0 ignorados, 425 totais**. Os 45
+resultados negativos são condicionais e verificáveis: 13 falhas da suíte
+MiniJinja/dbt por referência ausente, 20 falhas diferenciais por dbt fixo
+ausente e 12 falhas físicas por `DATABUILDRA_POSTGRES_TEST_CONNECTION`
+ausente. Nenhuma foi contada como aprovação ou convertida em skip.
+
+Próxima etapa: executar os gates de supply chain, vulnerabilidades,
+licenças/SBOM e integridade, mantendo os pré-requisitos ausentes como
+bloqueios explícitos.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
+ao build Release local**; **NO-GO para release público** permanece.
+
+### Prompt 7 — auditoria técnica e de release: supply chain e integridade (24/12/2026)
+
+Gates locais executados: vulnerabilidades NuGet exit 0, 28 projetos e 0
+advisories; SBOM CycloneDX JSON com 65 componentes e licença identificada em
+todos; SHA-256
+`3BA366C60C3AE5A1171E211AB392B98710723742BBC1B01976D73D17AB2C94FE`;
+arquivos legais presentes; e rollback existente com `rollback_ok=true` e hashes
+anterior/atual iguais.
+
+Foi encontrada divergência documental: o workspace possui 29 lockfiles,
+enquanto P41.36 registra 30. Assinatura/proveniência externa e revisão
+jurídica/marca humana continuam pendentes. Nenhum hash foi tratado como
+assinatura.
+
+Próxima etapa: executar instalação/smoke em ambientes previstos e
+empacotamento dry-run com verificação de integridade, sem publicar.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
+para supply chain local verificável**; **NO-GO para release público** permanece.
+
+### Prompt 7 — empacotamento dry-run e instalação limpa (24/12/2026)
+
+Sem publicar, `dotnet pack` gerou um único `DataBuildra.Cli.0.1.0-alpha.1.nupkg`
+com 132.270.472 bytes. O hash SHA-256 do pacote é
+`419BBD80425CE54E39C49C2807674297C385E54F6214DC373E197F97F829FED0` e coincide
+com `output/prompt-7-pack/SHA256.json`.
+
+O `scripts/install-smoke.ps1` passou em cache NuGet vazio no Windows, com
+instalação, `version`, `help`, compilação da fixture `examples/sales` (3
+modelos), verificação de `target/compiled` e desinstalação. A evidência está em
+`output/prompt-7-pack/install-evidence-2/result.json`.
+
+Próxima etapa: executar, quando o ambiente remoto estiver disponível, a matriz
+Linux/Windows, smoke Docker e proveniência do workflow; manter sem publicação.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO restrito
+para empacotamento/instalação local verificável**; **NO-GO para release público**
+permanece por causa dos pré-requisitos diferenciais ausentes, da divergência de
+lockfiles e da falta de atestação/revisão humana.
+
+### Prompt 7 — gate remoto de instalação, Docker e proveniência (24/12/2026)
+
+O [run remoto 51595373825](https://github.com/gventurasistemas/Buildra/actions/runs/51595373825)
+executou o commit exato `f0bb0a4` e passou nos jobs `build-test`, instalação
+limpa Ubuntu, instalação limpa Windows, `docker-smoke` e `provenance`.
+Os cinco TRX totalizaram **425/425 aprovados e 0 ignorados** (16 + 79 + 32 +
+14 + 284). A instalação bilateral confirmou `version`, `help`, compilação e
+desinstalação; o smoke Docker passou.
+
+O pacote remoto teve SHA-256
+`D74F68143B457F6219BF6062060905FE6887BBEE08CCC7ADF969F9672348B506`, igual nos
+dois `result.json` de instalação. `verification.json` confirmou a atestação
+OIDC/SLSA do workflow, repositório e commit. Os digests dos artefatos estão
+registrados no spec do Prompt 7.
+
+Esta evidência fecha os gates técnicos do Prompt 7 no escopo do workflow, mas
+não declara paridade global nem autoriza release público. Permanecem como
+bloqueios externos a revisão jurídica/marca humana e a reconciliação dos 29
+lockfiles atuais contra os 30 registrados em P41.36.
+
+Próxima etapa: Prompt 8 — decisão final e passagem de bastão, rechecando o
+commit candidato e consolidando a matriz/denominador sem promover native para
+differential.
+
+Decisões: **GO técnico P41.39** permanece histórico e separado; **GO técnico de
+release gate no escopo verificado**; **NO-GO para paridade global e NO-GO para
+release público** permanecem até os bloqueios externos e a revisão da matriz.
+
+### Prompt 8 — decisão final e passagem de bastão (24/12/2026)
+
+O gate P41 foi reexecutado no commit candidato exato `9d8b40e` pelo [run
+51596646345](https://github.com/gventurasistemas/Buildra/actions/runs/51596646345).
+`build-test`, instalações limpas Ubuntu/Windows, `docker-smoke` e `provenance`
+passaram. Os cinco TRX somaram **425/425 aprovados e 0 ignorados**. A atestação
+verificou o workflow, a branch e o commit `9d8b40e`; o pacote remoto teve SHA-256
+`B594A69716365DB5EBDF2FE69A408C369ECAE26E3C1396DB40A91F19421302CF`, igual nas
+duas evidências de instalação.
+
+A matriz consolidada permanece com 34 linhas: **24 passed, 7 not-tested, 1
+unsupported, 1 native-only e 1 failed histórico**. As linhas
+`native-only` não foram contadas como differential. O gate remoto de release
+não altera a matriz de paridade, limitada às fixtures bilaterais observadas.
+
+Bloqueios de paridade: células `partial`/`not-tested`/`unsupported` ainda
+obrigatórias ou fora do contrato, conforme a matriz do Prompt 10. Bloqueios de
+release: NO-GO explícito em `docs/RELEASE_AUDIT.md`, divergência de 29 contra 30
+lockfiles, revisão jurídica/marca humana e aprovação humana de publicação.
+
+Passagem de bastão: não criar tag, release ou pacote publicado. Qualquer
+retomada deve começar pela célula obrigatória mais antiga da matriz, com
+referência fixada, dois motores, schemas isolados, comparador e artefato
+preservado.
+
+Decisões finais: **GO técnico P41.39** permanece histórico; **NO-GO de paridade
+global** permanece; **NO-GO de release público** permanece. O GO técnico do
+workflow não autoriza publicação nem promove a matriz.
+
+### Remediação da célula P4.03 — filtros DuckDB (24/12/2026)
+
+Foi adicionada a fixture `ConfiguredDbtReferenceMatchesDataBuildraCliForFilterSemanticsAsync`.
+No [Run #51602864588](https://github.com/gventurasistemas/Buildra/actions/runs/51602864588),
+commit `656dc09`, dbt OSS 2.0.11 e DataBuildra executaram a mesma fixture em
+DuckDBs separados. A comparação verificou SQL normalizado, schema, linhas,
+exit codes e presença de artefatos; o TRX do job DuckDB registrou 33/33
+aprovados, incluindo a nova célula. O artefato
+`parity-duckdb-results` tem digest
+`sha256:cee61a957dd9d43b413a0a888830892e405a269b64b7033e7d70e033bfe0ea87`.
+
+Estado: **P4.03 passed**, somente para `trim`, `lower`, `upper`, `range` e
+`join` desta fixture. `map`, `select`, `reject` e outros filtros continuam
+`not-tested` diferencialmente. Nenhum resultado native foi promovido.
+
+Próxima etapa: remediar a próxima célula obrigatória pendente da matriz, sem
+reabrir P4.03.
+
+### Guard da célula P4.04 — configuração inline (24/12/2026)
+
+Foi adicionada a fixture negativa
+`InlineConfigReferenceRejectionRemainsNotTestedAsync`. No [Run
+#51604943687](https://github.com/gventurasistemas/Buildra/actions/runs/51604943687),
+commit `6638cf5`, o job DuckDB executou 34/34 testes aprovados e zero ignorados.
+Para a fixture P4.04, o dbt OSS 2.0.11 retornou exit code não zero ao rejeitar a
+statement `{% config(materialized='table') %}`; o DataBuildra compilou a mesma
+fixture com exit code 0. O teste classificou explicitamente o resultado como
+`DifferentialHarness.NotTested`.
+
+Este guard confirma a diferença de aceitação e evita promover um caso sem
+referência funcional. Não é evidência de paridade: P4.04 permanece
+**not-tested**, sem equivalência declarada e sem alteração do denominador
+24 passed, 7 not-tested, 1 unsupported, 1 native-only e 1 failed histórico.
+
+Próxima etapa: remediar P4.05, diagnósticos de erro, com uma fixture bilateral
+comparável e artefato verificável; não reabrir P4.03 nem promover P4.04.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
+### Remediação da célula P6.05 — freshness/SLA/nulo (26/12/2026)
+
+A investigação confirmou que a fixture usava a configuração antiga de source
+freshness. Para dbt OSS 2.0.11, `freshness` e `loaded_at_field` foram movidos
+para `config:` e o comando de referência passou a ser `dbt freshness
+--resource-type source`. O leitor aceita `sources.json` ou `run_results.json`
+e normaliza somente capitalização/enum de status.
+
+No [Run #51959343764](https://github.com/gventurasistemas/Buildra/actions/runs/51959343764),
+commit `9f62382`, os 10 jobs passaram. O TRX DuckDB registrou 38/38 testes
+aprovados; `ConfiguredDbtReferenceMatchesNativeDuckDbFreshnessStatusesAndNullAsync`
+comparou fresh, warn e nulo em DuckDBs isolados. O artefato
+`parity-duckdb-results` tem digest
+`sha256:e2ef6453cb859e203918b2e209d9ba308a4df473da33b372f95e1e70e9629dbd`.
+
+Estado: **P6.05 passed** somente para esses três estados. A recontagem
+verificável da matriz canônica é 39 linhas: 35 `passed`, 1 `not-tested`
+(`RELEASE`), 1 `unsupported`, 1 `native-only` e 1 falha histórica.
+
+Próxima etapa: tratar somente o gate externo `RELEASE`, que exige autoridade
+humana para marca, segurança, publicação e rollback; não reabrir P4.04 ou
+P6.05 sem nova divergência.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
+### Reconciliação da fila após o bloqueio de P6.05 (24/12/2026)
+
+Foi rechecada a matriz canônica e os documentos do plano para selecionar a
+próxima etapa sem repetir uma célula já evidenciada. Não há célula diferencial
+viável para execução imediata: P4.04 permanece bloqueada porque a referência
+dbt rejeita `{% config %}` (`dbt1502`), P6.05 permanece bloqueada porque o dbt
+DuckDB não produziu `sources.json` no Run #51613749728, e `RELEASE` permanece
+`not-tested` por decisão explícita de não publicar pacote, tag ou release.
+
+Nenhuma dessas condições autoriza promoção para `passed`; linhas native,
+unsupported e bloqueios externos continuam separados. O denominador auditado
+permanece 34 linhas: 27 `passed`, 4 `not-tested`, 1 `unsupported`, 1
+`native-only` e 1 falha histórica.
+
+Próxima etapa condicionada: retomar a primeira destas células somente quando
+o bloqueio externo for removido — referência dbt que aceite a fixture P4.04 ou
+que produza `sources.json` para P6.05. Até lá, não há execução adicional
+autorizada pelo plano sem alterar o escopo ou fabricar evidência.
+
+### Checagem de desbloqueio do ambiente dbt (24/12/2026)
+
+Uma checagem local verificou que o executável `dbt` não está disponível no
+`PATH` e que não estão definidas as variáveis `DATABUILDRA_DBT_REFERENCE_*`.
+Assim, o P6.05 não pode ser reproduzido localmente contra a referência fixada
+sem provisionamento externo. A evidência remota preservada no Run
+#51613749728 continua sendo a fonte verificável: exit code 1 e ausência de
+`sources.json`.
+
+Esse resultado confirma um bloqueio de ambiente, não uma aprovação ou uma
+falha bilateral do DataBuildra. A próxima ação permanece condicionada ao
+provisionamento da referência dbt e à produção do artefato de freshness.
+
+### Reprodução local do bloqueio P6.05 com referência fixada (24/12/2026)
+
+O binário oficial dbt OSS 2.0.11 já provisionado em
+`reference-environments/dbt-core-2.0.11-windows-x64` foi configurado
+temporariamente nas variáveis do harness e a fixture P6.05 foi executada
+isoladamente. O build Release passou com 0 warnings e 0 erros; a execução do
+teste falhou ao ler `reference-fresh/sources.json`, que não foi produzido pelo
+dbt, reproduzindo exatamente o bloqueio do Run #51613749728.
+
+O teste foi novamente deixado explicitamente `Skip`. Esta reprodução confirma
+o comportamento da referência fixada, mas ainda não fornece artefato bilateral;
+P6.05 permanece `not-tested` e não altera o denominador nem as decisões de GO.
+
+### Reconciliação de lockfiles da auditoria de release (24/12/2026)
+
+O comando `dotnet restore DataBuildra.slnx -p:RestoreLockedMode=true
+--ignore-failed-sources` passou. O inventário atual contém 29
+`packages.lock.json` NuGet e um `package-lock.json` npm de `DataBuildra.Web`:
+30 lockfiles de dependência no total, em ecossistemas distintos. A divergência
+histórica 29-versus-30 foi reconciliada nos documentos P41.36, Prompt 7 e na
+auditoria de release; não era um lockfile NuGet ausente.
+
+Essa reconciliação remove apenas esse achado documental. A aprovação humana
+jurídica/marca, os bloqueios de paridade e a proibição de publicação continuam
+inalterados.
+
+### Gate jurídico e de marca — bloqueio externo confirmado (24/12/2026)
+
+Foram revisados `docs/MASTER.md`, `docs/legal/name-search.md` e a auditoria de
+release. O gate de nome permanece fechado: não há conjunto completo de buscas
+diretas datadas em INPI, WIPO, USPTO, EUIPO/TMview, GitHub, NuGet, domínios ou
+Registro.br, nem aprovação humana para nome, notices, identidade de pacote e
+destino de publicação.
+
+Ação externa/responsável: a pessoa ou equipe autorizada para revisão jurídica e
+de marca deve registrar as consultas, a avaliação das classes Nice 9 e 42 e a
+aprovação explícita em `docs/legal/name-search.md`. Até essa decisão humana,
+não há autorização para tag, pacote público, release ou mudança de branding.
+
+### Triagem pública limitada do gate de marca (26/12/2026)
+
+Foi executada uma descoberta pública automatizada pelo termo exato
+`DataBuildra`, incluindo formas de consulta para web, GitHub, NuGet e INPI.
+Não houve resultado indexado. Os portais INPI e WIPO não expuseram resultado
+nominal legível para essa consulta automatizada. A USPTO foi então consultada
+interativamente com `Wordmark = DataBuildra`: a página mostrou `No results
+found`, com zero registros live e dead. A busca rápida do INPI também exibiu
+zero resultados, mas a própria página é marcada como ambiente de homologação,
+com dados de 07/07/2026; por isso não é evidência de registro de produção. A
+evidência limitada foi registrada em `docs/legal/name-search.md`; ela não
+cobre variantes, classes ou jurisdições e não é clearance, parecer jurídico ou
+aprovação de disponibilidade.
+
+Estado: o gate jurídico/de marca continua **bloqueado**. Próxima ação externa:
+revisor humano deve executar e registrar as buscas diretas de variantes e das
+classes Nice 9 e 42, avaliar conflitos e aprovar/rejeitar explicitamente a
+identidade de nome e publicação. Nenhuma reserva, registro, tag, pacote ou
+release foi criado.
+
+Tentativa adicional na WIPO Global Brand Database em 26/12/2026 foi bloqueada
+antes da busca por um desafio ALTCHA `Verified`. Nenhuma consulta WIPO foi
+enviada, nem houve tentativa de resolver ou contornar a barreira. O bloqueio
+externo foi registrado em `docs/legal/name-search.md` e permanece ação de
+revisor humano.
+
+O TMview foi consultado sem login no mesmo dia, com o critério padrão `Contém`
+e o valor `DataBuildra`; a página de resultados indicou `Não foi encontrada
+nenhuma linha`. O próprio TMview informa que sua ferramenta não constitui
+registro oficial e não produz efeito jurídico. A descoberta limitada foi
+registrada em `docs/legal/name-search.md`; variantes, classes, territórios,
+titulares, status e similaridade continuam pendentes de revisão humana.
+
+A busca pública de repositórios do GitHub por `DataBuildra` retornou 0
+resultados. Isso foi registrado em `docs/legal/name-search.md` apenas como
+disponibilidade observada no momento; não reserva identificador, não demonstra
+direito de marca e não criou ou alterou repositório, organização ou conta.
+
+A busca pública do NuGet.org por `DataBuildra` retornou 0 pacotes. O resultado
+foi registrado em `docs/legal/name-search.md` apenas como disponibilidade
+observada; não reserva o identificador, não confere direito de marca e não
+criou, alterou ou publicou pacote.
+
+As consultas RDAP somente leitura para `databuildra.com` em `rdap.org` e no
+endpoint Verisign `.com` retornaram HTTP 404, ambas sem corpo de resposta após
+o encerramento da conexão TLS. Isso foi registrado como observação técnica
+inconclusiva em `docs/legal/name-search.md`, não como disponibilidade do
+domínio; não houve consulta de registrador, reserva ou registro.
+
+Foi incluída em `docs/legal/name-search.md` uma passagem de bastão com os
+registros humanos obrigatórios para fontes, variantes, classes Nice, conflitos,
+identidade de pacote/domínio e autorização de publicação. Todas as linhas
+permanecem `pending`; a inclusão não representa aprovação jurídica ou de marca.
+
+A consulta RDAP pública do Registro.br para `databuildra.br` retornou HTTP 404
+sem corpo de resposta. O retorno foi registrado em `docs/legal/name-search.md`
+somente como evidência técnica observada; não afirma disponibilidade ou direito
+de uso e não envolveu fluxo de registrador, reserva ou registro.
+
+### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
+
+O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo
+`{{ config(...) }}` como a forma dbt válida. As fixtures internas foram
+migradas para a expressão e a fixture diferencial passou a exigir rejeição nos
+dois motores.
+
+No [Run #51957997525](https://github.com/gventurasistemas/Buildra/actions/runs/51957997525),
+commit `2231ade`, os 10 jobs passaram. O TRX DuckDB registrou 37/37 testes
+executados e aprovados, um ignorado; a fixture
+`InlineConfigStatementIsRejectedByBothEnginesAsync` verificou exit code não
+zero em dbt OSS 2.0.11 e DataBuildra, e diagnóstico contendo `config` no
+candidato. O artefato `parity-duckdb-results` tem digest
+`sha256:977a1fb0e51cf1c69b6471dcbe056b04847af041211dc4d837762fed7b55e59c`.
+
+Estado: **P4.04 passed** exclusivamente para a rejeição da statement inválida.
+O denominador atual é 34 linhas: 28 `passed`, 3 `not-tested`, 1 `unsupported`,
+1 `native-only` e 1 falha histórica.
+
+Próxima etapa: P6.05 permanece bloqueada até que a referência dbt produza
+`sources.json` para a fixture fresh/warn/nulo; não reabrir P4.04 sem nova
+divergência observável.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
+### Bloqueio da célula P6.05 — freshness/SLA/nulo (24/12/2026)
+
+Foi preparada a fixture bilateral com estados fresh, warn e nulo, usando
+DuckDBs isolados e probe de `source freshness` no dbt OSS 2.0.11. No [Run
+#51613749728](https://github.com/gventurasistemas/Buildra/actions/runs/51613749728),
+o dbt retornou exit code 1 já no estado fresh e não produziu
+`sources.json`. O TRX do guard registrou 38 testes, com 37 aprovados e 1
+falha por ausência desse artefato.
+
+Esse é um bloqueio externo da referência/ambiente, não evidência de falha ou
+sucesso de paridade do DataBuildra. O teste foi deixado explicitamente
+`Skip` com a limitação documentada; não houve comparação bilateral verificável
+nem promoção de P6.05. Estado: **not-tested**. O denominador permanece 34
+linhas: 27 `passed`, 4 `not-tested`, 1 `unsupported`, 1 `native-only` e 1
+falha histórica.
+
+Próxima etapa: seguir para a próxima célula obrigatória viável, deixando P6.05
+bloqueada até que a referência dbt produza `sources.json` para a mesma fixture.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
+### Remediação da célula P6.03 — timestamp, tombstone e erro (24/12/2026)
+
+A fixture `ConfiguredDbtReferenceMatchesNativeDuckDbTimestampTombstoneAndErrorAsync`
+foi executada contra dbt OSS 2.0.11 e o adapter DuckDB do DataBuildra, com
+bancos de origem isolados. As duas primeiras execuções diagnósticas expuseram e
+permitiram corrigir somente a tipagem textual de `dbt_is_deleted`; o comparador
+agora a converte explicitamente para booleano.
+
+No [Run #51609097933](https://github.com/gventurasistemas/Buildra/actions/runs/51609097933),
+commit `e979b40`, os 10 jobs passaram e o TRX DuckDB registrou 37/37 aprovados e
+zero ignorados. A fixture comparou timestamp, alteração de versão, tombstone de
+deleção e falha por coluna ausente; a falha foi não-zero e diagnosticada nos
+dois motores.
+
+Estado: **P6.03 passed** somente para essa fixture. O denominador atual é 27
+passed, 4 not-tested, 1 unsupported, 1 native-only e 1 failed histórico.
+
+Próxima etapa: remediar P6.05, freshness/SLA/nulo, sem reabrir P6.01, P6.02 ou
+P6.03.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
+### Remediação da célula P4.05 — diagnósticos de erro (24/12/2026)
+
+Foi adicionada a fixture
+`ConfiguredDbtReferenceAndDataBuildraReportComparableMissingRelationDiagnosticsAsync`.
+No [Run #51606160190](https://github.com/gventurasistemas/Buildra/actions/runs/51606160190),
+commit `7df834c`, o workflow completo passou nos 10 jobs; o TRX do job DuckDB
+registrou 35/35 testes aprovados e zero ignorados. A mesma relação inexistente
+foi executada em DuckDBs isolados: dbt OSS 2.0.11 e DataBuildra retornaram exit
+code não zero, produziram diagnóstico não vazio e continham o marcador estável
+de relação inexistente.
+
+Estado: **P4.05 passed** somente para essa semântica de falha. Não foram
+normalizados textos completos, códigos específicos nem outras classes de erro.
+O denominador atual passa a 25 passed, 6 not-tested, 1 unsupported, 1
+native-only e 1 failed histórico.
+
+Próxima etapa: remediar a próxima célula obrigatória pendente da matriz, sem
+reabrir P4.03, P4.04 ou P4.05.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.
+
+### Remediação da célula P5.07 — ephemeral (24/12/2026)
+
+A primeira execução remota da fixture falhou porque o runtime compilava somente
+o consumidor selecionado e não incluía sua dependência ephemeral na expansão
+CTE. A correção em `ModelCompiler.CompileRuntimeAsync` passou a incluir o
+fechamento transitivo das dependências; commit `9f588c3`.
+
+No [Run #51607541194](https://github.com/gventurasistemas/Buildra/actions/runs/51607541194),
+o workflow completo passou nos 10 jobs e o TRX DuckDB registrou 36/36 aprovados
+e zero ignorados. dbt OSS 2.0.11 e DataBuildra executaram a mesma fixture em
+DuckDBs isolados; o consumidor teve schema/linhas equivalentes, ambos os exit
+codes foram 0 e nenhuma relação física ephemeral foi criada.
+
+Estado: **P5.07 passed** somente para o consumidor table desta fixture. O
+denominador atual é 26 passed, 5 not-tested, 1 unsupported, 1 native-only e 1
+failed histórico.
+
+Próxima etapa: remediar a próxima célula obrigatória pendente, sem reabrir
+P4.03, P4.04, P4.05 ou P5.07.
+
+Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
+global** permanece; **NO-GO para release público** permanece.

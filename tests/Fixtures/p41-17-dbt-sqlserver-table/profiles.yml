@@ -1,0 +1,13 @@
+warehouse:
+  target: dev
+  outputs:
+    dev:
+      type: sqlserver
+      server: localhost
+      port: 1433
+      database: master
+      schema: analytics
+      user: sa
+      password: DataBuildra_CI_SqlServer_2026!
+      encrypt: true
+      trust_server_certificate: true

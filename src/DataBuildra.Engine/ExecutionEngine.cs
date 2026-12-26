@@ -173,8 +173,15 @@ public sealed class ExecutionEngine(IDatabaseAdapter adapter)
         }
         catch (Exception exception)
         {
-            return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, exception.GetType().Name);
+            return new NodeResult(node.Model.Name, NodeStatus.Failed, watch.ElapsedMilliseconds, DescribeExecutionException(exception));
         }
+    }
+
+    private static string DescribeExecutionException(Exception exception)
+    {
+        if (string.Equals(exception.GetType().FullName, "Microsoft.Data.SqlClient.SqlException", StringComparison.Ordinal))
+            return $"SQL Server error: {exception.Message}";
+        return exception.GetType().Name;
     }
 
     private async Task<(long Failures, int Attempts)> CountFailuresWithRetryAsync(Model model, DataTest rule, int retries, CancellationToken cancellationToken)
