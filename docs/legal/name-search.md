@@ -111,3 +111,23 @@ recorded as observed technical evidence only; it is not a representation that
 the domain is available, registrable or free to use. No registrar workflow,
 reservation, registration or modification was performed. Direct verification by
 an authorized human reviewer remains required.
+
+## Human review handoff — pending
+
+The following checklist is a handoff aid, not evidence of approval. A row may
+only be marked complete by the authorized reviewer who performed the stated
+review and records their identity, date, source and decision.
+
+| Required review | Current technical observation | Human record required | Status |
+|---|---|---|---|
+| Exact, variant and phonetic marks in INPI production records | Homologation query is not production evidence | queries, source, date, reviewer, conflicts and decision | pending |
+| Exact, variant and phonetic marks in WIPO | Automated access stopped at ALTCHA | direct WIPO query, date, reviewer, conflicts and decision | pending |
+| Exact, variant and phonetic marks in USPTO | Exact `Wordmark = DataBuildra` had no results | variants/classes, date, reviewer, conflicts and decision | pending |
+| EUIPO/TMview review | Broad `Contém` query had no rows; tool has no legal effect | relevant offices, variants/classes, reviewer and decision | pending |
+| Nice classes 9 and 42 | Not assessed | actual goods/services, conflict assessment and counsel review when needed | pending |
+| Repository, package and domain identity | GitHub/NuGet had no public exact results; RDAP replies are inconclusive | registrar and account checks, approved owner/targets and decision | pending |
+| Publication authorization | No authorization | explicit approver, date, release target and rollback authority | pending |
+
+Until every row is supported by the required human record, this document's
+gate remains closed and no tag, package, release, domain registration or
+branding change is authorized.

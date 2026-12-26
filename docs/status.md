@@ -3230,6 +3230,11 @@ o encerramento da conexão TLS. Isso foi registrado como observação técnica
 inconclusiva em `docs/legal/name-search.md`, não como disponibilidade do
 domínio; não houve consulta de registrador, reserva ou registro.
 
+Foi incluída em `docs/legal/name-search.md` uma passagem de bastão com os
+registros humanos obrigatórios para fontes, variantes, classes Nice, conflitos,
+identidade de pacote/domínio e autorização de publicação. Todas as linhas
+permanecem `pending`; a inclusão não representa aprovação jurídica ou de marca.
+
 A consulta RDAP pública do Registro.br para `databuildra.br` retornou HTTP 404
 sem corpo de resposta. O retorno foi registrado em `docs/legal/name-search.md`
 somente como evidência técnica observada; não afirma disponibilidade ou direito
