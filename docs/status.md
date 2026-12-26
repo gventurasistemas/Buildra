@@ -3207,6 +3207,13 @@ enviada, nem houve tentativa de resolver ou contornar a barreira. O bloqueio
 externo foi registrado em `docs/legal/name-search.md` e permanece ação de
 revisor humano.
 
+O TMview foi consultado sem login no mesmo dia, com o critério padrão `Contém`
+e o valor `DataBuildra`; a página de resultados indicou `Não foi encontrada
+nenhuma linha`. O próprio TMview informa que sua ferramenta não constitui
+registro oficial e não produz efeito jurídico. A descoberta limitada foi
+registrada em `docs/legal/name-search.md`; variantes, classes, territórios,
+titulares, status e similaridade continuam pendentes de revisão humana.
+
 ### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
 
 O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo

@@ -64,3 +64,14 @@ challenge. No WIPO query was submitted and the challenge was neither solved nor
 bypassed. This is an external access blocker, not a negative search result. A
 human reviewer must complete the legitimate access flow and record the direct
 query and its result.
+
+## TMview broad-name check — 2026-12-26
+
+TMview was queried interactively without login using its default `Contém`
+criterion and the value `DataBuildra`. The results page stated `Não foi
+encontrada nenhuma linha`. This is a broader substring-style query, not an
+exact-match or conflict analysis. TMview itself states that its search tools do
+not constitute official registers and that the information has no legal effect.
+The result is therefore limited discovery evidence only; it does not assess
+variants, classes, territories, owners, status, similar marks or unregistered
+use, and is not a clearance or legal opinion.
