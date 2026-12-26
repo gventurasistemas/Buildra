@@ -383,7 +383,7 @@ public sealed class CompatibilityHarnessTests
         }
     }
 
-    [Fact(Skip = "Blocked: fixed dbt OSS 2.0.11 DuckDB source freshness exits 1 without producing sources.json; no bilateral artifact is available.")]
+    [Fact]
     public async Task ConfiguredDbtReferenceMatchesNativeDuckDbFreshnessStatusesAndNullAsync()
     {
         var options = RequireReferenceOptions();
@@ -400,7 +400,7 @@ public sealed class CompatibilityHarnessTests
             await File.WriteAllTextAsync(Path.Combine(referenceProject, "dbt_project.yml"), "name: p605_reference\nprofile: p605_reference\nmodel-paths: [models]\n");
             await File.WriteAllTextAsync(Path.Combine(referenceProject, "profiles.yml"), $"p605_reference:\n  target: dev\n  outputs:\n    dev: {{ type: duckdb, path: '{referenceDatabase.Replace("\\", "/", StringComparison.Ordinal)}', schema: main, threads: 1 }}\n");
             await File.WriteAllTextAsync(Path.Combine(referenceProject, "models", "placeholder.sql"), "select 1 as id\n");
-            await File.WriteAllTextAsync(Path.Combine(referenceProject, "models", "schema.yml"), "version: 2\nsources:\n  - name: raw\n    schema: raw\n    freshness:\n      warn_after: {count: 60, period: minute}\n      error_after: {count: 120, period: minute}\n    loaded_at_field: loaded_at\n    tables:\n      - name: orders\n");
+            await File.WriteAllTextAsync(Path.Combine(referenceProject, "models", "schema.yml"), "version: 2\nsources:\n  - name: raw\n    schema: raw\n    config:\n      freshness:\n        warn_after: {count: 60, period: minute}\n        error_after: {count: 120, period: minute}\n      loaded_at_field: loaded_at\n    tables:\n      - name: orders\n");
             await File.WriteAllTextAsync(Path.Combine(candidateProject, "databuildra.yml"), "name: p605_candidate\nconfig_version: 1\nprofile: warehouse\nsources:\n  raw:\n    schema: raw\n    tables: { orders: orders }\n    freshness:\n      orders: { loaded_at: loaded_at, warn_after_minutes: 60, error_after_minutes: 120 }\n");
             await File.WriteAllTextAsync(Path.Combine(candidateProject, "profiles.yml"), $"warehouse:\n  target: dev\n  outputs:\n    dev: {{ adapter: duckdb, connection_string_env: {connectionVariable}, schema: raw, timeout_seconds: 60 }}\n");
             await File.WriteAllTextAsync(Path.Combine(candidateProject, "models", "placeholder.sql"), "select 1 as id\n");
@@ -408,7 +408,7 @@ public sealed class CompatibilityHarnessTests
             await CreateFreshnessSourceAsync(referenceDatabase, DateTimeOffset.UtcNow.AddMinutes(-5));
             await CreateFreshnessSourceAsync(candidateDatabase, DateTimeOffset.UtcNow.AddMinutes(-5));
             Environment.SetEnvironmentVariable(connectionVariable, $"Data Source={candidateDatabase}");
-            var freshReference = await RunDbtExitWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-fresh", ["source", "freshness"], CancellationToken.None);
+            var freshReference = await RunDbtExitWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-fresh", ["freshness", "--resource-type", "source"], CancellationToken.None);
             var freshCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
             Assert.Equal("pass", await ReadDbtFreshnessStatusAsync(Path.Combine(referenceProject, "reference-fresh")));
             Assert.True(freshReference.ExitCode == freshCandidate.ExitCode, $"dbt stdout={freshReference.StandardOutput} stderr={freshReference.StandardError}; candidate stdout={freshCandidate.StandardOutput} stderr={freshCandidate.StandardError}");
@@ -416,7 +416,7 @@ public sealed class CompatibilityHarnessTests
 
             await ReplaceFreshnessSourceAsync(referenceDatabase, DateTimeOffset.UtcNow.AddMinutes(-90));
             await ReplaceFreshnessSourceAsync(candidateDatabase, DateTimeOffset.UtcNow.AddMinutes(-90));
-            var warnReference = await RunDbtWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-warn", ["source", "freshness"], CancellationToken.None);
+            var warnReference = await RunDbtWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-warn", ["freshness", "--resource-type", "source"], CancellationToken.None);
             var warnCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
             Assert.Equal(0, warnReference.ExitCode);
             Assert.Equal(0, warnCandidate.ExitCode);
@@ -425,7 +425,7 @@ public sealed class CompatibilityHarnessTests
 
             await ReplaceFreshnessSourceAsync(referenceDatabase, null);
             await ReplaceFreshnessSourceAsync(candidateDatabase, null);
-            var nullReference = await RunDbtExitWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-null", ["source", "freshness"], CancellationToken.None);
+            var nullReference = await RunDbtExitWithTargetAndArgsAsync(options.ExecutablePath, referenceProject, "dev", "reference-null", ["freshness", "--resource-type", "source"], CancellationToken.None);
             var nullCandidate = await RunDataBuildraExitAsync("freshness", "--project-dir", candidateProject, "--target", "dev", "--log-format", "json");
             Assert.NotEqual(0, nullReference.ExitCode);
             Assert.NotEqual(0, nullCandidate.ExitCode);
@@ -1172,18 +1172,45 @@ public sealed class CompatibilityHarnessTests
 
     private static async Task<string> ReadDbtFreshnessStatusAsync(string targetPath)
     {
-        var text = await File.ReadAllTextAsync(Path.Combine(targetPath, "sources.json"));
+        var artifact = Path.Combine(targetPath, "sources.json");
+        if (!File.Exists(artifact)) artifact = Path.Combine(targetPath, "run_results.json");
+        if (!File.Exists(artifact))
+        {
+            var files = Directory.Exists(targetPath)
+                ? string.Join(";", Directory.EnumerateFiles(targetPath, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(targetPath, path)).OrderBy(path => path, StringComparer.Ordinal))
+                : "<target-path-missing>";
+            throw new FileNotFoundException($"dbt freshness artifact is absent; target files: {files}", artifact);
+        }
+        var text = await File.ReadAllTextAsync(artifact);
         using var document = JsonDocument.Parse(text);
         var results = document.RootElement.GetProperty("results");
-        if (results.GetArrayLength() == 0) throw new InvalidOperationException($"dbt sources.json has no results: {text}");
-        return results[0].GetProperty("status").GetString()!;
+        if (results.GetArrayLength() == 0)
+        {
+            var manifestPath = Path.Combine(targetPath, "manifest.json");
+            var sources = "<manifest-missing>";
+            if (File.Exists(manifestPath))
+            {
+                using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath));
+                sources = manifest.RootElement.TryGetProperty("sources", out var sourceNodes)
+                    ? string.Join(",", sourceNodes.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal))
+                    : "<sources-property-missing>";
+            }
+            throw new InvalidOperationException($"dbt freshness artifact has no results; manifest sources: {sources}; artifact: {text}");
+        }
+        return results[0].GetProperty("status").GetString()!.ToLowerInvariant();
     }
 
     private static string ReadNativeFreshnessStatus(DifferentialCommandEvidence evidence)
     {
         using var document = JsonDocument.Parse(evidence.StandardOutput);
         var source = document.RootElement.GetProperty("sources")[0];
-        return source.TryGetProperty("Status", out var status) ? status.GetString()! : source.GetProperty("status").GetString()!;
+        var status = source.TryGetProperty("Status", out var namedStatus) ? namedStatus : source.GetProperty("status");
+        return status.ValueKind switch
+        {
+            JsonValueKind.String => status.GetString()!,
+            JsonValueKind.Number => ((FreshnessStatus)status.GetInt32()).ToString(),
+            _ => throw new InvalidOperationException($"Native freshness status is not text or enum value: {evidence.StandardOutput}")
+        };
     }
 
     private static async Task CreateOrdersAsync(string databasePath)
