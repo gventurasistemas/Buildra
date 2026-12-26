@@ -244,7 +244,7 @@ public sealed class CompatibilityHarnessTests
     }
 
     [Fact]
-    public async Task InlineConfigReferenceRejectionRemainsNotTestedAsync()
+    public async Task InlineConfigStatementIsRejectedByBothEnginesAsync()
     {
         var options = RequireReferenceOptions();
         var fixture = Path.Combine(Path.GetTempPath(), $"databuildra-p404-inline-config-{Guid.NewGuid():N}");
@@ -261,9 +261,8 @@ public sealed class CompatibilityHarnessTests
             Assert.NotEqual(0, reference.ExitCode);
 
             var candidate = await RunDataBuildraExitAsync("compile", "--project-dir", fixture, "--target", "native");
-            Assert.Equal(0, candidate.ExitCode);
-            var report = DifferentialHarness.NotTested("inline-config-reference-unsupported", "dbt OSS 2.0.11 rejects inline config with dbt1502; no equivalence can be claimed.");
-            Assert.Equal(DifferentialResultStatus.NotTested, report.Status);
+            Assert.NotEqual(0, candidate.ExitCode);
+            Assert.Contains("config", candidate.StandardError + candidate.StandardOutput, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

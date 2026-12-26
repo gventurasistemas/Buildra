@@ -80,15 +80,11 @@ public sealed class JinjaParserTests
     }
 
     [Fact]
-    public void ParsesInlineConfigWithNamedArgumentsAsAStatement()
+    public void RejectsConfigAsAnUnsupportedStatement()
     {
         var result = JinjaParser.Parse(new JinjaTemplateSource("config.sql", "{% config(materialized='table', enabled=true) %}select 1"));
 
-        Assert.Empty(result.Diagnostics);
-        var statement = Assert.IsType<JinjaExpressionStatementNode>(result.Template.Nodes[0]);
-        var call = Assert.IsType<JinjaCallExpression>(statement.Expression);
-        Assert.Equal("config", Assert.IsType<JinjaNameExpression>(call.Target).Name);
-        Assert.Equal("materialized", call.Arguments[0].Name);
-        Assert.Equal("enabled", call.Arguments[1].Name);
+        Assert.False(result.Success);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("unsupported statement 'config'", StringComparison.Ordinal));
     }
 }
