@@ -55,3 +55,12 @@ Consequently this is only a dated record that the query was attempted; it is
 not reliable evidence for a production-registry result, clearance, availability
 or legal opinion. A human reviewer must repeat the query against the applicable
 production source and assess variants, Nice classes and conflicts.
+
+## WIPO access attempt — 2026-12-26
+
+The WIPO Global Brand Database was opened at `https://branddb.wipo.int/en/`.
+Before its search form was available, the site presented an ALTCHA `Verified`
+challenge. No WIPO query was submitted and the challenge was neither solved nor
+bypassed. This is an external access blocker, not a negative search result. A
+human reviewer must complete the legitimate access flow and record the direct
+query and its result.

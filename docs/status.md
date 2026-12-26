@@ -3201,6 +3201,12 @@ classes Nice 9 e 42, avaliar conflitos e aprovar/rejeitar explicitamente a
 identidade de nome e publicação. Nenhuma reserva, registro, tag, pacote ou
 release foi criado.
 
+Tentativa adicional na WIPO Global Brand Database em 26/12/2026 foi bloqueada
+antes da busca por um desafio ALTCHA `Verified`. Nenhuma consulta WIPO foi
+enviada, nem houve tentativa de resolver ou contornar a barreira. O bloqueio
+externo foi registrado em `docs/legal/name-search.md` e permanece ação de
+revisor humano.
+
 ### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
 
 O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo
