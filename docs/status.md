@@ -3219,6 +3219,11 @@ resultados. Isso foi registrado em `docs/legal/name-search.md` apenas como
 disponibilidade observada no momento; não reserva identificador, não demonstra
 direito de marca e não criou ou alterou repositório, organização ou conta.
 
+A busca pública do NuGet.org por `DataBuildra` retornou 0 pacotes. O resultado
+foi registrado em `docs/legal/name-search.md` apenas como disponibilidade
+observada; não reserva o identificador, não confere direito de marca e não
+criou, alterou ou publicou pacote.
+
 ### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
 
 O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo
