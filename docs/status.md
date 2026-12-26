@@ -3230,6 +3230,11 @@ o encerramento da conexão TLS. Isso foi registrado como observação técnica
 inconclusiva em `docs/legal/name-search.md`, não como disponibilidade do
 domínio; não houve consulta de registrador, reserva ou registro.
 
+A consulta RDAP pública do Registro.br para `databuildra.br` retornou HTTP 404
+sem corpo de resposta. O retorno foi registrado em `docs/legal/name-search.md`
+somente como evidência técnica observada; não afirma disponibilidade ou direito
+de uso e não envolveu fluxo de registrador, reserva ou registro.
+
 ### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
 
 O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo

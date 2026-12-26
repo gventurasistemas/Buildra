@@ -102,3 +102,12 @@ not confirmation that the domain is available or free to register. No domain
 was searched through a registrar, reserved, registered or modified. A human
 reviewer must verify the applicable domain registries and registrar conditions
 before any identity or publication decision.
+
+## `.br` Registro.br RDAP lookup — 2026-12-26
+
+The public Registro.br RDAP endpoint was queried read-only for
+`databuildra.br` and returned HTTP 404 without a response body. The response is
+recorded as observed technical evidence only; it is not a representation that
+the domain is available, registrable or free to use. No registrar workflow,
+reservation, registration or modification was performed. Direct verification by
+an authorized human reviewer remains required.
