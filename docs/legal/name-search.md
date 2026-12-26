@@ -92,3 +92,13 @@ returned for DataBuildra`. This is time-specific catalog discovery only; it
 does not reserve any package identifier, establish trademark rights, or
 authorize package publication. No package, owner or account was created or
 modified.
+
+## `.com` RDAP lookup attempt — 2026-12-26
+
+Read-only lookups for `databuildra.com` against both `rdap.org` and the
+Verisign `.com` RDAP endpoint returned HTTP 404, but each endpoint closed the
+TLS connection without a response body. This is a technical observation only,
+not confirmation that the domain is available or free to register. No domain
+was searched through a registrar, reserved, registered or modified. A human
+reviewer must verify the applicable domain registries and registrar conditions
+before any identity or publication decision.

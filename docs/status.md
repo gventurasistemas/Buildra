@@ -3224,6 +3224,12 @@ foi registrado em `docs/legal/name-search.md` apenas como disponibilidade
 observada; não reserva o identificador, não confere direito de marca e não
 criou, alterou ou publicou pacote.
 
+As consultas RDAP somente leitura para `databuildra.com` em `rdap.org` e no
+endpoint Verisign `.com` retornaram HTTP 404, ambas sem corpo de resposta após
+o encerramento da conexão TLS. Isso foi registrado como observação técnica
+inconclusiva em `docs/legal/name-search.md`, não como disponibilidade do
+domínio; não houve consulta de registrador, reserva ou registro.
+
 ### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
 
 O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo
