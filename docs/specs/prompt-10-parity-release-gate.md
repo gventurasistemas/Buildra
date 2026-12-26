@@ -155,7 +155,9 @@ aprovados. A fixture comparou os estados fresh, warn e nulo em bancos DuckDB
 isolados; o leitor aceitou `sources.json` ou o `run_results.json` da referência
 e normalizou somente a representação de status.
 
-P6.05 é `passed` exclusivamente nesse escopo. O denominador atual é 29
-`passed`, 2 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica.
-Permanecem **NO-GO para paridade global** e **NO-GO para release público**;
-o **GO técnico P41.39** continua histórico e separado.
+P6.05 é `passed` exclusivamente nesse escopo. A recontagem verificável da
+matriz canônica é 39 linhas: 35 `passed`, 1 `not-tested` (`RELEASE`), 1
+`unsupported`, 1 `native-only` e 1 falha histórica. O único `not-tested`
+restante é um gate externo de autorização pública, não uma célula bilateral
+sem execução. Permanecem **NO-GO para paridade global** e **NO-GO para release
+público**; o **GO técnico P41.39** continua histórico e separado.

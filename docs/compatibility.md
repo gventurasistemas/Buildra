@@ -352,8 +352,10 @@ This is the canonical inventory for the current demand. It reconciles the
 P4–P8 specifications, Prompt 10, the release audit and the verified run
 history. A `passed` row is only the exact fixture/scenario named in that row;
 it does not promote a broader feature family. `native` rows are deliberately
-not differential evidence. The inventory has 34 rows: 29 passed, 2 not-tested,
-1 unsupported, 1 native-only and 1 historical failed run.
+not differential evidence. The inventory has 39 rows: 35 passed, 1 not-tested,
+1 unsupported, 1 native-only and 1 historical failed run. The only remaining
+`not-tested` row is `RELEASE`; it is a public-release authorization gate, not
+unexecuted bilateral parity evidence.
 
 | ID | Reference/version | Adapter | Scenario and scope | Fixture/commands | Run, commit, artifact/digest | Classification | Gap or gate effect |
 |---|---|---|---|---|---|---|---|
@@ -512,5 +514,6 @@ DataBuildra em bancos isolados.
 
 O leitor aceita `sources.json` ou o `run_results.json` emitido pela referência
 v2 e normaliza apenas a capitalização/representação textual do status. P6.05 é
-`passed` somente nessa fixture; o denominador atual é 34 linhas: 29 `passed`,
-2 `not-tested`, 1 `unsupported`, 1 `native-only` e 1 falha histórica.
+`passed` somente nessa fixture; a recontagem verificável da matriz canônica é
+39 linhas: 35 `passed`, 1 `not-tested` (`RELEASE`), 1 `unsupported`, 1
+`native-only` e 1 falha histórica.

@@ -3099,12 +3099,13 @@ comparou fresh, warn e nulo em DuckDBs isolados. O artefato
 `parity-duckdb-results` tem digest
 `sha256:e2ef6453cb859e203918b2e209d9ba308a4df473da33b372f95e1e70e9629dbd`.
 
-Estado: **P6.05 passed** somente para esses três estados. O denominador atual
-é 34 linhas: 29 `passed`, 2 `not-tested`, 1 `unsupported`, 1 `native-only` e
-1 falha histórica.
+Estado: **P6.05 passed** somente para esses três estados. A recontagem
+verificável da matriz canônica é 39 linhas: 35 `passed`, 1 `not-tested`
+(`RELEASE`), 1 `unsupported`, 1 `native-only` e 1 falha histórica.
 
-Próxima etapa: reavaliar somente as células restantes `not-tested` e os gates
-externos de release, sem reabrir P4.04 ou P6.05 sem nova divergência.
+Próxima etapa: tratar somente o gate externo `RELEASE`, que exige autoridade
+humana para marca, segurança, publicação e rollback; não reabrir P4.04 ou
+P6.05 sem nova divergência.
 
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
