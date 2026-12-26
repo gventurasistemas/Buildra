@@ -3214,6 +3214,11 @@ registro oficial e não produz efeito jurídico. A descoberta limitada foi
 registrada em `docs/legal/name-search.md`; variantes, classes, territórios,
 titulares, status e similaridade continuam pendentes de revisão humana.
 
+A busca pública de repositórios do GitHub por `DataBuildra` retornou 0
+resultados. Isso foi registrado em `docs/legal/name-search.md` apenas como
+disponibilidade observada no momento; não reserva identificador, não demonstra
+direito de marca e não criou ou alterou repositório, organização ou conta.
+
 ### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
 
 O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo
