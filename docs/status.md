@@ -3180,6 +3180,22 @@ de marca deve registrar as consultas, a avaliação das classes Nice 9 e 42 e a
 aprovação explícita em `docs/legal/name-search.md`. Até essa decisão humana,
 não há autorização para tag, pacote público, release ou mudança de branding.
 
+### Triagem pública limitada do gate de marca (26/12/2026)
+
+Foi executada uma descoberta pública automatizada pelo termo exato
+`DataBuildra`, incluindo formas de consulta para web, GitHub, NuGet e INPI.
+Não houve resultado indexado. Os portais INPI e WIPO não expuseram resultado
+nominal legível para essa consulta automatizada, e a USPTO direciona a busca ao
+seu sistema interativo. A evidência limitada foi registrada em
+`docs/legal/name-search.md`; ela não é consulta direta às bases, clearance,
+parecer jurídico ou aprovação de disponibilidade.
+
+Estado: o gate jurídico/de marca continua **bloqueado**. Próxima ação externa:
+revisor humano deve executar e registrar as buscas diretas de variantes e das
+classes Nice 9 e 42, avaliar conflitos e aprovar/rejeitar explicitamente a
+identidade de nome e publicação. Nenhuma reserva, registro, tag, pacote ou
+release foi criado.
+
 ### Remediação da célula P4.04 — rejeição de statement config (26/12/2026)
 
 O parser Jinja deixou de aceitar `{% config(...) %}` como statement, mantendo

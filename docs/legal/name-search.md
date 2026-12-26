@@ -17,3 +17,19 @@ DataBuildra is a development name only. This document is not a trademark clearan
 5. Keep dated evidence here and stop publication if a material conflict or uncertainty remains.
 
 The gate remains **closed** until every required item has documented human review and approval.
+
+## Limited public discovery — 2026-12-26
+
+An automated public-web discovery for the exact term `DataBuildra` returned no
+indexed result for the generic term, GitHub, NuGet or INPI query forms. The
+INPI and WIPO portals were reachable but did not expose a readable nominal
+search result to the automated client; the USPTO page directs users to its
+interactive Trademark Search system. This is negative discovery evidence only,
+not a direct database search, clearance result, availability conclusion or
+legal opinion.
+
+The required human gate is unchanged: a reviewer must run and record direct
+searches (including variants and Nice classes 9 and 42) in INPI, WIPO, USPTO
+and EUIPO/TMview, assess conflicts, and explicitly approve or reject the name
+and publication identity. No name, domain, package, repository organization or
+trademark was reserved or registered in this activity.
