@@ -3188,9 +3188,12 @@ Foi executada uma descoberta pública automatizada pelo termo exato
 Não houve resultado indexado. Os portais INPI e WIPO não expuseram resultado
 nominal legível para essa consulta automatizada. A USPTO foi então consultada
 interativamente com `Wordmark = DataBuildra`: a página mostrou `No results
-found`, com zero registros live e dead. A evidência limitada foi registrada em
-`docs/legal/name-search.md`; ela não cobre variantes, classes ou jurisdições e
-não é clearance, parecer jurídico ou aprovação de disponibilidade.
+found`, com zero registros live e dead. A busca rápida do INPI também exibiu
+zero resultados, mas a própria página é marcada como ambiente de homologação,
+com dados de 07/07/2026; por isso não é evidência de registro de produção. A
+evidência limitada foi registrada em `docs/legal/name-search.md`; ela não
+cobre variantes, classes ou jurisdições e não é clearance, parecer jurídico ou
+aprovação de disponibilidade.
 
 Estado: o gate jurídico/de marca continua **bloqueado**. Próxima ação externa:
 revisor humano deve executar e registrar as buscas diretas de variantes e das

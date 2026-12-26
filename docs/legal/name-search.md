@@ -44,3 +44,14 @@ wordmark query at that time. It does not assess `Data Buildra`, `DataBuild`,
 `Buildra`, phonetic or confusingly similar marks, owners, goods/services,
 classes, other jurisdictions, common-law use, or availability. It is not a
 clearance or legal opinion.
+
+## Direct INPI exact-term check — 2026-12-26
+
+The INPI quick search was queried interactively with the exact term
+`DataBuildra`. It displayed zero results and the message `Nenhum resultado
+encontrado`. However, the portal banner identified the instance as `Ambiente de
+homologação — versão de avaliação` and displayed data updated on 2026-07-07.
+Consequently this is only a dated record that the query was attempted; it is
+not reliable evidence for a production-registry result, clearance, availability
+or legal opinion. A human reviewer must repeat the query against the applicable
+production source and assess variants, Nice classes and conflicts.
