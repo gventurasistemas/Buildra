@@ -25,13 +25,13 @@ public sealed class ArtifactTests
         Assert.Throws<BuildException>(() => DbtArtifactImport.ReadManifest("{"));
     }
     [Fact]
-    public void DeferredDbtRelationsRequireNativeTwoPartRelations()
+    public void DeferredDbtRelationsPreserveOptionalCatalog()
     {
         const string supported = """{"metadata":{"dbt_schema_version":"https://schemas.getdbt.com/dbt/manifest/v12.json"},"nodes":{"model.demo.orders":{"unique_id":"model.demo.orders","relation_name":"\"analytics\".\"orders\""}}}""";
         var relations = DbtArtifactImport.ReadDeferredModelRelations(supported);
         Assert.Equal(new Relation("analytics", "orders"), relations["orders"]);
         const string catalog = """{"metadata":{"dbt_schema_version":"https://schemas.getdbt.com/dbt/manifest/v12.json"},"nodes":{"model.demo.orders":{"unique_id":"model.demo.orders","relation_name":"\"database\".\"analytics\".\"orders\""}}}""";
-        Assert.Throws<BuildException>(() => DbtArtifactImport.ReadDeferredModelRelations(catalog));
+        Assert.Equal(new Relation("analytics", "orders", "database"), DbtArtifactImport.ReadDeferredModelRelations(catalog)["orders"]);
     }
     [Theory]
     [InlineData("manifest.valid.json", ArtifactSchemas.ManifestFileName)]

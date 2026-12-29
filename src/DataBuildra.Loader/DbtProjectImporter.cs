@@ -10,7 +10,7 @@ public static class DbtProjectImporter
 {
     private const long MaximumYamlBytes = 1_048_576;
 
-    public static DbtImportedProject Import(string directory, string? targetName = null)
+    public static DbtImportedProject Import(string directory, string? targetName = null, string? profilesDirectory = null)
     {
         var root = Path.GetFullPath(directory);
         if (!Directory.Exists(root) || new DirectoryInfo(root).Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -23,7 +23,7 @@ public static class DbtProjectImporter
         if (configVersion is not null && configVersion != "2")
             throw new BuildException("Only dbt config-version: 2 is supported.");
 
-        var selectedTarget = ImportTarget(root, profile, targetName);
+        var selectedTarget = ImportTarget(root, profile, targetName, profilesDirectory);
         var propertyFiles = EnumeratePropertyFiles(root).ToImmutableArray();
         var properties = propertyFiles.Select(ReadYaml).Select(node => Mapping(node, "schema.yml")).ToArray();
         var sources = properties.SelectMany(ImportSources).ToImmutableArray();
@@ -84,9 +84,13 @@ public static class DbtProjectImporter
         return result.ToImmutable();
     }
 
-    private static DbtImportedTarget ImportTarget(string root, string profile, string? requestedTarget)
+    private static DbtImportedTarget ImportTarget(string root, string profile, string? requestedTarget, string? profilesDirectory)
     {
-        var profiles = Mapping(ReadYaml(Path.Combine(root, "profiles.yml")), "profiles.yml");
+        var profilesRoot = profilesDirectory is null ? root : Path.GetFullPath(profilesDirectory);
+        if (!Directory.Exists(profilesRoot) || new DirectoryInfo(profilesRoot).Attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new BuildException("Profiles directory is missing or linked.");
+        var profilesPath = Path.Combine(profilesRoot, "profiles.yml");
+        var profiles = Mapping(ReadYaml(profilesPath), "profiles.yml");
         if (!profiles.TryGetValue(profile, out var profileNode))
             throw new BuildException($"dbt profile '{profile}' was not found.");
         var group = Mapping(profileNode, "profiles.yml");

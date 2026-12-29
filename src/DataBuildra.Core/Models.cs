@@ -13,9 +13,9 @@ public static partial class Identifier
         ? value : throw new BuildException("Invalid SQL identifier (use ASCII letters, digits and underscores).");
     public static string Quote(string value) => $"[{Require(value)}]";
 }
-public sealed record Relation(string Schema, string Name)
+public sealed record Relation(string Schema, string Name, string? Database = null)
 {
-    public string Sql => $"{Identifier.Quote(Schema)}.{Identifier.Quote(Name)}";
+    public string Sql => Database is null ? $"{Identifier.Quote(Schema)}.{Identifier.Quote(Name)}" : $"{Identifier.Quote(Database)}.{Identifier.Quote(Schema)}.{Identifier.Quote(Name)}";
 }
 public enum Materialization { View, Table, Ephemeral, Incremental }
 public enum IncrementalStrategy { Append, Upsert, DeleteInsert }

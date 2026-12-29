@@ -740,6 +740,29 @@ public sealed class CliTests
     }
 
     [Fact]
+    public async Task SeedOfflineDiscoversNestedCsvFilesWithoutOpeningAnAdapterAsync()
+    {
+        var parent = Directory.CreateTempSubdirectory("databuildra-cli-seed-offline-");
+        var project = Path.Combine(parent.FullName, "sample");
+        try
+        {
+            Assert.Equal(0, (await RunAsync("init", project)).ExitCode);
+            var nested = Path.Combine(project, "seeds", "nested");
+            Directory.CreateDirectory(nested);
+            await File.WriteAllTextAsync(Path.Combine(project, "seeds", "root.csv"), "id\n1\n");
+            await File.WriteAllTextAsync(Path.Combine(nested, "child.csv"), "id\n2\n");
+
+            var result = await RunAsync("seed", "--project-dir", project);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("\"Name\":\"root\"", result.StandardOutput, StringComparison.Ordinal);
+            Assert.Contains("\"Name\":\"child\"", result.StandardOutput, StringComparison.Ordinal);
+            Assert.DoesNotContain("connection", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { parent.Delete(true); }
+    }
+
+    [Fact]
     public async Task GovernancePhysicalDiagnostic()
     {
         var parent = Directory.CreateTempSubdirectory("databuildra-governance-diagnostic-");

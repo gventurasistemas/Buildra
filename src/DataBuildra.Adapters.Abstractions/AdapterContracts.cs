@@ -10,14 +10,16 @@ public static class AdapterContract
 
 public sealed record AdapterRelation
 {
-    public AdapterRelation(string schema, string name)
+    public AdapterRelation(string schema, string name, string? database = null)
     {
         Schema = Identifier.Require(schema);
         Name = Identifier.Require(name);
+        Database = database is null ? null : Identifier.Require(database);
     }
 
     public string Schema { get; }
     public string Name { get; }
+    public string? Database { get; }
 }
 
 public sealed record AdapterColumn

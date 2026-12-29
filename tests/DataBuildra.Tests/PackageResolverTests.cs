@@ -13,6 +13,16 @@ namespace DataBuildra.Tests;
 public sealed class PackageResolverTests
 {
     [Fact]
+    public void RejectsDbtPackageDeclarationInsteadOfReportingFalseSuccess()
+    {
+        using var fixture = new PackageFixture();
+        fixture.WriteConfig("packages:\n  - package: dbt-labs/dbt_utils\n    version: 1.3.0\n");
+
+        var error = Assert.Throws<BuildException>(() => PackageResolver.Resolve(fixture.Root));
+
+        Assert.Contains("using 'package:'", error.Message, StringComparison.Ordinal);
+    }
+    [Fact]
     public void ResolvesAllowlistedPackagesIntoDeterministicLockfile()
     {
         using var fixture = new PackageFixture();

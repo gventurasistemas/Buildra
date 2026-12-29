@@ -36,6 +36,8 @@ public static class PackageResolver
         if (!File.Exists(configPath)) return new PackageLock(1, []);
 
         var config = ReadYaml(configPath);
+        if (config.Packages.Any(request => !string.IsNullOrWhiteSpace(request.Package)))
+            throw new BuildException("dbt packages.yml declarations using 'package:' require a verified local package or an explicit supported remote pin; dependency was not silently ignored.");
         var allowlist = config.Allowlist.ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (allowlist.Count != config.Allowlist.Count || allowlist.Any(name => !PackageNamePattern.IsMatch(name)))
             throw new BuildException("Package allowlist contains an invalid or duplicate name.");
@@ -237,6 +239,7 @@ public sealed class PackageConfig
 
 public sealed class PackageRequest
 {
+    public string? Package { get; set; }
     public string Name { get; set; } = "";
     public string Version { get; set; } = "";
     public string? Source { get; set; }

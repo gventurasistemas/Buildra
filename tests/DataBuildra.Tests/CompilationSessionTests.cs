@@ -23,4 +23,17 @@ public sealed class CompilationSessionTests
         Assert.Equal("upstream", Assert.Single(compiled.Dependencies));
         Assert.Contains("[analytics].[upstream]", compiled.Sql, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TargetNameIsRenderedAndSeparatesWarmCacheEntries()
+    {
+        var model = new Model("target_probe", "models/target_probe.sql", new Relation("analytics", "target_probe"), Materialization.View, "SELECT '{{ target.name }}' AS environment", []);
+        var project = new Project("session-target", ".", "warehouse", [model], new Dictionary<string, Relation>());
+
+        var hml = new CompilationSession(project, "sqlserver", targetName: "hml");
+        var prod = new CompilationSession(project, "sqlserver", targetName: "prod");
+
+        Assert.Contains("hml", Assert.Single(hml.Plan).Sql, StringComparison.Ordinal);
+        Assert.Contains("prod", Assert.Single(prod.Plan).Sql, StringComparison.Ordinal);
+    }
 }

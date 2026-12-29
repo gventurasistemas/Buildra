@@ -215,15 +215,16 @@ public static class NativeTemplateRenderer
 
 public static class ModelCompiler
 {
-    public static IReadOnlyList<CompiledModel> Compile(Project project, IReadOnlyDictionary<string, Relation>? deferredRelations = null, string adapterName = "sqlserver", DbtJinjaCompilationOptions? compilation = null, bool allowRuntimePlanning = false)
+    public static IReadOnlyList<CompiledModel> Compile(Project project, IReadOnlyDictionary<string, Relation>? deferredRelations = null, string adapterName = "sqlserver", DbtJinjaCompilationOptions? compilation = null, bool allowRuntimePlanning = false, string? targetName = null)
     {
+        targetName ??= project.Profile;
         var discoveryRelations = project.Models.ToDictionary(model => model.Name, model => model.Relation, StringComparer.OrdinalIgnoreCase);
         if (deferredRelations is not null)
             foreach (var (name, relation) in deferredRelations)
                 if (!discoveryRelations.TryAdd(name, relation)) throw new BuildException($"Deferred relation conflicts with local model: {name}.");
         var resolvedModels = project.Models.Select(model =>
         {
-            var context = new DbtJinjaContext(DbtJinjaPhase.Compile, model.Relation, new DbtJinjaTarget(project.Profile, adapterName), discoveryRelations, project.Sources,
+            var context = new DbtJinjaContext(DbtJinjaPhase.Compile, model.Relation, new DbtJinjaTarget(targetName, adapterName), discoveryRelations, project.Sources,
                 compilation?.Variables, compilation?.AllowedEnvironmentVariables, compilation?.Environment, relation => RenderRelation(relation, adapterName), configurationLayers: LayersFor(model, compilation), macros: compilation?.Macros, discoverConfiguration: true);
             var result = DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, context, loader: compilation?.Macros.CreateLoader()).GetAwaiter().GetResult();
             if (!result.Render.Success) throw new BuildException(result.Render.Diagnostics.First(diagnostic => diagnostic.Severity == JinjaDiagnosticSeverity.Error).Message);
@@ -236,7 +237,7 @@ public static class ModelCompiler
                 if (!models.TryAdd(name, relation)) throw new BuildException($"Deferred relation conflicts with local model: {name}.");
         var rendered = resolvedModels.ToDictionary(model => model.Name, model =>
         {
-            var context = new DbtJinjaContext(DbtJinjaPhase.Compile, model.Relation, new DbtJinjaTarget(project.Profile, adapterName), models, project.Sources,
+            var context = new DbtJinjaContext(DbtJinjaPhase.Compile, model.Relation, new DbtJinjaTarget(targetName, adapterName), models, project.Sources,
                 compilation?.Variables, compilation?.AllowedEnvironmentVariables, compilation?.Environment, relation => RenderRelation(relation, adapterName), configurationLayers: LayersFor(model, compilation), macros: compilation?.Macros, allowRuntimePlanning: allowRuntimePlanning);
             var result = DbtJinjaRenderer.RenderAsync(model.Sql, model.Path, context, loader: compilation?.Macros.CreateLoader()).GetAwaiter().GetResult();
             if (!result.Render.Success) throw new BuildException(result.Render.Diagnostics.First(diagnostic => diagnostic.Severity == JinjaDiagnosticSeverity.Error).Message);

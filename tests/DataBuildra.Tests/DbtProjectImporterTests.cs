@@ -119,6 +119,44 @@ public sealed class DbtProjectImporterTests
         finally { Environment.SetEnvironmentVariable(variable, null); }
     }
 
+    [Fact]
+    public void LoadsProfileFromExternalDirectoryAndHonorsExplicitTarget()
+    {
+        using var fixture = new DbtFixture();
+        var external = Directory.CreateTempSubdirectory("databuildra-profiles-");
+        try
+        {
+            File.Delete(Path.Combine(fixture.Root, "profiles.yml"));
+            File.WriteAllText(Path.Combine(external.FullName, "profiles.yml"), """
+                warehouse:
+                  target: dev
+                  outputs:
+                    dev: { type: duckdb, path: external.duckdb, schema: analytics }
+                    ci: { type: duckdb, path: ci.duckdb, schema: ci }
+                """);
+
+            var imported = DbtProjectImporter.Import(fixture.Root, "ci", external.FullName);
+
+            Assert.Equal("ci", imported.Target.Name);
+            Assert.Equal("ci", imported.Target.Schema);
+            Assert.Equal("ci.duckdb", imported.Target.Path);
+        }
+        finally { external.Delete(true); }
+    }
+
+    [Fact]
+    public void MissingExternalProfilesFileFailsClearly()
+    {
+        using var fixture = new DbtFixture();
+        var external = Directory.CreateTempSubdirectory("databuildra-profiles-");
+        try
+        {
+            var error = Assert.Throws<BuildException>(() => DbtProjectImporter.Import(fixture.Root, profilesDirectory: external.FullName));
+            Assert.Contains("Missing, linked or oversized file: profiles.yml", error.Message);
+        }
+        finally { external.Delete(true); }
+    }
+
     private sealed class DbtFixture : IDisposable
     {
         public DbtFixture(string? vars = null)
