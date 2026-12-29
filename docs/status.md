@@ -1,5 +1,213 @@
 # DataBuildra — status oficial do progresso
 
+## Demanda documental: prompts SQL Server / dbt Core 1.8.9 (29/12/2026)
+
+### BR-00 — Estado atual: aprovada no escopo local; SQL Server físico pendente
+
+Nesta retomada, Python 3.11.9 foi instalado em escopo de usuário e o virtualenv
+foi criado em `tmp/dbt-core-1.8.9-sqlserver-1.8.7/.venv`. `importlib.metadata`,
+imports, `pip check`, `dbt --version` e `pyodbc` passaram com Core 1.8.9 e
+adapter SQL Server 1.8.7.
+
+Foi criada fixture SQL Server sanitizada em `tmp/dbt-core-1.8.9-sqlserver-1.8.7/fixture`,
+com perfil fictício, `ODBC Driver 18 for SQL Server` e modelo sintético. O
+comando `dbt --no-send-anonymous-usage-stats parse --project-dir
+tmp/dbt-core-1.8.9-sqlserver-1.8.7/fixture --profiles-dir
+tmp/dbt-core-1.8.9-sqlserver-1.8.7/fixture --target dev --no-write-json`
+foi corrigido para o caminho efetivo e executado com código 0, reportando
+`Running with dbt=1.8.9` e `Registered adapter: sqlserver=1.8.7`. Não houve
+conexão física nem segredo.
+
+**Aceite BR-00:** aprovado para identidade, dependências, ODBC e parse offline.
+Validação física de SQL Server continua explicitamente pendente e não é
+necessária para liberar BR-01, que deve manter suas próprias células físicas
+como bloqueadas caso o laboratório não esteja disponível.
+
+### BR-01 — Estado atual: aprovada
+
+Defeito reproduzido e corrigido: `--profiles-dir` era reconhecido pela CLI,
+mas não era propagado para `DbtProjectImporter`/`DbtProjectLoader`, que sempre
+abriam `profiles.yml` na raiz do projeto. A correção propaga o diretório
+explicitamente e mantém target explícito; diretório ausente ou arquivo ausente
+falha claramente.
+
+Arquivos alterados: `src/DataBuildra.Loader/DbtProjectImporter.cs`,
+`src/DataBuildra.Loader/DbtProjectLoader.cs`, `src/DataBuildra.Cli/Program.cs` e
+`tests/DataBuildra.Tests/DbtProjectImporterTests.cs`.
+
+Evidências:
+
+- teste focado do importer: 10/10 aprovados, 0 falhos, 0 ignorados;
+- testes da CLI: 20/20 aprovados, 0 falhos, 0 ignorados;
+- `dotnet build DataBuildra.slnx --configuration Release --no-restore --warnaserror -m:1`: código 0, 0 avisos, 0 erros;
+- `git diff --check`: código 0.
+
+O aceite completo permanece pendente: ainda não foi implementado/testado o
+fluxo específico de `packages.yml` dbt (`package: dbt-labs/dbt_utils`, lock,
+macro/teste/dispatch e modo offline explícito). BR-02 não inicia até fechar
+essa parte de BR-01.
+
+Atualização: o candidato agora detecta `package:` e falha explicitamente sem
+falso sucesso quando não há pacote verificado. O teste
+`RejectsDbtPackageDeclarationInsteadOfReportingFalseSuccess` foi incluído;
+conjunto focado PackageResolver/importer/CLI passou 39/39, sem ignorados.
+Na referência, o trust store do Python foi corrigido com `python-certifi-win32`
+no virtualenv isolado, sem desabilitar TLS. `requests` para o registry retornou
+HTTP 200 e `dbt deps` com Core 1.8.9/adapter 1.8.7 terminou com código 0,
+instalando `dbt-labs/dbt_utils` 1.3.0 e gerando `package-lock.yml`. O pacote
+foi mantido separado do runtime DataBuildra.
+
+**Aceite BR-01:** aprovado. Perfil externo, target explícito, diagnóstico de
+ausência, credenciais sem log, detecção segura de package dbt e resolução
+diferencial autorizada foram demonstrados. A próxima etapa permitida é BR-02.
+
+### BR-02 — Estado atual: aprovada no escopo local
+
+Defeito reproduzido no caminho offline: `ModelCompiler.Compile` construía o
+contexto Jinja com `project.Profile` em vez do target selecionado. A correção
+propaga `targetName` por `CompilationSession` e CLI, inclui o target na chave
+de cache e usa o valor no contexto de renderização.
+
+Evidência local final: `TargetNameIsRenderedAndSeparatesWarmCacheEntries`
+comprovou renderização distinta para hml/prod com cache aquecido; a suíte
+focada de CompilationSession/templates/CLI passou 30/30, sem ignorados; build
+Release passou com 0 avisos e 0 erros. Nenhuma paridade além dos testes
+executados foi declarada.
+
+**Aceite BR-02:** aprovado no escopo local. Próxima etapa: BR-03.
+
+### BR-03 — Estado atual: aprovada no escopo local
+
+Defeito reproduzido: `Relation` e `AdapterRelation` não possuíam catálogo e o
+loader rejeitava `database` na configuração. A correção adicionou catálogo
+opcional preservando construtores legados, transportou o database do target
+para modelos, fontes e snapshots, aceitou `config(database=...)` e adicionou
+quoting SQL Server por componente (`[Catalog].[Schema].[Name]`).
+
+Evidências finais: build Release código 0, 0 avisos/erros; testes focados de
+artifact/adapter/importer 23/23 aprovados, 0 falhos, 0 ignorados;
+`git diff --check` passou. `DbtArtifactImport` e export preservam relação
+de três componentes em manifest/defer, e o teste confirma catálogos distintos
+não colidem. **Aceite BR-03:** aprovado no escopo local. Próxima etapa: BR-04.
+
+### BR-04 — Estado atual: aprovada
+
+O transporte de catálogo de fontes foi preservado na relação física e os
+artefatos/defer agora aceitam e exportam `database.schema.identifier`, sem
+alterar a chave lógica de `source()`. O teste legado de relações defer foi
+atualizado para exigir preservação do catálogo.
+
+Validação: build Release código 0, 0 avisos/erros; testes focados de
+artifact/adapter/importer 23/23 aprovados, 0 falhos, 0 ignorados; diff check
+aprovado. A fixture física BR-04 com duas bases SQL Server homônimas, leitura
+exclusiva da base B foi executada fisicamente com código 0: 1/1 aprovado, 0
+falhos, 0 ignorados. Foram criados dois bancos descartáveis com `dbo.items`
+homônimas e sentinelas A/B; o modelo materializou somente a sentinela B e a
+limpeza ocorreu em `finally`. **Aceite BR-04:** aprovado. Próxima etapa: BR-05.
+
+### BR-05 — Estado atual: aprovada
+
+Defeito reproduzido: o wrapper `SELECT * INTO ... FROM (WITH ...)` era
+inválido em SQL Server. A materialização mantém o wrapper legado para SQL
+comum e, para CTEs, localiza estruturalmente o `SELECT`/`FROM` de nível
+superior e insere `INTO` na posição T-SQL válida, preservando comentários,
+strings e CTEs internas.
+
+Evidências: testes de materialização/incremental 15/15 aprovados, 0 falhos,
+0 ignorados; build Release código 0, 0 avisos/erros; fixture física SQL Server
+com CTE inicial materializada e lida com sucesso, 1/1 aprovado, código 0.
+**Aceite BR-05:** aprovado. Próxima etapa: BR-06.
+
+### BR-06 — Estado atual: aprovada no escopo local
+
+Validação independente executada: testes de parser/streaming de seed 6/6
+aprovados, 0 falhos, 0 ignorados; fixture física SQL Server com
+`SqlBulkCopy` 1/1 aprovada, código 0. A CLI agora descobre seeds com
+`SearchOption.AllDirectories` e o teste offline `seed` sem `--apply`, com
+CSV na raiz e em subdiretório, passou 1/1 sem abrir adapter/conexão.
+O conjunto CLI passou 20/20, código 0; build Release passou com 0 avisos e
+0 erros, código 0.
+
+**Aceite BR-06:** aprovado no escopo local, com evidência física SQL Server
+para carga e evidência offline para validação sem conexão/escrita. A
+comparação diferencial dbt 1.8.9/dbt-sqlserver 1.8.7 permanece registrada
+como ambiente separado e não foi substituída por outra versão.
+
+### BR-07 — Estado atual: parcial, bloqueada para aceite bilateral
+
+Diagnóstico inicial e reprodução local executados na branch
+`docs/sqlserver-core-1-8-correction-prompts`, commit
+`7249d000126b52c6e33a1aba96178ec5823a3ed4`, preservando as alterações
+anteriores. A implementação existente de incremental SQL Server foi
+inspecionada e os testes focados de plano/runtime passaram 10/10; não houve
+alteração de código nesta etapa porque a fixture do modelo COORDENADAS_CEP e
+a comparação diferencial exigida não estão disponíveis.
+
+O comando executado foi:
+`dotnet test tests\DataBuildra.Tests\DataBuildra.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~Incremental" --logger "console;verbosity=minimal"`
+Resultado: código 1; 10 aprovados, 1 falho, 0 ignorados. A falha foi o teste
+físico PostgreSQL, que terminou com
+`DATABUILDRA_POSTGRES_TEST_CONNECTION is required for the physical PostgreSQL suite.`
+Isso é bloqueio ambiental externo (PostgreSQL descartável ausente), não falha
+do plano SQL Server. O aceite BR-07 permanece bloqueado porque ainda faltam
+as sequências A/A/B/nulo, enriquecimento, segunda carga A/B/C, idempotência,
+falha/rollback e full-refresh nos dois destinos isolados, além da referência
+dbt Core 1.8.9/dbt-sqlserver 1.8.7 e do projeto original.
+
+O estado Git foi confirmado antes da execução: branch
+`docs/sqlserver-core-1-8-correction-prompts`, commit
+`7249d000126b52c6e33a1aba96178ec5823a3ed4`, com alterações locais já
+existentes preservadas. A etapa exige um ambiente isolado com
+`dbt-core==1.8.9` e `dbt-sqlserver==1.8.7`; ele não está disponível.
+
+Bloqueio reproduzido: `py -3.11 --version` terminou com código 103 e a
+mensagem `No suitable Python runtime found`; o executável isolado esperado
+também não existe. Python 3.14.2 está instalado, mas não foi usado como
+substituto. O SQL Server descartável ainda não foi identificado; ODBC Driver
+17 e 18 estão instalados.
+
+Trabalho local independente executado:
+
+- `dotnet build DataBuildra.slnx --configuration Release --warnaserror -m:1`
+  — código 0, 0 avisos, 0 erros;
+- `dotnet test tests\DataBuildra.Tests\DataBuildra.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SqlServerAdapterTests|FullyQualifiedName~DbtProjectImporterTests|FullyQualifiedName~LoaderTests"`
+  — código 0, 31 aprovados, 0 falhos, 0 ignorados.
+- Revalidação nesta retomada: `dotnet build DataBuildra.slnx --configuration
+  Release --no-restore --warnaserror -m:1` — código 0, 0 avisos, 0 erros;
+  `dotnet test` focado — código 0, 31 aprovados, 0 falhos, 0 ignorados;
+  `git diff --check` — código 0.
+- `dotnet test DataBuildra.slnx --configuration Release --no-restore --logger
+  "console;verbosity=minimal"` — código 1, 272 aprovados, 12 falhos, 0
+  ignorados, 284 totais. Os 12 falhos são bloqueios de infraestrutura:
+  referência diferencial ausente e `DATABUILDRA_POSTGRES_TEST_CONNECTION`
+  ausente nas suítes físicas PostgreSQL/Worker/Scheduler; não foram tratados
+  como falhas funcionais nem como aceite.
+
+Sem o ambiente exigido, não foram comprovados `importlib.metadata`,
+`dbt --version`, `pip check`, hashes, parse da fixture ou comparação física.
+O detalhamento está em `docs/REFERENCE_SQLSERVER_CORE_1_8.md`. BR-00 não é
+aceita ainda: falta parse com fixture SQL Server sanitizada e laboratório
+descartável. BR-01 continua aguardando o fechamento desses itens.
+
+Documento concluído na branch `docs/sqlserver-core-1-8-correction-prompts`,
+criada de `main` após `git pull --ff-only origin main` (já atualizada no
+commit `7249d000126b52c6e33a1aba96178ec5823a3ed4`). A entrega é um PDF de 18
+páginas e fonte Markdown, com prompts BR-00 a BR-10 para execução em outro
+chat. Especificação e evidências documentais em
+`docs/specs/sqlserver-core-1-8-correction-prompts.md`.
+
+Foi incluído o prompt contínuo de retomada em
+`docs/prompts/PROMPT_CONTINUO_CORRECOES_DBT_SQLSERVER.md`. Ele fixa a raiz do
+projeto, a leitura obrigatória dos documentos, a ordem BR-00 a BR-10, o ciclo
+de reprodução/correção/validação e o critério de término.
+
+A referência exigida é **dbt Core 1.8.9 + dbt-sqlserver 1.8.7**, isolada e
+adicional ao histórico 2.0.11. Foram conferidos metadados e hashes públicos;
+não houve instalação da referência, alteração do código do produto, teste
+físico SQL Server, push ou publicação. O PDF foi renderizado com Poppler e
+as 18 páginas foram inspecionadas. Nenhum gate de compatibilidade foi
+promovido. Próxima ação, quando solicitada no novo chat: executar BR-00.
+
 ## Autorização vigente P41 v2 — 15/12/2026
 
 A autorização explícita do usuário libera a trilha P41 v2, de P41.00 a
@@ -3358,3 +3566,75 @@ P4.03, P4.04, P4.05 ou P5.07.
 
 Decisões: **GO técnico P41.39** permanece histórico; **NO-GO para paridade
 global** permanece; **NO-GO para release público** permanece.
+### BR-08 — Estado atual: parcial, bloqueada para aceite completo
+
+Diagnóstico executado após releitura dos documentos obrigatórios. Os testes
+locais de freshness, artefatos e CLI passaram 43/45, com 0 ignorados. Os dois
+testes falhos são exclusivamente físicos PostgreSQL e terminaram com a
+mensagem `DATABUILDRA_POSTGRES_TEST_CONNECTION is required`, código 1; não
+há conexão PostgreSQL descartável disponível. A suíte física SQL Server foi
+executada separadamente com conexão integrada descartável e passou 10/10,
+código 0. A cobertura local confirmou que `SourceDefinition`, política
+`loaded_at`, limites, catálogo/schema e `freshness.json` não ficam vazios
+quando a entrada existe.
+
+O aceite integral permanece bloqueado porque a especificação exige conexão
+física bilateral e os oito testes YAML do projeto original, incluindo
+injeção/recuperação de nulos e duplicatas. Esses recursos não foram
+disponibilizados nesta sessão. Não houve alteração de código na BR-08, pois
+as evidências locais não reproduziram defeito funcional; o bloqueio é
+ambiental/externo.
+
+### BR-10 — Estado atual: bloqueada / not-tested para aceite diferencial
+
+O ambiente isolado obrigatório foi confirmado pelo executável explícito
+`tmp\dbt-core-1.8.9-sqlserver-1.8.7\.venv\Scripts\dbt.exe`: `dbt --version`
+reportou dbt Core 1.8.9 e dbt-sqlserver 1.8.7, código 0. A fixture sintética
+SQL Server foi analisada com `dbt parse` usando `--project-dir`,
+`--profiles-dir` e `--target dev`; o parse terminou código 0 e registrou
+`Running with dbt=1.8.9` e `Registered adapter: sqlserver=1.8.7`.
+
+O aceite BR-10 não pode ser declarado: não existe no workspace o projeto
+original com inventário de 34 modelos, quatro seeds, duas fontes, oito testes
+e sete políticas, nem há duas instâncias SQL Server descartáveis equivalentes
+para executar a matriz bilateral. Portanto não foram simulados resultados de
+build, freshness, rollback ou comparação por relação. A tentativa inicial de
+invocar `python -m dbt` terminou código 1 com `No module named dbt.__main__`;
+foi corrigida e repetida pelo `dbt.exe`, sem alterar o ambiente.
+
+Build candidato executado após o diagnóstico: `dotnet build DataBuildra.slnx
+--configuration Release --no-restore --warnaserror -m:1`, código 0, 0 avisos e
+0 erros. Não houve alteração de código na BR-10. Bloqueio externo: projeto
+original e dois SQL Servers laboratoriais ausentes; impacto: todas as células
+obrigatórias diferenciais permanecem `NotTested/Blocked`, sem recomendação de
+substituição.
+### BR-09 — Estado atual: bloqueada por escopo externo
+
+O repositório MDB não está presente em `E:\03-Projetos\DBT\DataBuildra` nem
+foi disponibilizado outro caminho autorizado para sua leitura. A busca local
+por arquivos `*.mdb`/`*.accdb` e referências de launcher não encontrou o
+projeto MDB. Conforme a especificação, não foi inventada uma interface nem
+alterado código corporativo fora da raiz autorizada.
+
+Validações independentes executadas: o build Release de DataBuildra passou
+com código 0, 0 avisos e 0 erros; as suítes CLI, loader, segurança de env,
+redaction e argumentos existentes permanecem cobertas pelos testes já
+aprovados nas etapas anteriores. Não há teste de integração MDB executado,
+portanto não há aceite simulado.
+
+Bloqueio externo reproduzido/documentado: falta o repositório MDB autorizado,
+incluindo seu launcher, provedor de configuração, contrato de ambientes
+(`hml`), caminho dbt legado e testes de timeout/cancelamento/conflito de
+certificado. Entrada necessária: disponibilizar esse repositório e autorizar
+explicitamente sua inclusão no escopo. Impacto: BR-09 permanece bloqueada;
+nenhuma alteração foi feita fora do projeto DataBuildra.
+
+### Consolidação final da demanda
+
+Não há etapa BR seguinte: BR-00 a BR-10 foram processadas na ordem definida.
+A regressão integral local executada com
+`dotnet test tests\DataBuildra.Tests\DataBuildra.Tests.csproj --configuration Release --no-restore --logger "console;verbosity=minimal"`
+terminou com código 1: 280 aprovados, 12 falhos e 0 ignorados, de 292 testes.
+Os 12 falhos exigem `DATABUILDRA_POSTGRES_TEST_CONNECTION` ou outro recurso
+PostgreSQL físico externo; não são falhas novas reproduzidas no código local.
+O resultado foi mantido como bloqueado, não como sucesso.

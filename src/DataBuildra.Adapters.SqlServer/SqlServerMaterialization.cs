@@ -1,4 +1,5 @@
 using DataBuildra.Core;
+using System.Text;
 
 namespace DataBuildra.Adapters.SqlServer;
 
@@ -31,6 +32,7 @@ public static class SqlServerMaterialization
         var targetObject = $"{relation.Schema}.{relation.Name}";
         var stagingObject = $"{relation.Schema}.{stagingName}";
         var backupObject = $"{relation.Schema}.{backupName}";
+        var sourceSql = ComposeInto(staging, node.Sql);
         var sql = $"""
 SET XACT_ABORT ON;
 BEGIN TRY
@@ -38,9 +40,7 @@ BEGIN TRY
     DECLARE @lock_result int;
     EXEC @lock_result = sp_getapplock @Resource = N'databuildra:{targetObject}', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 30000;
     IF @lock_result < 0 THROW 51000, 'Could not acquire DataBuildra table lock.', 1;
-    SELECT * INTO {staging} FROM (
-{node.Sql}
-    ) AS [databuildra_input];
+    {sourceSql}
     IF OBJECT_ID(N'{target}', N'U') IS NULL
         EXEC sp_rename N'{stagingObject}', N'{relation.Name}';
     ELSE
@@ -58,6 +58,55 @@ BEGIN CATCH
 END CATCH;
 """;
         return new SqlServerTableSwapPlan(target, staging, backup, sql);
+    }
+
+    private static string ComposeInto(string staging, string sql)
+    {
+        var trimmed = sql.TrimStart();
+        if (!trimmed.StartsWith("WITH", StringComparison.OrdinalIgnoreCase))
+            return $"SELECT * INTO {staging} FROM (\n{sql}\n) AS [databuildra_input];";
+        var index = TopLevelSelect(sql);
+        if (index < 0) throw new BuildException("SQL model must contain a top-level SELECT.");
+        var prefix = sql[..index].TrimStart();
+        var from = TopLevelKeyword(sql, index + 6, "FROM");
+        if (from < 0) throw new BuildException("Top-level SELECT must contain FROM for staged materialization.");
+        return $"{(prefix.StartsWith("WITH", StringComparison.OrdinalIgnoreCase) ? ";" : string.Empty)}{sql[..from]} INTO {staging}{sql[from..]}";
+    }
+
+    private static int TopLevelSelect(string sql)
+    {
+        var depth = 0; var quote = '\0'; var lineComment = false; var blockComment = false;
+        for (var i = 0; i < sql.Length - 5; i++)
+        {
+            if (lineComment) { if (sql[i] == '\n') lineComment = false; continue; }
+            if (blockComment) { if (sql[i] == '*' && sql[i + 1] == '/') { blockComment = false; i++; } continue; }
+            if (quote != '\0') { if (sql[i] == quote) { if (i + 1 < sql.Length && sql[i + 1] == quote) i++; else quote = '\0'; } continue; }
+            if (sql[i] == '-' && sql[i + 1] == '-') { lineComment = true; i++; continue; }
+            if (sql[i] == '/' && sql[i + 1] == '*') { blockComment = true; i++; continue; }
+            if (sql[i] is '\'' or '"') { quote = sql[i]; continue; }
+            if (sql[i] == '(') { depth++; continue; }
+            if (sql[i] == ')') { depth--; continue; }
+            if (depth == 0 && sql.AsSpan(i, 6).Equals("SELECT", StringComparison.OrdinalIgnoreCase)
+                && (i == 0 || !char.IsLetterOrDigit(sql[i - 1]) && sql[i - 1] != '_')
+                && (i + 6 == sql.Length || !char.IsLetterOrDigit(sql[i + 6]) && sql[i + 6] != '_')) return i;
+        }
+        return -1;
+    }
+
+    private static int TopLevelKeyword(string sql, int start, string keyword)
+    {
+        var depth = 0; var quote = '\0';
+        for (var i = start; i <= sql.Length - keyword.Length; i++)
+        {
+            if (quote != '\0') { if (sql[i] == quote) quote = '\0'; continue; }
+            if (sql[i] is '\'' or '"') { quote = sql[i]; continue; }
+            if (sql[i] == '(') { depth++; continue; }
+            if (sql[i] == ')') { depth--; continue; }
+            if (depth == 0 && sql.AsSpan(i, keyword.Length).Equals(keyword, StringComparison.OrdinalIgnoreCase)
+                && (i == 0 || !char.IsLetterOrDigit(sql[i - 1]) && sql[i - 1] != '_')
+                && (i + keyword.Length == sql.Length || !char.IsLetterOrDigit(sql[i + keyword.Length]) && sql[i + keyword.Length] != '_')) return i;
+        }
+        return -1;
     }
 
     public static SqlServerTableSwapPlan CreateIncrementalPlan(CompiledModel node, Guid runId)
@@ -81,6 +130,7 @@ END CATCH;
         var groupedKeys = string.Join(", ", keyNames);
         var keyPredicate = config.UniqueKey.Count == 0 ? "1 = 0" : $"{nullKeys} OR EXISTS (SELECT 1 FROM {staging} GROUP BY {groupedKeys} HAVING COUNT_BIG(*) > 1)";
         var keyExclusion = config.UniqueKey.Count == 0 ? "N''" : string.Join(", ", config.UniqueKey.Select(key => $"N'{key.Replace("'", "''", StringComparison.Ordinal)}'"));
+        var sourceSql = ComposeInto(staging, node.Sql);
         var mutation = config.Strategy switch
         {
             IncrementalStrategy.Append => $"EXEC sys.sp_executesql @insert_sql;",
@@ -96,14 +146,10 @@ BEGIN TRY
     EXEC @lock_result = sp_getapplock @Resource = N'databuildra:{targetObject}', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 30000;
     IF @lock_result < 0 THROW 51000, 'Could not acquire DataBuildra incremental lock.', 1;
     IF OBJECT_ID(N'{target}', N'U') IS NULL
-        SELECT * INTO {target} FROM (
-{node.Sql}
-        ) AS [databuildra_input];
+        {ComposeInto(target, node.Sql)}
     ELSE
     BEGIN
-        SELECT * INTO {staging} FROM (
-{node.Sql}
-        ) AS [databuildra_input];
+        {sourceSql}
         IF EXISTS (
             SELECT [target_columns].[name]
             FROM sys.columns AS [target_columns]

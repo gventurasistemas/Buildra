@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using DataBuildra.Adapters.Abstractions;
+using DataBuildra.Adapters.SqlServer;
 using DataBuildra.Core;
 using Xunit;
 
@@ -7,6 +8,14 @@ namespace DataBuildra.Tests;
 
 public sealed class AdapterContractTests
 {
+    [Fact]
+    public void QuotesOptionalSqlServerDatabaseAsSeparateRelationComponent()
+    {
+        var relation = new AdapterRelation("dbt", "orders", "CatalogA");
+
+        Assert.Equal("[CatalogA].[dbt].[orders]", new SqlServerDialect().RenderRelation(relation));
+        Assert.NotEqual(new AdapterRelation("dbt", "orders", "CatalogA"), new AdapterRelation("dbt", "orders", "CatalogB"));
+    }
     [Fact]
     public async Task FakeAdapterConformsToCommonContractSuite()
     {

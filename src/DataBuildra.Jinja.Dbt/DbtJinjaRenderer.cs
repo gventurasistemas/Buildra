@@ -257,10 +257,11 @@ public static class DbtJinjaRenderer
         if (arguments.Count != names.Count || names.Any(static name => name is null)) throw new JinjaValueException("config accepts named arguments only.");
         var values = names.Cast<string>().Zip(arguments).ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
         if (values.Count != names.Count) throw new JinjaValueException("config contains duplicate arguments.");
-        var supported = new HashSet<string>(StringComparer.Ordinal) { "materialized", "schema", "alias", "unique_key", "incremental_strategy", "tags", "enabled", "pre_hook", "post_hook", "on_schema_change" };
+        var supported = new HashSet<string>(StringComparer.Ordinal) { "materialized", "database", "schema", "alias", "unique_key", "incremental_strategy", "tags", "enabled", "pre_hook", "post_hook", "on_schema_change" };
         if (values.Keys.Any(key => !supported.Contains(key))) throw new JinjaValueException("Unsupported config argument.");
         target.Add(new DbtJinjaConfigLayer(
             Materialization: values.TryGetValue("materialized", out var materialized) ? ParseMaterialization(Text(materialized)) : null,
+            Database: values.TryGetValue("database", out var database) ? Text(database) : null,
             Schema: values.TryGetValue("schema", out var schema) ? Text(schema) : null,
             Alias: values.TryGetValue("alias", out var alias) ? Text(alias) : null,
             UniqueKey: values.TryGetValue("unique_key", out var key) ? Strings(key) : default,

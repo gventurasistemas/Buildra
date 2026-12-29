@@ -34,7 +34,7 @@ try
 
     var nativeProject = File.Exists(Path.Combine(Path.GetFullPath(options.ProjectDirectory), "databuildra.yml"));
     var dbtProject = !nativeProject && File.Exists(Path.Combine(Path.GetFullPath(options.ProjectDirectory), "dbt_project.yml"))
-        ? DbtProjectLoader.Load(options.ProjectDirectory, options.Target, options.AllowedEnvironmentVariables) : null;
+        ? DbtProjectLoader.Load(options.ProjectDirectory, options.Target, options.AllowedEnvironmentVariables, options.ProfilesDirectory) : null;
     var project = dbtProject?.Project ?? ProjectLoader.Load(options.ProjectDirectory);
     var advancedDefinitions = nativeProject ? ProjectLoader.LoadAdvancedDefinitions(options.ProjectDirectory) : null;
     if (options.Command == "parse") { Write(options, new { project = project.Name, models = project.Models.Count }); return 0; }
@@ -48,7 +48,7 @@ try
     {
         var seeds = Path.Combine(project.Root, "seeds");
         if (!Directory.Exists(seeds)) throw new CliArgumentException("Project has no seeds directory.");
-        var files = Directory.EnumerateFiles(seeds, "*.csv", SearchOption.TopDirectoryOnly).ToArray();
+        var files = Directory.EnumerateFiles(seeds, "*.csv", SearchOption.AllDirectories).OrderBy(path => path, StringComparer.Ordinal).ToArray();
         if (options.Apply)
         {
             var streamingProfile = ProjectLoader.LoadProfile(project, options.Target, options.ProfilesDirectory);
@@ -109,7 +109,7 @@ try
 
     var deferredRelations = await StateSelection.ResolveDeferredAsync(project, options, cancellation.Token);
     var compileProfile = dbtProject?.Profile ?? ProjectLoader.LoadProfile(project, options.Target, options.ProfilesDirectory);
-    var compilationSession = new CompilationSession(project, compileProfile.Adapter, deferredRelations, dbtProject?.Compilation, options.Command is "run" or "build", dbtProject?.ConfigurationFingerprint);
+    var compilationSession = new CompilationSession(project, compileProfile.Adapter, deferredRelations, dbtProject?.Compilation, options.Command is "run" or "build", dbtProject?.ConfigurationFingerprint, options.Target ?? project.Profile);
     var compiledModels = compilationSession.Plan;
     // Deferred references are authorized external relations, not nodes to execute in this graph.
     if (deferredRelations.Count != 0)
@@ -256,7 +256,7 @@ internal static class BuildCommand
         var nodes = new List<BuildActionNode>();
         var seeds = Path.Combine(project.Root, "seeds");
         if (Directory.Exists(seeds))
-            foreach (var file in Directory.EnumerateFiles(seeds, "*.csv", SearchOption.TopDirectoryOnly).OrderBy(path => path, StringComparer.Ordinal))
+            foreach (var file in Directory.EnumerateFiles(seeds, "*.csv", SearchOption.AllDirectories).OrderBy(path => path, StringComparer.Ordinal))
             {
                 var document = await SeedCsv.ReadAsync(project.Root, file, cancellationToken);
                 nodes.Add(new BuildActionNode($"seed:{document.Name}", [], token => ReplaceSeedAsync(adapter, document, seedSchema, token)));
@@ -351,7 +351,7 @@ internal sealed record CliOptions(string Command, string ProjectDirectory, strin
             }
         }
         if (command == "init" && initDirectory is null) throw new CliArgumentException("init requires a directory name.");
-        if (command is "run" or "build" or "seed" or "snapshot" && !apply) throw new CliArgumentException("Database writes require --apply. Use a disposable database.");
+        if (command is "run" or "build" or "snapshot" && !apply) throw new CliArgumentException("Database writes require --apply. Use a disposable database.");
         if (command is not ("run" or "build" or "seed" or "snapshot") && apply) throw new CliArgumentException("--apply is only valid for run, build, seed or snapshot.");
         if (fullRefresh && command is not ("run" or "build")) throw new CliArgumentException("--full-refresh is only valid for run or build.");
         if (allowProcedures && command != "build") throw new CliArgumentException("--allow-procedures is only valid for build.");

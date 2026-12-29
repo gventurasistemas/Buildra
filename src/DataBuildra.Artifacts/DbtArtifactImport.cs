@@ -54,8 +54,10 @@ public static class DbtArtifactImport
     private static Relation ParseNativeRelation(string value)
     {
         var parts = value.Split('.', StringSplitOptions.None);
-        if (parts.Length != 2) throw new BuildException("dbt relation cannot be represented by the native schema/name contract.");
-        return new Relation(ParseIdentifier(parts[0]), ParseIdentifier(parts[1]));
+        if (parts.Length is not (2 or 3)) throw new BuildException("dbt relation must contain schema/name or database/schema/name.");
+        return parts.Length == 2
+            ? new Relation(ParseIdentifier(parts[0]), ParseIdentifier(parts[1]))
+            : new Relation(ParseIdentifier(parts[1]), ParseIdentifier(parts[2]), ParseIdentifier(parts[0]));
     }
 
     private static string ParseIdentifier(string value)
@@ -80,7 +82,9 @@ public static class DbtArtifactExport
                 unique_id = $"model.{project.Name}.{node.Model.Name}",
                 resource_type = "model",
                 name = node.Model.Name,
-                relation_name = $"\"{node.Model.Relation.Schema}\".\"{node.Model.Relation.Name}\"",
+                relation_name = node.Model.Relation.Database is null
+                    ? $"\"{node.Model.Relation.Schema}\".\"{node.Model.Relation.Name}\""
+                    : $"\"{node.Model.Relation.Database}\".\"{node.Model.Relation.Schema}\".\"{node.Model.Relation.Name}\"",
                 depends_on = new { nodes = node.Dependencies.Select(parent => $"model.{project.Name}.{parent}").ToArray() }
             }, StringComparer.Ordinal);
         var document = new

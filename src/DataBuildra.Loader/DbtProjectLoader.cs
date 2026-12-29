@@ -10,9 +10,9 @@ public sealed record DbtLoadedProject(Project Project, Profile Profile, string C
 
 public static class DbtProjectLoader
 {
-    public static DbtLoadedProject Load(string directory, string? targetName = null, IReadOnlySet<string>? allowedEnvironmentVariables = null)
+    public static DbtLoadedProject Load(string directory, string? targetName = null, IReadOnlySet<string>? allowedEnvironmentVariables = null, string? profilesDirectory = null)
     {
-        var imported = DbtProjectImporter.Import(directory, targetName);
+        var imported = DbtProjectImporter.Import(directory, targetName, profilesDirectory);
         var target = imported.Target;
         var adapter = target.Type.ToLowerInvariant() switch
         {
@@ -24,7 +24,7 @@ public static class DbtProjectLoader
 
         var schema = Identifier.Require(imported.Target.Schema ?? "main");
         var sourceRelations = imported.Sources.SelectMany(source => source.Tables.Select(table =>
-            new KeyValuePair<string, Relation>($"{Identifier.Require(source.Name)}.{Identifier.Require(table.Name)}", new Relation(Identifier.Require(source.Schema ?? schema), Identifier.Require(table.Name)))))
+            new KeyValuePair<string, Relation>($"{Identifier.Require(source.Name)}.{Identifier.Require(table.Name)}", new Relation(Identifier.Require(source.Schema ?? schema), Identifier.Require(table.Name), imported.Target.Database))))
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
         var modelMetadata = imported.Models.ToDictionary(model => model.Name, StringComparer.OrdinalIgnoreCase);
         var modelEntries = EnumerateSql(imported).Select(path => CreateModel(imported, schema, modelMetadata, path)).ToArray();
@@ -36,7 +36,7 @@ public static class DbtProjectLoader
             var dependencies = ExtractSnapshotDependencies(snapshot.SourceSql);
             return new SnapshotDefinition(
                 snapshot.Name,
-                new Relation(Identifier.Require(string.IsNullOrWhiteSpace(snapshot.TargetSchema) ? schema : snapshot.TargetSchema), snapshot.Name),
+                new Relation(Identifier.Require(string.IsNullOrWhiteSpace(snapshot.TargetSchema) ? schema : snapshot.TargetSchema), snapshot.Name, imported.Target.Database),
                 sourceSql,
                 snapshot.UniqueKey,
                 snapshot.ChangeColumn,
@@ -149,7 +149,7 @@ public static class DbtProjectLoader
         metadata.TryGetValue(name, out var declaration);
         var tests = declaration is null ? [] : declaration.Columns.SelectMany(column => column.Tests.Select(test => ToTest(column.Name, test))).ToArray();
         var layers = ResolveConfigurationLayers(imported, path, declaration).ToArray();
-        return (new Model(name, Path.GetRelativePath(imported.Root, path).Replace('\\', '/'), new Relation(schema, name), Materialization.View, File.ReadAllText(path), tests, Tags: declaration?.Tags.ToImmutableHashSet(StringComparer.OrdinalIgnoreCase)), layers);
+        return (new Model(name, Path.GetRelativePath(imported.Root, path).Replace('\\', '/'), new Relation(schema, name, imported.Target.Database), Materialization.View, File.ReadAllText(path), tests, Tags: declaration?.Tags.ToImmutableHashSet(StringComparer.OrdinalIgnoreCase)), layers);
     }
 
     private static IEnumerable<DbtJinjaConfigLayer> ResolveConfigurationLayers(DbtImportedProject imported, string path, DbtImportedModel? declaration)
@@ -175,9 +175,9 @@ public static class DbtProjectLoader
 
     private static DbtJinjaConfigLayer ToLayer(DbtImportedResourceConfig config)
     {
-        if (config.Settings.TryGetValue("database", out var database) && !string.IsNullOrWhiteSpace(database)) throw new BuildException("dbt database/catalog model configuration is not supported by the native relation contract.");
         return new DbtJinjaConfigLayer(
             Materialization: config.Settings.TryGetValue("materialized", out var materialized) ? ParseMaterialization(materialized) : null,
+            Database: config.Settings.GetValueOrDefault("database"),
             Schema: config.Settings.GetValueOrDefault("schema"),
             Alias: config.Settings.GetValueOrDefault("alias"),
             Tags: config.Settings.TryGetValue("tags", out var tags) ? tags.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase) : null);

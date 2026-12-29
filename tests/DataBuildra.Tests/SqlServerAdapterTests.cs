@@ -15,6 +15,63 @@ public sealed class SqlServerAdapterTests
     }
 
     [Fact]
+    public async Task ExplicitCatalogSourceReadsOnlyTheSelectedCatalogAsync()
+    {
+        if (!TryGetPhysicalConnection(out var connectionString)) return;
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var catalogA = "dbr_br04_a_" + suffix;
+        var catalogB = "dbr_br04_b_" + suffix;
+        var target = "dbr_br04_t_" + suffix;
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        async Task Execute(string sql)
+        {
+            await using var command = new SqlCommand(sql, connection) { CommandTimeout = 60 };
+            await command.ExecuteNonQueryAsync();
+        }
+        try
+        {
+            await Execute($"CREATE DATABASE [{catalogA}]; CREATE DATABASE [{catalogB}];");
+            await Execute($"CREATE TABLE [{catalogA}].[dbo].[items] (id int NOT NULL, marker varchar(20) NOT NULL); INSERT INTO [{catalogA}].[dbo].[items] VALUES (1, 'A');");
+            await Execute($"CREATE TABLE [{catalogB}].[dbo].[items] (id int NOT NULL, marker varchar(20) NOT NULL); INSERT INTO [{catalogB}].[dbo].[items] VALUES (1, 'B');");
+            var model = new Model("br04_result", "models/br04_result.sql", new Relation("dbo", target), Materialization.Table,
+                $"SELECT id, marker FROM [{catalogB}].[dbo].[items]", []);
+            var adapter = new SqlServerAdapter(connectionString, 60, true);
+            await adapter.MaterializeAsync(new CompiledModel(model, model.Sql, []), default);
+            await using var verify = new SqlCommand($"SELECT marker FROM [master].[dbo].[{target}]", connection);
+            Assert.Equal("B", Convert.ToString(await verify.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            await Execute($"IF DB_ID(N'{target}') IS NOT NULL BEGIN ALTER DATABASE [{target}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{target}]; END; IF DB_ID(N'{catalogB}') IS NOT NULL BEGIN ALTER DATABASE [{catalogB}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{catalogB}]; END; IF DB_ID(N'{catalogA}') IS NOT NULL BEGIN ALTER DATABASE [{catalogA}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{catalogA}]; END;");
+        }
+    }
+
+    [Fact]
+    public async Task MaterializesTableWithLeadingCteOnSqlServerAsync()
+    {
+        if (!TryGetPhysicalConnection(out var connectionString)) return;
+        var name = "dbr_br05_cte_" + Guid.NewGuid().ToString("N")[..10];
+        try
+        {
+            var model = new Model(name, "models/cte.sql", new Relation("dbo", name), Materialization.Table,
+                "WITH base AS (SELECT 7 AS id), extra AS (SELECT id FROM base) SELECT id FROM extra", []);
+            await new SqlServerAdapter(connectionString, 60, true).MaterializeAsync(new CompiledModel(model, model.Sql, []), default);
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand($"SELECT id FROM [dbo].[{name}]", connection);
+            Assert.Equal(7, Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand($"IF OBJECT_ID(N'[dbo].[{name}]', N'U') IS NOT NULL DROP TABLE [dbo].[{name}]", connection);
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
     public async Task StreamingSeedUsesBulkCopyAndCanBeReadBackPhysically()
     {
         if (!TryGetPhysicalConnection(out var connectionString)) return;

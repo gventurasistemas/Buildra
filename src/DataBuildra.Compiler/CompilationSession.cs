@@ -14,7 +14,7 @@ public sealed class CompilationSession
     private readonly Lazy<IReadOnlyList<CompiledModel>> plan;
     private int compileCount;
 
-    public CompilationSession(Project project, string adapterName, IReadOnlyDictionary<string, Relation>? deferredRelations = null, DbtJinjaCompilationOptions? compilation = null, bool allowRuntimePlanning = false, string? configurationFingerprint = null)
+    public CompilationSession(Project project, string adapterName, IReadOnlyDictionary<string, Relation>? deferredRelations = null, DbtJinjaCompilationOptions? compilation = null, bool allowRuntimePlanning = false, string? configurationFingerprint = null, string? targetName = null)
     {
         Project = project ?? throw new ArgumentNullException(nameof(project));
         AdapterName = string.IsNullOrWhiteSpace(adapterName) ? throw new ArgumentException("Adapter name is required.", nameof(adapterName)) : adapterName;
@@ -22,12 +22,13 @@ public sealed class CompilationSession
         Compilation = compilation;
         AllowRuntimePlanning = allowRuntimePlanning;
         ConfigurationFingerprint = configurationFingerprint;
+        TargetName = string.IsNullOrWhiteSpace(targetName) ? project.Profile : targetName;
         plan = new Lazy<IReadOnlyList<CompiledModel>>(() =>
         {
             Interlocked.Increment(ref compileCount);
             if (DeferredRelations is null && !AllowRuntimePlanning)
-                return SharedCache.GetOrAdd(Project, AdapterName, () => ModelCompiler.Compile(Project, DeferredRelations, AdapterName, Compilation, false), $"{ConfigurationFingerprint}|{Compilation?.Macros.Fingerprint}");
-            return ModelCompiler.Compile(Project, DeferredRelations, AdapterName, Compilation, AllowRuntimePlanning);
+                return SharedCache.GetOrAdd(Project, AdapterName, () => ModelCompiler.Compile(Project, DeferredRelations, AdapterName, Compilation, false, TargetName), $"{ConfigurationFingerprint}|{TargetName}|{Compilation?.Macros.Fingerprint}");
+            return ModelCompiler.Compile(Project, DeferredRelations, AdapterName, Compilation, AllowRuntimePlanning, TargetName);
         }, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
@@ -37,6 +38,7 @@ public sealed class CompilationSession
     public DbtJinjaCompilationOptions? Compilation { get; }
     public bool AllowRuntimePlanning { get; }
     public string? ConfigurationFingerprint { get; }
+    public string TargetName { get; }
     public int CompileCount => Volatile.Read(ref compileCount);
     public IReadOnlyList<CompiledModel> Plan => plan.Value;
 }
